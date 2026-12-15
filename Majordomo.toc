@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Majordomo
+## Notes: Modular class housekeeping helper (buffs, conjuring, class-aware trading).
+## Notes-deDE: Modularer Klassen-Helfer (Buffs, Beschwören, klassenabhängiger Handel).
+## Author: Shimmergloom667
+## Version: 0.1.0
+## SavedVariables: MajordomoDB
+## DefaultState: enabled
+
+Locale.lua
+Core\Init.lua
+Modules\Mage.lua

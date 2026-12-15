@@ -1,0 +1,14 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Logs & Backups
+*.log
+*.bak
+*.tmp
+
+# SavedVariables / lokale Test-Outputs
+SavedVariables/
