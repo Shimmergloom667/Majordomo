@@ -5,8 +5,13 @@ local Settings = {}
 ns.Settings = Settings
 
 local PANEL_WIDTH = 310
-local PANEL_HEIGHT_WITH_TRADE = 296
-local PANEL_HEIGHT_NO_TRADE = 244
+local STEPPER_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = false,
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
 
 local settingsFrame = nil
 local headerBar = nil
@@ -17,7 +22,13 @@ local closeHeaderBtn = nil
 local sectionLabels = {}
 local themeButtons = {}
 local menuButtons = {}
+local orientButtons = {}
 local thresholdButtons = {}
+local wrapLbl = nil
+local wrapMinusBtn = nil
+local wrapPlusBtn = nil
+local wrapValueBox = nil
+local wrapValueFS = nil
 local autoTradeChk = nil
 local autoTradeNonGroupChk = nil
 local threshLbl = nil
@@ -67,6 +78,19 @@ local function ApplySettingsTheme()
         sectionLabels[i]:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
         ns.Theme.ApplyFont(sectionLabels[i], 11)
     end
+    if wrapLbl then
+        wrapLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(wrapLbl, 11)
+    end
+    if wrapValueBox then
+        wrapValueBox:SetBackdrop(STEPPER_BACKDROP)
+        wrapValueBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+        wrapValueBox:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.95)
+    end
+    if wrapValueFS then
+        wrapValueFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(wrapValueFS, 11)
+    end
     if threshLbl then
         threshLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
         ns.Theme.ApplyFont(threshLbl, 11)
@@ -101,6 +125,25 @@ function Settings.Refresh()
         ns.Theme.PaintThemedButton(btn, selectedMenu == id, false)
     end
 
+    local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+    for id, btn in pairs(orientButtons) do
+        ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
+    end
+
+    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+    if wrapLbl then
+        wrapLbl:SetText((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
+    end
+    if wrapValueFS then
+        wrapValueFS:SetText((wrapVal >= 2) and tostring(wrapVal) or L.BAR_WRAP_AUTO)
+    end
+    if wrapMinusBtn then
+        ns.Theme.PaintThemedButton(wrapMinusBtn, false, wrapVal <= 0)
+    end
+    if wrapPlusBtn then
+        ns.Theme.PaintThemedButton(wrapPlusBtn, false, wrapVal >= 12)
+    end
+
     local threshold = (ns.db and ns.db.buffRefreshThreshold) or 300
     for secs, btn in pairs(thresholdButtons) do
         ns.Theme.PaintThemedButton(btn, threshold == secs, false)
@@ -122,7 +165,7 @@ local function EnsureSettingsFrame()
 
     local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
     local frame = CreateFrame("Frame", "MajordomoSettingsFrame", UIParent)
-    frame:SetSize(PANEL_WIDTH, hasTrade and PANEL_HEIGHT_WITH_TRADE or PANEL_HEIGHT_NO_TRADE)
+    frame:SetSize(PANEL_WIDTH, 320)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     frame:SetFrameStrata("DIALOG")
     frame:SetFrameLevel(20)
@@ -213,7 +256,81 @@ local function EnsureSettingsFrame()
     end
     y = y - 38
 
-    -- Section 3: Trade & Buffs (trade checkboxes shown only for modules that support trading)
+    -- Section 3: Mini-Bar layout (orientation + icons per row/column stepper)
+    local barLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    barLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+    barLbl:SetText(L.SETTINGS_SECTION_MINIBAR)
+    sectionLabels[#sectionLabels + 1] = barLbl
+    y = y - 18
+
+    local orientSpecs = {
+        { id = "horizontal", label = L.BAR_ORIENT_HORIZONTAL },
+        { id = "vertical", label = L.BAR_ORIENT_VERTICAL },
+    }
+    local orientBtnW = 136
+    for i = 1, #orientSpecs do
+        local spec = orientSpecs[i]
+        local b = ns.Theme.CreateThemedButton(content, orientBtnW, 24, spec.label, function()
+            if ns.UI and ns.UI.SetMiniOrientation then
+                ns.UI.SetMiniOrientation(spec.id, false)
+            end
+        end)
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", 14 + (i - 1) * (orientBtnW + 8), y)
+        orientButtons[spec.id] = b
+    end
+    y = y - 32
+
+    wrapLbl = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    wrapLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y - 4)
+    wrapLbl:SetText(L.BAR_MAX_PER_ROW)
+
+    wrapPlusBtn = ns.Theme.CreateThemedButton(content, 24, 20, "+", function()
+        local cur = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+        if cur >= 12 then
+            return
+        end
+        local nextVal = (cur < 2) and 2 or (cur + 1)
+        if ns.UI and ns.UI.SetMiniMaxPerLine then
+            ns.UI.SetMiniMaxPerLine(nextVal, false)
+        end
+    end)
+    wrapPlusBtn:SetPoint("TOPRIGHT", content, "TOPRIGHT", -14, y)
+
+    wrapValueBox = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    wrapValueBox:SetSize(52, 20)
+    wrapValueBox:SetPoint("RIGHT", wrapPlusBtn, "LEFT", -4, 0)
+    wrapValueBox:EnableMouse(true)
+    wrapValueBox:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.TIP_BAR_WRAP, nil, nil, nil, nil, true)
+            GameTooltip:Show()
+        end
+    end)
+    wrapValueBox:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    wrapValueFS = wrapValueBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    wrapValueFS:SetPoint("CENTER", wrapValueBox, "CENTER", 0, 0)
+    wrapValueFS:SetText(L.BAR_WRAP_AUTO)
+
+    wrapMinusBtn = ns.Theme.CreateThemedButton(content, 24, 20, "-", function()
+        local cur = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+        if cur <= 0 then
+            return
+        end
+        local nextVal = (cur <= 2) and 0 or (cur - 1)
+        if ns.UI and ns.UI.SetMiniMaxPerLine then
+            ns.UI.SetMiniMaxPerLine(nextVal, false)
+        end
+    end)
+    wrapMinusBtn:SetPoint("RIGHT", wrapValueBox, "LEFT", -4, 0)
+    y = y - 34
+
+    -- Section 4: Trade & Buffs (trade checkboxes shown only for modules that support trading)
     local tradeLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     tradeLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
     tradeLbl:SetText(hasTrade and L.SETTINGS_SECTION_TRADE or L.SETTINGS_SECTION_BUFFS)
@@ -259,6 +376,9 @@ local function EnsureSettingsFrame()
         b:SetPoint("TOPRIGHT", content, "TOPRIGHT", -14 - ((#thresholds - i) * 48), y)
         thresholdButtons[t.secs] = b
     end
+    y = y - 20
+
+    frame:SetHeight(math.abs(y) + 54)
 
     -- Bottom action buttons
     resetBtn = ns.Theme.CreateThemedButton(content, 130, 22, L.BTN_RESET_POS, function()

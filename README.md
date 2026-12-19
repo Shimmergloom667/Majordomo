@@ -8,7 +8,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
-- Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (mit Drag-Griff & Alt+Drag auf Icons) oder komplett ausblendbar (`/md`)
+- Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
 
@@ -17,6 +17,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md config` – Einstellungsfenster öffnen
 - `/md theme modern|blizzard|ellesmere` – UI-Look wechseln
 - `/md menu radial|flyout|expand` – Auswahlmenü-Stil wechseln
+- `/md bar horizontal|vertical|auto|2-12` – Mini-Leiste ausrichten oder Umbruch (Icons pro Reihe/Spalte) setzen
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
@@ -26,14 +27,14 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v3), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v4), Event-Routing, Slash-Befehle
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
 - `Core/BuffScanner.lua` – Kampfsicherer Aura-Scanner (`C_UnitAuras`, strikt außerhalb `InCombatLockdown()`)
 - `Core/SecureButtons.lua` – `SecureActionButtonTemplate`-Fabrik (`AnyDown`/`AnyUp`, numerische Spell-IDs, Alt+Drag)
 - `Core/FlyoutMenu.lua` – Generische Auswahlmenüs (`radial`, `flyout`, `expand`) mit echten Secure-Buttons
 - `Core/TradeManager.lua` – `TRADE_SHOW`-Automatik, Whisper-Trigger-Tracking und manueller TradeFrame-Button
-- `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Handel und Buff-Schwelle
+- `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Mini-Leisten-Layout, Handel und Buff-Schwelle
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
 - `Modules/Paladin.lua` – Paladin-Starter-Skelett (Auren, Segen, Zorn der Gerechtigkeit; Forever-Spell-IDs noch zu verifizieren)

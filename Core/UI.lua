@@ -6,6 +6,11 @@ ns.UI = UI
 
 local FULL_WIDTH = 256
 local MINI_BUTTON_SIZE = 32
+local MINI_PAD = 7
+local MINI_GAP = 5
+local MINI_GRIP_THICKNESS = 14
+local MINI_EXPAND_THICKNESS = 20
+local MINI_MAX_PER_LINE_LIMIT = 12
 local FULL_BUTTON_SIZE = 34
 local HEADER_HEIGHT = 24
 local FOOTER_HEIGHT = 20
@@ -236,6 +241,38 @@ local function DoAnnounce()
     end
 end
 
+function UI.GetMiniOrientation()
+    if ns.db and ns.db.ui and ns.db.ui.miniOrientation == "vertical" then
+        return "vertical"
+    end
+    return "horizontal"
+end
+
+function UI.GetMiniMaxPerLine()
+    local val = ns.db and ns.db.ui and ns.db.ui.miniMaxPerLine
+    if type(val) == "number" then
+        local n = math.floor(val)
+        if n >= 2 and n <= MINI_MAX_PER_LINE_LIMIT then
+            return n
+        end
+    end
+    return 0
+end
+
+function UI.GetMiniGridInfo()
+    local orient = UI.GetMiniOrientation()
+    local count = #actionButtons
+    if count == 0 then
+        return orient, 0, 0
+    end
+    local maxPerLine = UI.GetMiniMaxPerLine()
+    local perLine = (maxPerLine >= 2) and math.min(count, maxPerLine) or count
+    if orient == "vertical" then
+        return orient, math.ceil(count / perLine), perLine
+    end
+    return orient, perLine, math.ceil(count / perLine)
+end
+
 local function ApplyLayoutMode()
     if not mainFrame or not ns.db or not ns.db.ui then
         return
@@ -257,35 +294,96 @@ local function ApplyLayoutMode()
         footerBar:Hide()
         miniExpandBtn:Show()
 
-        local padX = 7
-        local gap = 5
-        local x = padX
+        local orient, cols, rows = UI.GetMiniGridInfo()
+        local count = #actionButtons
 
-        if miniDragHandle then
-            if ns.db.ui.locked then
-                miniDragHandle:Hide()
-            else
-                miniDragHandle:ClearAllPoints()
-                miniDragHandle:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
-                miniDragHandle:Show()
-                x = x + miniDragHandle:GetWidth() + gap
+        if orient == "vertical" then
+            local gridW = (cols > 0) and (cols * MINI_BUTTON_SIZE + (cols - 1) * MINI_GAP) or MINI_BUTTON_SIZE
+            local gridH = (rows > 0) and (rows * MINI_BUTTON_SIZE + (rows - 1) * MINI_GAP) or 0
+            local y = MINI_PAD
+
+            if miniDragHandle then
+                if ns.db.ui.locked then
+                    miniDragHandle:Hide()
+                else
+                    miniDragHandle:SetSize(gridW, MINI_GRIP_THICKNESS)
+                    for idx = 1, #miniGripPips do
+                        miniGripPips[idx]:ClearAllPoints()
+                        miniGripPips[idx]:SetPoint("CENTER", miniDragHandle, "CENTER", (idx - 2) * 6, 0)
+                    end
+                    miniDragHandle:ClearAllPoints()
+                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", MINI_PAD, -y)
+                    miniDragHandle:Show()
+                    y = y + MINI_GRIP_THICKNESS + MINI_GAP
+                end
             end
-        end
 
-        for i = 1, #actionButtons do
-            local item = actionButtons[i]
-            item.button:SetParent(contentLayer)
-            item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
-            item.button:ClearAllPoints()
-            item.button:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
-            item.button:Show()
-            x = x + MINI_BUTTON_SIZE + gap
-        end
+            local gridStartY = y
+            for i = 1, count do
+                local item = actionButtons[i]
+                local row = (i - 1) % rows
+                local col = math.floor((i - 1) / rows)
+                local bx = MINI_PAD + col * (MINI_BUTTON_SIZE + MINI_GAP)
+                local by = -(gridStartY + row * (MINI_BUTTON_SIZE + MINI_GAP))
+                item.button:SetParent(contentLayer)
+                item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
+                item.button:ClearAllPoints()
+                item.button:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", bx, by)
+                item.button:Show()
+            end
 
-        miniExpandBtn:ClearAllPoints()
-        miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
-        local totalWidth = x + miniExpandBtn:GetWidth() + padX
-        mainFrame:SetSize(totalWidth, MINI_BUTTON_SIZE + 14)
+            local expandY = gridStartY + ((rows > 0) and (gridH + MINI_GAP) or 0)
+            miniExpandBtn:SetSize(MINI_BUTTON_SIZE, MINI_EXPAND_THICKNESS)
+            miniExpandBtn:ClearAllPoints()
+            miniExpandBtn:SetPoint("TOP", contentLayer, "TOP", 0, -expandY)
+
+            local totalWidth = gridW + (MINI_PAD * 2)
+            local totalHeight = expandY + MINI_EXPAND_THICKNESS + MINI_PAD
+            mainFrame:SetSize(totalWidth, totalHeight)
+        else
+            local gridW = (cols > 0) and (cols * MINI_BUTTON_SIZE + (cols - 1) * MINI_GAP) or 0
+            local gridH = (rows > 0) and (rows * MINI_BUTTON_SIZE + (rows - 1) * MINI_GAP) or MINI_BUTTON_SIZE
+            local x = MINI_PAD
+
+            if miniDragHandle then
+                if ns.db.ui.locked then
+                    miniDragHandle:Hide()
+                else
+                    miniDragHandle:SetSize(MINI_GRIP_THICKNESS, gridH)
+                    for idx = 1, #miniGripPips do
+                        miniGripPips[idx]:ClearAllPoints()
+                        miniGripPips[idx]:SetPoint("CENTER", miniDragHandle, "CENTER", 0, (idx - 2) * 6)
+                    end
+                    miniDragHandle:ClearAllPoints()
+                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", x, -MINI_PAD)
+                    miniDragHandle:Show()
+                    x = x + MINI_GRIP_THICKNESS + MINI_GAP
+                end
+            end
+
+            local gridStartX = x
+            for i = 1, count do
+                local item = actionButtons[i]
+                local col = (i - 1) % cols
+                local row = math.floor((i - 1) / cols)
+                local bx = gridStartX + col * (MINI_BUTTON_SIZE + MINI_GAP)
+                local by = -(MINI_PAD + row * (MINI_BUTTON_SIZE + MINI_GAP))
+                item.button:SetParent(contentLayer)
+                item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
+                item.button:ClearAllPoints()
+                item.button:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", bx, by)
+                item.button:Show()
+            end
+
+            local expandX = gridStartX + ((cols > 0) and (gridW + MINI_GAP) or 0)
+            miniExpandBtn:SetSize(MINI_EXPAND_THICKNESS, MINI_BUTTON_SIZE)
+            miniExpandBtn:ClearAllPoints()
+            miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", expandX, 0)
+
+            local totalWidth = expandX + MINI_EXPAND_THICKNESS + MINI_PAD
+            local totalHeight = gridH + (MINI_PAD * 2)
+            mainFrame:SetSize(totalWidth, totalHeight)
+        end
     else
         if miniDragHandle then
             miniDragHandle:Hide()
@@ -542,6 +640,59 @@ function UI.ToggleMinimized()
     end
     ns.db.ui.minimized = not ns.db.ui.minimized
     ApplyLayoutMode()
+end
+
+function UI.SetMiniOrientation(orientation, announce)
+    if orientation ~= "horizontal" and orientation ~= "vertical" then
+        return
+    end
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return
+    end
+    ns.db.ui.miniOrientation = orientation
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        local label = (orientation == "vertical") and L.BAR_ORIENT_VERTICAL or L.BAR_ORIENT_HORIZONTAL
+        ns.Print(string.format(L.BAR_ORIENT_CHANGED, label))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetMiniMaxPerLine(maxPerLine, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local val = tonumber(maxPerLine)
+    if not val then
+        return
+    end
+    val = math.floor(val)
+    if val < 2 or val > MINI_MAX_PER_LINE_LIMIT then
+        val = 0
+    end
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return
+    end
+    ns.db.ui.miniMaxPerLine = val
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        local label = (val >= 2) and tostring(val) or L.BAR_WRAP_AUTO
+        ns.Print(string.format(L.BAR_WRAP_CHANGED, label))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
 end
 
 function UI.ToggleLocked()

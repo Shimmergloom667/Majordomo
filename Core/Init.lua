@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 3
+local DB_SCHEMA_VERSION = 4
 
 ns.modules = {}
 ns.activeModule = nil
@@ -79,7 +79,7 @@ local function InitSavedVariables()
         db.moduleConfig = {}
     end
 
-    -- Schema v1 -> v2 -> v3 migration (non-destructive)
+    -- Schema v1 -> v2 -> v3 -> v4 migration (non-destructive)
     if type(db.ui) ~= "table" then
         db.ui = {}
     end
@@ -109,6 +109,19 @@ local function InitSavedVariables()
     end
     if db.ui.menuStyle ~= "radial" and db.ui.menuStyle ~= "flyout" and db.ui.menuStyle ~= "expand" then
         db.ui.menuStyle = "radial"
+    end
+    if db.ui.miniOrientation ~= "horizontal" and db.ui.miniOrientation ~= "vertical" then
+        db.ui.miniOrientation = "horizontal"
+    end
+    if type(db.ui.miniMaxPerLine) ~= "number" then
+        db.ui.miniMaxPerLine = 0
+    else
+        local wrapVal = math.floor(db.ui.miniMaxPerLine)
+        if wrapVal < 2 or wrapVal > 12 then
+            db.ui.miniMaxPerLine = 0
+        else
+            db.ui.miniMaxPerLine = wrapVal
+        end
     end
     if type(db.buffRefreshThreshold) ~= "number" or db.buffRefreshThreshold < 0 then
         db.buffRefreshThreshold = 300
@@ -196,6 +209,7 @@ local function PrintHelp()
     ns.Print(L.HELP_CONFIG)
     ns.Print(L.HELP_THEME)
     ns.Print(L.HELP_MENU)
+    ns.Print(L.HELP_BAR)
     ns.Print(L.HELP_LOCK)
     ns.Print(L.HELP_RESET)
     if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function" then
@@ -258,6 +272,47 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "bar" or cmd == "layout" then
+        local orientVal = nil
+        local wrapVal = nil
+        local valid = false
+        local invalid = false
+
+        for tok in string.gmatch(arg, "%S+") do
+            if tok == "horizontal" or tok == "hor" or tok == "h" then
+                orientVal = "horizontal"
+                valid = true
+            elseif tok == "vertical" or tok == "vert" or tok == "v" then
+                orientVal = "vertical"
+                valid = true
+            elseif tok == "auto" or tok == "0" then
+                wrapVal = 0
+                valid = true
+            else
+                local n = tonumber(tok)
+                if n and n == math.floor(n) and n >= 2 and n <= 12 then
+                    wrapVal = n
+                    valid = true
+                else
+                    invalid = true
+                end
+            end
+        end
+
+        if (not valid) or invalid then
+            ns.Print(L.HELP_BAR)
+            return
+        end
+
+        if orientVal and ns.UI and ns.UI.SetMiniOrientation then
+            ns.UI.SetMiniOrientation(orientVal, true)
+        end
+        if wrapVal ~= nil and ns.UI and ns.UI.SetMiniMaxPerLine then
+            ns.UI.SetMiniMaxPerLine(wrapVal, true)
+        end
+        return
+    end
+
     if cmd == "show" then
         if ns.UI and ns.UI.SetShown then
             ns.UI.SetShown(true)
@@ -309,6 +364,9 @@ local function HandleSlashCommand(input)
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
         local themeName = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "modern"
         local menuStyle = (ns.db and ns.db.ui and ns.db.ui.menuStyle) or "radial"
+        local barOrient = (ns.db and ns.db.ui and ns.db.ui.miniOrientation) or "horizontal"
+        local barWrap = (ns.db and ns.db.ui and ns.db.ui.miniMaxPerLine) or 0
+        local barSummary = (barWrap >= 2) and string.format("%s/%d", barOrient, barWrap) or barOrient
         local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
         local autoTradeText = L.OFF
         if hasTrade and ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled then
@@ -316,7 +374,7 @@ local function HandleSlashCommand(input)
         elseif not hasTrade then
             autoTradeText = "-"
         end
-        ns.Print(string.format(L.STATUS_TEXT, schema, modName, themeName, menuStyle, autoTradeText))
+        ns.Print(string.format(L.STATUS_TEXT, schema, modName, themeName, menuStyle, barSummary, autoTradeText))
         return
     end
 
