@@ -198,8 +198,17 @@ local function PrintHelp()
     ns.Print(L.HELP_MENU)
     ns.Print(L.HELP_LOCK)
     ns.Print(L.HELP_RESET)
-    ns.Print(L.HELP_AUTOTRADE)
-    ns.Print(L.HELP_ARMOR)
+    if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function" then
+        ns.Print(L.HELP_AUTOTRADE)
+    end
+    if ns.activeModule and type(ns.activeModule.GetHelpLines) == "function" then
+        local lines = ns.activeModule.GetHelpLines(ns)
+        if type(lines) == "table" then
+            for i = 1, #lines do
+                ns.Print(lines[i])
+            end
+        end
+    end
     ns.Print(L.HELP_STATUS)
     ns.Print(L.HELP_VERSION)
 end
@@ -285,15 +294,10 @@ local function HandleSlashCommand(input)
     end
 
     if cmd == "autotrade" then
-        if ns.TradeManager and ns.TradeManager.ToggleAutoTrade then
+        if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
+            and ns.TradeManager and ns.TradeManager.ToggleAutoTrade
+        then
             ns.TradeManager.ToggleAutoTrade()
-        end
-        return
-    end
-
-    if cmd == "armor" then
-        if ns.activeModule and type(ns.activeModule.ToggleArmor) == "function" then
-            ns.activeModule.ToggleArmor(ns)
         else
             ns.Print(L.UNKNOWN_COMMAND)
         end
@@ -305,14 +309,26 @@ local function HandleSlashCommand(input)
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
         local themeName = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "modern"
         local menuStyle = (ns.db and ns.db.ui and ns.db.ui.menuStyle) or "radial"
-        local autoTradeOn = ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled and ns.TradeManager.IsAutoTradeEnabled()
-        ns.Print(string.format(L.STATUS_TEXT, schema, modName, themeName, menuStyle, autoTradeOn and L.ON or L.OFF))
+        local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
+        local autoTradeText = L.OFF
+        if hasTrade and ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled then
+            autoTradeText = ns.TradeManager.IsAutoTradeEnabled() and L.ON or L.OFF
+        elseif not hasTrade then
+            autoTradeText = "-"
+        end
+        ns.Print(string.format(L.STATUS_TEXT, schema, modName, themeName, menuStyle, autoTradeText))
         return
     end
 
     if cmd == "version" then
         ns.Print(string.format(L.VERSION_TEXT, addonName, ns.GetVersion()))
         return
+    end
+
+    if ns.activeModule and type(ns.activeModule.HandleSlashCommand) == "function" then
+        if ns.activeModule.HandleSlashCommand(ns, cmd, arg) then
+            return
+        end
     end
 
     ns.Print(L.UNKNOWN_COMMAND)

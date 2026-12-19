@@ -183,3 +183,86 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleClassSet, thresholdSecon
         minRemaining = minRemaining,
     }
 end
+
+-- Scans group/raid members where each class expects its own valid spell-ID set
+-- (e.g. Paladin Blessings: WARRIOR -> Might/Kings, PRIEST -> Wisdom/Kings).
+-- spellSetByClass: { [classFile] = validSpellIdSet } (optional fallback: defaultSpellSet).
+-- Strictly returns nil when in combat lockdown.
+function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, thresholdSeconds)
+    if ns.IsInCombat() then
+        return nil
+    end
+
+    local threshold = type(thresholdSeconds) == "number" and thresholdSeconds or 300
+    local units = CollectGroupUnits()
+    local totalEligible = 0
+    local missingUnits = {}
+    local missingByClass = {}
+    local nextVisible = nil
+    local nextFallback = nil
+    local playerRemaining = nil
+    local minRemaining = nil
+
+    for i = 1, #units do
+        local unit = units[i]
+        if UnitExists and UnitExists(unit)
+            and (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
+            and (not UnitIsConnected or UnitIsConnected(unit))
+        then
+            local _, classFile = UnitClass(unit)
+            local validSet = (classFile and spellSetByClass and spellSetByClass[classFile]) or defaultSpellSet
+            if type(validSet) == "table" then
+                totalEligible = totalEligible + 1
+                local buffInfo = BuffScanner.GetUnitBuffInfo(unit, validSet)
+                if buffInfo and buffInfo.active then
+                    if unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player")) then
+                        playerRemaining = buffInfo.remaining
+                    end
+                    if buffInfo.remaining and (not minRemaining or buffInfo.remaining < minRemaining) then
+                        minRemaining = buffInfo.remaining
+                    end
+                end
+                local needsBuff = (not buffInfo) or (not buffInfo.active)
+                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
+
+                if needsBuff then
+                    local unitName = UnitName and UnitName(unit) or unit
+                    local isVisible = (unit == "player") or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local entry = {
+                        unit = unit,
+                        name = unitName,
+                        classFile = classFile,
+                        remaining = buffInfo and buffInfo.remaining or 0,
+                        isVisible = isVisible,
+                    }
+                    missingUnits[#missingUnits + 1] = entry
+                    if classFile then
+                        if not missingByClass[classFile] then
+                            missingByClass[classFile] = {}
+                        end
+                        missingByClass[classFile][#missingByClass[classFile] + 1] = entry
+                    end
+                    if isVisible and not nextVisible then
+                        nextVisible = entry
+                    elseif not nextFallback then
+                        nextFallback = entry
+                    end
+                end
+            end
+        end
+    end
+
+    local chosen = nextVisible or nextFallback
+
+    return {
+        totalEligible = totalEligible,
+        missingCount = #missingUnits,
+        missingUnits = missingUnits,
+        missingByClass = missingByClass,
+        nextUnit = chosen and chosen.unit or nil,
+        nextUnitName = chosen and chosen.name or nil,
+        nextUnitVisible = chosen and chosen.isVisible or false,
+        playerRemaining = playerRemaining,
+        minRemaining = minRemaining,
+    }
+end

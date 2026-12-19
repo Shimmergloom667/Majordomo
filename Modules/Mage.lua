@@ -682,6 +682,18 @@ function mageModule.GetAnnounceMessage()
     return L.ANNOUNCE_MAGE_MESSAGE
 end
 
+function mageModule.GetHelpLines()
+    return { L.HELP_ARMOR }
+end
+
+function mageModule.HandleSlashCommand(core, cmd)
+    if cmd == "armor" then
+        mageModule.ToggleArmor(core)
+        return true
+    end
+    return false
+end
+
 function mageModule.GetTradeConfig(core)
     return GetConfig(core)
 end

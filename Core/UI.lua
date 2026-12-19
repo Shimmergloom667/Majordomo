@@ -198,7 +198,9 @@ local function ApplyUITheme()
         end
     end
 
-    ns.Theme.PaintThemedCheckbox(autoTradeCheck)
+    if autoTradeCheck then
+        ns.Theme.PaintThemedCheckbox(autoTradeCheck)
+    end
     if announceBtn then
         local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
         ns.Theme.PaintThemedButton(announceBtn, false, not inGroup)
@@ -324,6 +326,8 @@ local function BuildModuleWidgets()
         conjure = L.SECTION_CONJURE,
         buffs = L.SECTION_BUFFS,
         utility = L.SECTION_UTILITY,
+        auras = L.SECTION_AURAS,
+        blessings = L.SECTION_BLESSINGS,
     }
 
     local yOffset = -8
@@ -339,7 +343,7 @@ local function BuildModuleWidgets()
 
             local secHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             secHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
-            secHeader:SetText(sectionTitles[desc.section] or desc.section)
+            secHeader:SetText(desc.sectionTitle or sectionTitles[desc.section] or desc.section)
             sectionHeaders[#sectionHeaders + 1] = secHeader
             yOffset = yOffset - 16
         end
@@ -378,45 +382,49 @@ local function BuildModuleWidgets()
         yOffset = yOffset - (FULL_BUTTON_SIZE + 8)
     end
 
-    -- Group & Trade section
-    yOffset = yOffset - 6
-    local groupHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    groupHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
-    groupHeader:SetText(L.SECTION_GROUP)
-    sectionHeaders[#sectionHeaders + 1] = groupHeader
-    yOffset = yOffset - 20
+    -- Group & Trade section (only shown when the active module provides trade or announce)
+    local hasTrade = type(ns.activeModule.GetTradeConfig) == "function"
+    local hasAnnounce = type(ns.activeModule.GetAnnounceMessage) == "function"
+    if hasTrade or hasAnnounce then
+        yOffset = yOffset - 6
+        local groupHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        groupHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+        groupHeader:SetText(hasTrade and L.SECTION_GROUP or L.SECTION_GROUP_ONLY)
+        sectionHeaders[#sectionHeaders + 1] = groupHeader
+        yOffset = yOffset - 20
 
-    if ns.activeModule.GetTradeConfig then
-        local chk = ns.Theme.CreateThemedCheckbox(fullContainer, L.CHK_AUTOTRADE, function(_, checked)
-            if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
-                ns.TradeManager.SetAutoTradeEnabled(checked)
-            end
-        end)
-        chk:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
-        autoTradeCheck = chk
-        yOffset = yOffset - 26
-    end
+        if hasTrade then
+            local chk = ns.Theme.CreateThemedCheckbox(fullContainer, L.CHK_AUTOTRADE, function(_, checked)
+                if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
+                    ns.TradeManager.SetAutoTradeEnabled(checked)
+                end
+            end)
+            chk:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+            autoTradeCheck = chk
+            yOffset = yOffset - 26
+        end
 
-    if ns.activeModule.GetAnnounceMessage then
-        local btn = ns.Theme.CreateThemedButton(fullContainer, nil, 22, L.BTN_ANNOUNCE, DoAnnounce)
-        btn:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
-        btn:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
-        btn:SetScript("OnEnter", function(self)
-            if not GameTooltip then
-                return
-            end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
-            GameTooltip:SetText(inGroup and L.TIP_ANNOUNCE or L.TIP_ANNOUNCE_SOLO)
-            GameTooltip:Show()
-        end)
-        btn:SetScript("OnLeave", function()
-            if GameTooltip then
-                GameTooltip:Hide()
-            end
-        end)
-        announceBtn = btn
-        yOffset = yOffset - 28
+        if hasAnnounce then
+            local btn = ns.Theme.CreateThemedButton(fullContainer, nil, 22, L.BTN_ANNOUNCE, DoAnnounce)
+            btn:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+            btn:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
+            btn:SetScript("OnEnter", function(self)
+                if not GameTooltip then
+                    return
+                end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
+                GameTooltip:SetText(inGroup and L.TIP_ANNOUNCE or L.TIP_ANNOUNCE_SOLO)
+                GameTooltip:Show()
+            end)
+            btn:SetScript("OnLeave", function()
+                if GameTooltip then
+                    GameTooltip:Hide()
+                end
+            end)
+            announceBtn = btn
+            yOffset = yOffset - 28
+        end
     end
 
     mainFrame.fullHeight = HEADER_HEIGHT + math.abs(yOffset) + FOOTER_HEIGHT + 12

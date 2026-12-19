@@ -19,3 +19,4 @@ Core\TradeManager.lua
 Core\Settings.lua
 Core\UI.lua
 Modules\Mage.lua
+Modules\Paladin.lua

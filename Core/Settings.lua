@@ -5,7 +5,8 @@ local Settings = {}
 ns.Settings = Settings
 
 local PANEL_WIDTH = 310
-local PANEL_HEIGHT = 296
+local PANEL_HEIGHT_WITH_TRADE = 296
+local PANEL_HEIGHT_NO_TRADE = 244
 
 local settingsFrame = nil
 local headerBar = nil
@@ -71,8 +72,12 @@ local function ApplySettingsTheme()
         ns.Theme.ApplyFont(threshLbl, 11)
     end
 
-    ns.Theme.PaintThemedCheckbox(autoTradeChk)
-    ns.Theme.PaintThemedCheckbox(autoTradeNonGroupChk)
+    if autoTradeChk then
+        ns.Theme.PaintThemedCheckbox(autoTradeChk)
+    end
+    if autoTradeNonGroupChk then
+        ns.Theme.PaintThemedCheckbox(autoTradeNonGroupChk)
+    end
     ns.Theme.PaintThemedButton(resetBtn, false, false)
     ns.Theme.PaintThemedButton(closeFooterBtn, false, false)
 
@@ -115,8 +120,9 @@ local function EnsureSettingsFrame()
         return settingsFrame
     end
 
+    local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
     local frame = CreateFrame("Frame", "MajordomoSettingsFrame", UIParent)
-    frame:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
+    frame:SetSize(PANEL_WIDTH, hasTrade and PANEL_HEIGHT_WITH_TRADE or PANEL_HEIGHT_NO_TRADE)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     frame:SetFrameStrata("DIALOG")
     frame:SetFrameLevel(20)
@@ -207,29 +213,31 @@ local function EnsureSettingsFrame()
     end
     y = y - 38
 
-    -- Section 3: Trade & Buffs
+    -- Section 3: Trade & Buffs (trade checkboxes shown only for modules that support trading)
     local tradeLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     tradeLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-    tradeLbl:SetText(L.SETTINGS_SECTION_TRADE)
+    tradeLbl:SetText(hasTrade and L.SETTINGS_SECTION_TRADE or L.SETTINGS_SECTION_BUFFS)
     sectionLabels[#sectionLabels + 1] = tradeLbl
     y = y - 20
 
-    autoTradeChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE, function(_, checked)
-        if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
-            ns.TradeManager.SetAutoTradeEnabled(checked)
-        end
-    end)
-    autoTradeChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-    y = y - 24
+    if hasTrade then
+        autoTradeChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE, function(_, checked)
+            if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
+                ns.TradeManager.SetAutoTradeEnabled(checked)
+            end
+        end)
+        autoTradeChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+        y = y - 24
 
-    autoTradeNonGroupChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE_NONGROUP, function(_, checked)
-        local cfg = ns.activeModule and ns.activeModule.GetTradeConfig and ns.activeModule.GetTradeConfig(ns)
-        if cfg then
-            cfg.allowNonGroupTrade = checked and true or false
-        end
-    end)
-    autoTradeNonGroupChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-    y = y - 28
+        autoTradeNonGroupChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE_NONGROUP, function(_, checked)
+            local cfg = ns.activeModule and ns.activeModule.GetTradeConfig and ns.activeModule.GetTradeConfig(ns)
+            if cfg then
+                cfg.allowNonGroupTrade = checked and true or false
+            end
+        end)
+        autoTradeNonGroupChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+        y = y - 28
+    end
 
     threshLbl = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     threshLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y - 4)

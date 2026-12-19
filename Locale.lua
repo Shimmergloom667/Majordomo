@@ -29,12 +29,16 @@ local enUS = {
 
     -- Module names
     MODULE_MAGE_NAME = "Mage",
+    MODULE_PALADIN_NAME = "Paladin",
 
     -- UI sections & labels
     SECTION_CONJURE = "Conjure",
     SECTION_BUFFS = "Buffs",
     SECTION_UTILITY = "Travel & Utility",
+    SECTION_AURAS = "Auras",
+    SECTION_BLESSINGS = "Blessings",
     SECTION_GROUP = "Group & Trade",
+    SECTION_GROUP_ONLY = "Group",
     LABEL_WATER = "Water",
     LABEL_FOOD = "Food",
     LABEL_ARMOR = "Armor",
@@ -84,6 +88,7 @@ local enUS = {
     SETTINGS_SECTION_THEME = "Appearance (Look)",
     SETTINGS_SECTION_MENU = "Selection Menu Style (Right-Click)",
     SETTINGS_SECTION_TRADE = "Trade & Buffs",
+    SETTINGS_SECTION_BUFFS = "Buffs",
     SETTINGS_BUFF_THRESHOLD = "Buff warning threshold:",
     THEME_MODERN = "Modern",
     THEME_BLIZZARD = "Blizzard",
@@ -104,6 +109,30 @@ local enUS = {
     ARMOR_MAGE_NOT_LEARNED = "Mage Armor is not learned yet; using Frost/Ice Armor as fallback.",
     INT_MODE_SINGLE = "Arcane Intellect",
     INT_MODE_GROUP = "Arcane Brilliance",
+
+    -- Paladin module strings (starter skeleton)
+    HELP_PALADIN_FURY = "/md fury - Toggle Righteous Fury reminder (tank mode)",
+    LABEL_AURA = "Aura",
+    LABEL_BLESSING = "Blessing",
+    LABEL_RIGHTEOUS_FURY = "Righteous Fury",
+    LABEL_NO_AURA = "No aura active",
+    LABEL_OPTIONAL_OFF = "Optional (off)",
+    PALADIN_AURA_DEVOTION = "Devotion Aura",
+    PALADIN_AURA_RETRIBUTION = "Retribution Aura",
+    PALADIN_AURA_CONCENTRATION = "Concentration Aura",
+    PALADIN_AURA_SHADOW = "Shadow Resistance Aura",
+    PALADIN_AURA_FROST = "Frost Resistance Aura",
+    PALADIN_AURA_FIRE = "Fire Resistance Aura",
+    PALADIN_BLESSING_MIGHT = "Blessing of Might",
+    PALADIN_BLESSING_WISDOM = "Blessing of Wisdom",
+    PALADIN_BLESSING_KINGS = "Blessing of Kings",
+    PALADIN_BLESSING_SALVATION = "Blessing of Salvation",
+    PALADIN_BLESSING_LIGHT = "Blessing of Light",
+    PALADIN_BLESSING_SANCTUARY = "Blessing of Sanctuary",
+    PALADIN_FURY_TRACK_ON = "Righteous Fury reminder enabled.",
+    PALADIN_FURY_TRACK_OFF = "Righteous Fury reminder disabled.",
+    TIP_PALADIN_FURY_TOGGLE = "Right-click to toggle tank reminder on/off.",
+    LABEL_PALADIN_SYMBOLS = "Symbols: %d Kings / %d Divinity",
 
     -- Announce & Trade messages
     ANNOUNCE_MAGE_MESSAGE = "[Majordomo] Conjured water & food ready! Trade me or whisper !water / !bread.",
@@ -144,12 +173,16 @@ local deDE = {
 
     -- Module names
     MODULE_MAGE_NAME = "Magier",
+    MODULE_PALADIN_NAME = "Paladin",
 
     -- UI sections & labels
     SECTION_CONJURE = "Beschwören",
     SECTION_BUFFS = "Buffs",
     SECTION_UTILITY = "Reise & Portale",
+    SECTION_AURAS = "Auren",
+    SECTION_BLESSINGS = "Segen",
     SECTION_GROUP = "Gruppe & Handel",
+    SECTION_GROUP_ONLY = "Gruppe",
     LABEL_WATER = "Wasser",
     LABEL_FOOD = "Brot",
     LABEL_ARMOR = "Rüstung",
@@ -199,6 +232,7 @@ local deDE = {
     SETTINGS_SECTION_THEME = "Erscheinungsbild (Look)",
     SETTINGS_SECTION_MENU = "Auswahlmenü-Stil (Rechtsklick)",
     SETTINGS_SECTION_TRADE = "Handel & Buffs",
+    SETTINGS_SECTION_BUFFS = "Buffs",
     SETTINGS_BUFF_THRESHOLD = "Buff-Warnschwelle:",
     THEME_MODERN = "Modern",
     THEME_BLIZZARD = "Blizzard",
@@ -219,6 +253,30 @@ local deDE = {
     ARMOR_MAGE_NOT_LEARNED = "Magische Rüstung noch nicht gelernt; nutze Frost-/Eisrüstung als Fallback.",
     INT_MODE_SINGLE = "Arkane Intelligenz",
     INT_MODE_GROUP = "Arkane Brillanz",
+
+    -- Paladin module strings (starter skeleton)
+    HELP_PALADIN_FURY = "/md fury - Zorn-der-Gerechtigkeit-Hinweis (Tank-Modus) umschalten",
+    LABEL_AURA = "Aura",
+    LABEL_BLESSING = "Segen",
+    LABEL_RIGHTEOUS_FURY = "Zorn der Gerechtigkeit",
+    LABEL_NO_AURA = "Keine Aura aktiv",
+    LABEL_OPTIONAL_OFF = "Optional (aus)",
+    PALADIN_AURA_DEVOTION = "Aura der Hingabe",
+    PALADIN_AURA_RETRIBUTION = "Aura der Vergeltung",
+    PALADIN_AURA_CONCENTRATION = "Aura der Konzentration",
+    PALADIN_AURA_SHADOW = "Aura des Schattenwiderstands",
+    PALADIN_AURA_FROST = "Aura des Frostwiderstands",
+    PALADIN_AURA_FIRE = "Aura des Feuerwiderstands",
+    PALADIN_BLESSING_MIGHT = "Segen der Macht",
+    PALADIN_BLESSING_WISDOM = "Segen der Weisheit",
+    PALADIN_BLESSING_KINGS = "Segen der Könige",
+    PALADIN_BLESSING_SALVATION = "Segen der Rettung",
+    PALADIN_BLESSING_LIGHT = "Segen des Lichts",
+    PALADIN_BLESSING_SANCTUARY = "Segen des Refugiums",
+    PALADIN_FURY_TRACK_ON = "Zorn-der-Gerechtigkeit-Hinweis aktiviert.",
+    PALADIN_FURY_TRACK_OFF = "Zorn-der-Gerechtigkeit-Hinweis deaktiviert.",
+    TIP_PALADIN_FURY_TOGGLE = "Rechtsklick schaltet den Tank-Hinweis an/aus.",
+    LABEL_PALADIN_SYMBOLS = "Symbole: %d Könige / %d Offenbarung",
 
     -- Announce & Trade messages
     ANNOUNCE_MAGE_MESSAGE = "[Majordomo] Beschworenes Wasser & Brot bereit! Einfach anhandeln oder !wasser / !brot flüstern.",

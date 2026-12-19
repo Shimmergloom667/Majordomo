@@ -1,0 +1,142 @@
+# Contributing to Majordomo – Klassenmodule entwickeln
+
+Diese Anleitung beschreibt, wie neue Klassenmodule in **Majordomo** gebaut werden (Referenz-Implementierung: `Modules/Mage.lua`, Starter-Skelett: `Modules/Paladin.lua`).
+
+Für das generelle Workspace-Setup (die 3 Repos nebeneinander, VS Code + Copilot, AddOns-Verlinkung, `ForeverProbe`) siehe `../wow-forever-addons/docs/onboarding.md`.
+
+---
+
+## 1. Architektur-Prinzip: `Core/` vs. `Modules/`
+
+- **`Core/`** ist klassenunabhängig: Event-Loop, `MajordomoDB`, UI (Vollfenster + Mini-Leiste), 3 Themes (`modern`, `blizzard`, `ellesmere`), Rechtsklick-Auswahlmenüs (`radial`, `flyout`, `expand`), `SecureButtons`, `BuffScanner`, `SpellUtil`, `TradeManager`, `Settings`.
+- **`Modules/<Class>.lua`** enthält alles Klassenspezifische (Zauber-/Rangtabellen, Klassen-Status, Action-Descriptoren, optionale Slash-Befehle/Trade/Announce) und registriert sich am Dateiende mit:
+  ```lua
+  ns.RegisterModule("PALADIN", paladinModule)
+  ```
+  Der Schlüssel ist der englische `classFile`-Name aus `UnitClass("player")` (`"MAGE"`, `"PALADIN"`, `"PRIEST"`, `"WARLOCK"`, …).
+- Neue Moduldateien müssen in `Majordomo.toc` eingetragen werden.
+- **Faustregel:** Wenn ein Feature nur eine Klasse betrifft, gehört es nach `Modules/<Class>.lua`. Nur wenn mehrere Klassen es brauchen (z. B. `BuffScanner.ScanGroupByClass`), gehört es nach `Core/`. Vor Änderungen an `Core/` oder dem `MajordomoDB`-Schema bitte kurz abstimmen (PR / Absprache).
+
+---
+
+## 2. Modul-Schnittstelle (Contract)
+
+Ein Modul ist eine Lua-Tabelle mit folgenden Pflicht- und Optional-Feldern:
+
+### Pflichtfelder & -funktionen
+| Feld / Funktion | Beschreibung |
+|---|---|
+| `id` | Klassen-ID, z. B. `"PALADIN"` |
+| `displayName` | Lokalisierter Klassenname aus `ns.L`, z. B. `L.MODULE_PALADIN_NAME` |
+| `OnInitialize(core)` | Initialisiert Default-Werte unter `core.db.moduleConfig[id]` und baut Spell-ID-Sets (`core.SpellUtil.BuildSpellIdSet`) |
+| `RefreshState(core, reason)` | Aktualisiert den internen Zustand (bekannte Zauber, Reagenzien, Buff-Scans). Wird **strikt außerhalb `InCombatLockdown()`** gerufen |
+| `GetActionDescriptors(core)` | Liefert eine geordnete Liste von Action-Descriptoren für Hauptfenster & Mini-Leiste (siehe Abschnitt 3) |
+
+### Optionale Funktionen
+| Funktion | Beschreibung |
+|---|---|
+| `GetSummaryStatus(core)` | Liefert `{ text = "...", color = { r, g, b } }` für die Fußzeile |
+| `GetHelpLines(core)` | Liefert eine Liste lokalisierter Hilfetexte für `/md help` |
+| `HandleSlashCommand(core, cmd, arg)` | Behandelt klassenspezifische `/md <cmd>`-Befehle; gibt `true` zurück, wenn der Befehl verarbeitet wurde |
+| `GetAnnounceMessage(core)` | Liefert einen Chat-Text für den manuellen „Ankündigen“-Button (nur Gruppe/Raid; kein automatischer Spam) |
+| `GetTradeConfig(core)`, `SetAutoTradeEnabled(core, enabled)`, `GetTradePlan(core, classFile)` | Nur für Klassen mit Handels-Automatik (wie Mage). Fehlen diese Funktionen, blenden `UI` und `Settings` alle Trade-Elemente automatisch aus |
+
+---
+
+## 3. Action-Descriptor-Format (`GetActionDescriptors`)
+
+Jeder Eintrag in der zurückgegebenen Liste erzeugt eine Zeile im Vollfenster und einen Icon-Button in der Mini-Leiste:
+
+```lua
+{
+    key = "aura",                       -- eindeutiger Schlüssel innerhalb des Moduls
+    globalName = "MajordomoBtnPaladinAura",
+    section = "auras",                  -- Gruppen-Key ("conjure", "buffs", "utility", "auras", "blessings" oder eigener Key)
+    sectionTitle = L.SECTION_AURAS,     -- optional: überschreibt den Section-Titel direkt
+    label = L.LABEL_AURA,               -- Titel rechts neben dem Icon (Vollfenster)
+    menuTitle = L.LABEL_AURA,           -- optional: Titel im Flyout-/Expand-Menü
+    spellID = 465,                      -- numerische Spell-ID für Linksklick (nil = ausgegraut / nicht gelernt)
+    iconSpellID = 465,                  -- Fallback-Icon-Spell-ID, falls noch nicht gelernt
+    unit = nil,                         -- Ziel-Unit für SecureAction ("player", "party1", "raid3", oder nil)
+    badge = "!",                        -- Text unten rechts im Icon (z. B. Anzahl, Restdauer, "!")
+    badgeColor = { 1.0, 0.35, 0.35 },   -- optional: RGB für badge
+    topBadge = "DEV",                   -- Kurztext oben links im Icon (z. B. Rang "R3" oder Kürzel)
+    statusText = L.LABEL_NO_AURA,       -- Statuszeile im Vollfenster
+    statusColor = { 0.95, 0.42, 0.42 }, -- RGB für statusText
+    borderState = "alert",              -- "normal" | "ok" | "warn" | "alert" | "selected" | "disabled"
+    options = auraOptions,              -- optional: öffnet per Rechtsklick das Auswahlmenü (radial/flyout/expand)
+    onSelectOption = function(opt, didCast) ... end, -- Callback nach Klick im Auswahlmenü
+    onRightClick = function(btn) ... end,            -- eigener Rechtsklick-Handler (nur wenn options == nil)
+    tooltipBuilder = function(btn, tooltip) ... end, -- zusätzliche Tooltip-Zeilen
+}
+```
+
+### Format der `options`-Einträge (Rechtsklick-Auswahlmenü)
+```lua
+{
+    key = "DEVOTION",
+    label = L.PALADIN_AURA_DEVOTION,
+    shortLabel = "DEV",
+    badge = "",                 -- optional (z. B. Reagenzien-Anzahl)
+    spellID = 465,              -- numerische Spell-ID (nil = nicht gelernt / deaktiviert)
+    iconSpellID = 465,
+    unit = nil,                 -- Ziel-Unit für Linksklick-Cast
+    learned = true,
+    selected = true,            -- markiert aktuellen Standard blau
+    extraLine = nil,            -- optionale Zusatzzeile im Tooltip
+}
+```
+Im Auswahlmenü gilt automatisch: **Linksklick** zaubert (echter `SecureActionButton`) + setzt Standard, **Rechtsklick** setzt nur Standard.
+
+---
+
+## 4. Hilfsfunktionen auf `core` (`ns`)
+
+- **`core.SpellUtil`:**
+  - `IsSpellKnownSafe(spellID)` – `pcall`-geschützte Prüfung via `IsSpellKnown`
+  - `GetHighestKnownSpell(rankList)` – läuft absteigend über `{ { rank = 1, spellID = ... }, ... }`
+  - `GetSpellMeta(spellID)` – Name & Icon über `C_Spell.GetSpellInfo`
+  - `BuildSpellIdSet(listOfRankLists)` – erzeugt `{ [spellID] = true }` für den `BuffScanner`
+  - `ScanSpellBookByPrefixes(prefixes)` – dynamischer `C_SpellBook`-Scan (nützlich für Forever-spezifische Zauber)
+- **`core.BuffScanner`:** (alle Funktionen geben im Kampf strikt `nil` zurück!)
+  - `ScanSelf(validSpellIdSet, thresholdSeconds)`
+  - `ScanGroup(validSpellIdSet, eligibleClassSet, thresholdSeconds)`
+  - `ScanGroupByClass(spellSetByClass, defaultSpellSet, thresholdSeconds)` – ideal für klassenspezifische Paladin-Segen (`{ WARRIOR = mightSet, PRIEST = wisdomSet, ... }`); liefert zusätzlich `missingByClass[classFile]`
+- **Weitere Helpers:** `core.IsInCombat()`, `core.RequestRefresh(reason)`, `core.FormatDuration(seconds)`, `core.Print(text)`, `core.CopyTable(tbl)`
+
+---
+
+## 5. Wichtige WoW-Forever-Regeln (`Interface: 16001`)
+
+1. **Keine Kampf-Automatisierung, kein Taint:**
+   - Niemals `SetAttribute`, `Show`/`Hide` auf Secure-Frames oder `C_UnitAuras` während `InCombatLockdown()` aufrufen (`C_UnitAuras` wirft im Kampf Fehler / Secret Values).
+   - Zauber werden **immer** über numerische Spell-IDs auf `SecureActionButtonTemplate` gebunden (nie lokalisierte Namen, wegen `deDE`/`enUS` und Zauberrängen).
+2. **Keine ungetesteten Fakten als sicher markieren:**
+   - Spell-IDs aus Classic-Datenbanken im Code klar als `Classic ID (untested in Forever)` kommentieren, bis sie mit `ForeverProbe` (`/probe` + `/probe cast <id> player`) verifiziert wurden.
+3. **Lokalisierung:**
+   - Alle sichtbaren Strings in `Locale.lua` sowohl für `enUS` **als auch** `deDE` pflegen.
+4. **Blizzard-Compliance & Datenschutz:**
+   - Offener Lua-Code, keine Blizzard-Assets ins Repo, keine Werbung/Spendenaufrufe, keine echten Charakternamen von Mitspielern in Commits, Logs oder Beispielen.
+
+---
+
+## 6. Fahrplan für `Modules/Paladin.lua` (Starter-Skelett → v1)
+
+Ein lauffähiges Minimal-Gerüst liegt bereits in `Modules/Paladin.lua` (Auren, Einzel-Segen, Zorn-der-Gerechtigkeit-Toggle). Empfohlene nächste Schritte:
+
+1. **Spell-IDs in WoW Forever verifizieren:**
+   - `ForeverProbe` aktivieren, auf dem Paladin `/probe` ausführen, alle gelernten Auren, Segen (klein & groß), Siegel, Zorn der Gerechtigkeit sowie etwaige Forever-Custom-Spells per `/probe cast <id> player` prüfen.
+   - Verifizierte IDs in `Modules/Paladin.lua` und in `../wow-forever-addons/docs/wow-forever-wissensstand.md` eintragen.
+2. **Große Segen (Greater Blessings) & Reagenzien:**
+   - Analog zu Arkane Intelligenz vs. Arkane Brillanz in `Modules/Mage.lua` zwischen Einzel- und Großem Segen umschaltbar machen; *Symbol of Kings* (`21177` – ID prüfen!) als Badge anzeigen.
+3. **Klassen-Zuweisung für Segen:**
+   - `core.BuffScanner.ScanGroupByClass(...)` mit `cfg.classBlessings` verdrahten (z. B. Krieger/Schurke → Macht/Könige, Heiler/Caster → Weisheit/Könige), inkl. einfachem Umschalten pro Klasse.
+4. **Optional:** Siegel-Auswahlbutton (Rechtsklick-Menü), manueller Paladin-Announce (`GetAnnounceMessage`).
+
+---
+
+## 7. Git-Workflow
+
+- `main` bleibt jederzeit lauffähig.
+- Neue Features/Module auf einem Feature-Branch entwickeln (z. B. `git checkout -b feat/paladin-module`) und als Pull Request gegen `main` stellen.
+- Commit-Messages auf Englisch, knapp und beschreibend.

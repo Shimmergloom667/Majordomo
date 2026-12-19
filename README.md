@@ -18,8 +18,9 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md theme modern|blizzard|ellesmere` – UI-Look wechseln
 - `/md menu radial|flyout|expand` – Auswahlmenü-Stil wechseln
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
-- `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten
-- `/md armor` – Bevorzugte Magier-Rüstung wechseln
+- `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
+- `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
+- `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
 ## Architektur
@@ -35,3 +36,9 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Handel und Buff-Schwelle
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
+- `Modules/Paladin.lua` – Paladin-Starter-Skelett (Auren, Segen, Zorn der Gerechtigkeit; Forever-Spell-IDs noch zu verifizieren)
+
+## Mitentwickeln
+
+Anleitung für neue Klassenmodule, Schnittstelle und WoW-Forever-Regeln: siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+Übergeordnetes Entwickler-Setup (3 Repos + VS Code / Copilot + `ForeverProbe`): siehe `../wow-forever-addons/docs/onboarding.md`.
