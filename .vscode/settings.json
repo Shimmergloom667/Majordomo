@@ -4,7 +4,17 @@
     "Lua.diagnostics.globals": [
         "MajordomoDB",
         "SLASH_MAJORDOMO1",
-        "SLASH_MAJORDOMO2"
+        "SLASH_MAJORDOMO2",
+        "Minimap",
+        "AddonCompartmentFrame",
+        "GameTooltip",
+        "UISpecialFrames",
+        "UIParent",
+        "DEFAULT_CHAT_FRAME",
+        "GetCVarBool",
+        "NUM_BAG_SLOTS",
+        "GameFontHighlight",
+        "TradeFrame"
     ],
     "files.encoding": "utf8",
     "files.eol": "\n",
