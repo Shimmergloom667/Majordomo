@@ -29,6 +29,7 @@ local wrapMinusBtn = nil
 local wrapPlusBtn = nil
 local wrapValueBox = nil
 local wrapValueFS = nil
+local minimapBtnChk = nil
 local autoTradeChk = nil
 local autoTradeNonGroupChk = nil
 local threshLbl = nil
@@ -96,6 +97,9 @@ local function ApplySettingsTheme()
         ns.Theme.ApplyFont(threshLbl, 11)
     end
 
+    if minimapBtnChk then
+        ns.Theme.PaintThemedCheckbox(minimapBtnChk)
+    end
     if autoTradeChk then
         ns.Theme.PaintThemedCheckbox(autoTradeChk)
     end
@@ -142,6 +146,9 @@ function Settings.Refresh()
     end
     if wrapPlusBtn then
         ns.Theme.PaintThemedButton(wrapPlusBtn, false, wrapVal >= 12)
+    end
+    if minimapBtnChk and ns.MinimapButton and ns.MinimapButton.IsShown then
+        minimapBtnChk:SetChecked(ns.MinimapButton.IsShown())
     end
 
     local threshold = (ns.db and ns.db.buffRefreshThreshold) or 300
@@ -328,7 +335,15 @@ local function EnsureSettingsFrame()
         end
     end)
     wrapMinusBtn:SetPoint("RIGHT", wrapValueBox, "LEFT", -4, 0)
-    y = y - 34
+    y = y - 28
+
+    minimapBtnChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_MINIMAP_BTN, function(_, checked)
+        if ns.MinimapButton and ns.MinimapButton.SetShown then
+            ns.MinimapButton.SetShown(checked, false)
+        end
+    end)
+    minimapBtnChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+    y = y - 30
 
     -- Section 4: Trade & Buffs (trade checkboxes shown only for modules that support trading)
     local tradeLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

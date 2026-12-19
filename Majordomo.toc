@@ -3,7 +3,8 @@
 ## Notes: Modular class housekeeping helper (buffs, conjuring, portals, class-aware trading).
 ## Notes-deDE: Modularer Klassen-Helfer (Buffs, Beschwören, Portale, klassenabhängiger Handel).
 ## Author: Shimmergloom667
-## Version: 0.4.0
+## Version: 0.4.1
+## IconTexture: Interface\AddOns\Majordomo\Media\Icon.tga
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: MajordomoDB
 ## DefaultState: enabled
@@ -18,6 +19,7 @@ Core\SecureButtons.lua
 Core\FlyoutMenu.lua
 Core\TradeManager.lua
 Core\Settings.lua
+Core\MinimapButton.lua
 Core\UI.lua
 Modules\Mage.lua
 Modules\Paladin.lua

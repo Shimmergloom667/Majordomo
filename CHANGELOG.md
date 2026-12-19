@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.4.1] - 2026-12-19
+
+### Core & Media
+- **Eigenes Addon-Icon & Logo:** Stilisiertes goldenes „M“-Emblem (`Media/Icon.tga` für In-Game-Minimap & AddOn-Liste via `## IconTexture`, `Media/Logo.png` fürs Repo).
+- **Minimap-Button (`Core/MinimapButton.lua`):** GPLv3-sauberer Hybrid-Ansatz ohne Fremd-Libs – nutzt automatisch `LibDBIcon-1.0` + `LibDataBroker-1.1` falls geladen, sonst eigenen standardkonformen Minimap-Button (rund & quadratisch via `GetMinimapShape`, sammlerkompatibel) plus Blizzards natives Addon-Compartment.
+- **Steuerung & Einstellungen:** Linksklick (Fenster), Shift+Linksklick (Mini-Leiste), Rechtsklick (Einstellungen), Ziehen (Position); umschaltbar per Checkbox in den Einstellungen oder `/md minimap` (`MajordomoDB` Schema v5).
+- **Lizenz:** Offizielle GNU GPLv3 (`LICENSE`) ergänzt und automatisch im Release-ZIP enthalten.
+
 ## [0.4.0] - 2026-12-19
 
 ### Core

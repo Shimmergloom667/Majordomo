@@ -1,3 +1,5 @@
+<img src="Media/Logo.png" width="88" align="right" alt="Majordomo Logo">
+
 # Majordomo
 
 Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) – gestartet mit dem Modul **Mage**:
@@ -8,7 +10,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
-- Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons) oder komplett ausblendbar (`/md`)
+- Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
 
@@ -18,6 +20,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md theme modern|blizzard|ellesmere` – UI-Look wechseln
 - `/md menu radial|flyout|expand` – Auswahlmenü-Stil wechseln
 - `/md bar horizontal|vertical|auto|2-12` – Mini-Leiste ausrichten oder Umbruch (Icons pro Reihe/Spalte) setzen
+- `/md minimap` – Minimap-Button ein-/ausblenden
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
@@ -27,7 +30,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v4), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v5), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
@@ -35,7 +38,9 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/SecureButtons.lua` – `SecureActionButtonTemplate`-Fabrik (`AnyDown`/`AnyUp`, numerische Spell-IDs, Alt+Drag)
 - `Core/FlyoutMenu.lua` – Generische Auswahlmenüs (`radial`, `flyout`, `expand`) mit echten Secure-Buttons
 - `Core/TradeManager.lua` – `TRADE_SHOW`-Automatik, Whisper-Trigger-Tracking und manueller TradeFrame-Button
-- `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Mini-Leisten-Layout, Handel und Buff-Schwelle
+- `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Mini-Leisten-Layout, Minimap-Button, Handel und Buff-Schwelle
+- `Core/MinimapButton.lua` – Minimap-Button (nutzt `LibDBIcon-1.0`/`LibDataBroker-1.1` falls vorhanden, sonst eigener Minimap-Button + Blizzard Addon Compartment)
+- `Media/Icon.tga` – Eigenes 128×128-Icon für Minimap-Button und In-Game-AddOn-Liste (`## IconTexture`)
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
 - `Modules/Paladin.lua` – Paladin-Starter-Skelett (Auren, Segen, Zorn der Gerechtigkeit; Forever-Spell-IDs noch zu verifizieren)

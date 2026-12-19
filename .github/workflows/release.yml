@@ -51,6 +51,8 @@ jobs:
             cp LICENSE "$STAGE_DIR/"
           fi
           cp -r Core Modules "$STAGE_DIR/"
+          mkdir -p "$STAGE_DIR/Media"
+          cp Media/Icon.tga "$STAGE_DIR/Media/"
 
           (cd dist && zip -r "../${{ steps.version.outputs.zip_name }}" Majordomo)
           unzip -l "${{ steps.version.outputs.zip_name }}"

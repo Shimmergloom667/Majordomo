@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 4
+local DB_SCHEMA_VERSION = 5
 
 ns.modules = {}
 ns.activeModule = nil
@@ -79,7 +79,7 @@ local function InitSavedVariables()
         db.moduleConfig = {}
     end
 
-    -- Schema v1 -> v2 -> v3 -> v4 migration (non-destructive)
+    -- Schema v1 -> v2 -> v3 -> v4 -> v5 migration (non-destructive)
     if type(db.ui) ~= "table" then
         db.ui = {}
     end
@@ -122,6 +122,15 @@ local function InitSavedVariables()
         else
             db.ui.miniMaxPerLine = wrapVal
         end
+    end
+    if type(db.ui.minimap) ~= "table" then
+        db.ui.minimap = {}
+    end
+    if db.ui.minimap.hide == nil then
+        db.ui.minimap.hide = false
+    end
+    if type(db.ui.minimap.minimapPos) ~= "number" then
+        db.ui.minimap.minimapPos = 220
     end
     if type(db.buffRefreshThreshold) ~= "number" or db.buffRefreshThreshold < 0 then
         db.buffRefreshThreshold = 300
@@ -210,6 +219,7 @@ local function PrintHelp()
     ns.Print(L.HELP_THEME)
     ns.Print(L.HELP_MENU)
     ns.Print(L.HELP_BAR)
+    ns.Print(L.HELP_MINIMAP)
     ns.Print(L.HELP_LOCK)
     ns.Print(L.HELP_RESET)
     if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function" then
@@ -334,6 +344,13 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "minimap" then
+        if ns.MinimapButton and ns.MinimapButton.Toggle then
+            ns.MinimapButton.Toggle(true)
+        end
+        return
+    end
+
     if cmd == "lock" then
         if ns.UI and ns.UI.ToggleLocked then
             ns.UI.ToggleLocked()
@@ -439,6 +456,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
+        end
+        if ns.MinimapButton and ns.MinimapButton.Init then
+            ns.MinimapButton.Init()
         end
         if ns.VersionCheck and ns.VersionCheck.Init then
             ns.VersionCheck.Init()
