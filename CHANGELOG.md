@@ -1,0 +1,27 @@
+# Changelog
+
+Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
+Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
+
+## [0.4.0] - 2026-12-19
+
+### Core
+- **Konfigurierbare Mini-Leiste:** Ausrichtung (`Horizontal` / `Vertikal`) sowie mehrreihiger/mehrspaltiger Umbruch (`Auto` oder `2–12` Icons pro Reihe/Spalte) über Einstellungen (Stepper) und `/md bar horizontal|vertical|auto|2-12`.
+- **Auswahlmenüs angepasst:** `Flyout`, `Radial` und `Expand-Bar` orientieren sich jetzt sauber an vertikaler und mehrreihiger Mini-Leiste.
+- **In-Game-Versionshinweis (`Core/VersionCheck.lua`):** Sparsamer Peer-to-Peer-Abgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`, 5-Minuten-Cooldown, strikt außerhalb Kampf/Lockdown) mit einmaligem Chat-Hinweis bei neuerer Version.
+- **SavedVariables-Schema v4:** Non-destructive Migration für `db.ui.miniOrientation` und `db.ui.miniMaxPerLine`.
+- **Paladin-Starter-Skelett & Multi-Class-Core:** `Core/BuffScanner.ScanGroupByClass`, trade-optionale UI/Settings, `Modules/Paladin.lua` (Starter-Gerüst, Forever-Spell-IDs noch zu verifizieren) und `CONTRIBUTING.md`.
+- **Release-Automatisierung:** GitHub-Workflow packt bei jedem `v*.*.*`-Tag automatisch eine saubere `Majordomo-vX.Y.Z.zip`.
+
+## [0.3.0] - 2026-12-19
+
+### Core & Mage
+- Auswahlmenüs per Rechtsklick in 3 Stilen (`Radial`, `Flyout`, `Expand-Bar`) mit echten Secure-Action-Buttons.
+- 3 Live-Themes: `Modern`, `Blizzard` und `EllesmereUI` (via `EllesmereUI.RegisterSkin`).
+- Mage-Portal- & Teleport-Button mit Runen-Zähler und dynamischem `C_SpellBook`-Scan.
+- Einstellungsfenster (`/md config`), Drag-Griff + Alt+Drag in der Mini-Leiste.
+
+## [0.2.0] - 2026-12-19
+
+### Core & Mage
+- Erste vollständige Core-Suite (BuffScanner, SecureButtons, TradeManager, UI, i18n `enUS`/`deDE`) und Mage-Modul (Wasser, Brot, Rüstung, Arkane Intelligenz, Auto-Handel).

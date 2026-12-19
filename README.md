@@ -28,6 +28,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
 - `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v4), Event-Routing, Slash-Befehle
+- `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
 - `Core/BuffScanner.lua` – Kampfsicherer Aura-Scanner (`C_UnitAuras`, strikt außerhalb `InCombatLockdown()`)
@@ -43,3 +44,12 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 
 Anleitung für neue Klassenmodule, Schnittstelle und WoW-Forever-Regeln: siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 Übergeordnetes Entwickler-Setup (3 Repos + VS Code / Copilot + `ForeverProbe`): siehe `../wow-forever-addons/docs/onboarding.md`.
+
+## Versionierung & Releases
+
+- Das Projekt nutzt **Semantic Versioning** (`MAJOR.MINOR.PATCH`) in `Majordomo.toc` (siehe [CHANGELOG.md](CHANGELOG.md)).
+- Jeder Git-Tag `vX.Y.Z` löst automatisch den GitHub-Release-Workflow (`.github/workflows/release.yml`) aus, der prüft, ob Tag und `## Version:` übereinstimmen, und eine fertige `Majordomo-vX.Y.Z.zip` anhängt.
+
+## Transparenz-Hinweis (KI-gestützte Entwicklung)
+
+Dieses Addon wird im Wesentlichen **agentisch mit KI-Coding-Agenten** entwickelt – unter menschlicher Konzeption, Steuerung, Code-Prüfung und empirischen Tests direkt im Spiel (WoW Forever). Der gesamte Lua-Code liegt offen und unverschleiert in diesem Repository. Wer bewusst keine KI-entwickelten Addons nutzen möchte, soll das vor der Installation klar wissen.

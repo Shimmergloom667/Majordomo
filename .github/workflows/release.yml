@@ -1,0 +1,89 @@
+name: Package & Release Majordomo
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read and validate version from Majordomo.toc
+        id: version
+        shell: bash
+        run: |
+          TOC_VER=$(grep -E '^## Version:' Majordomo.toc | sed -E 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          if [[ -z "$TOC_VER" ]]; then
+            echo "::error::Could not read ## Version from Majordomo.toc"
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            TAG_VER="${TAG_NAME#v}"
+            if [[ "$TAG_VER" != "$TOC_VER" ]]; then
+              echo "::error::Tag version ($TAG_VER) does not match Majordomo.toc Version ($TOC_VER)"
+              exit 1
+            fi
+          else
+            TAG_NAME="v${TOC_VER}"
+          fi
+
+          echo "toc_version=${TOC_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=Majordomo-${TAG_NAME}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Package addon ZIP
+        shell: bash
+        run: |
+          STAGE_DIR="dist/Majordomo"
+          mkdir -p "$STAGE_DIR"
+          cp Majordomo.toc Locale.lua README.md CHANGELOG.md "$STAGE_DIR/"
+          if [[ -f LICENSE ]]; then
+            cp LICENSE "$STAGE_DIR/"
+          fi
+          cp -r Core Modules "$STAGE_DIR/"
+
+          (cd dist && zip -r "../${{ steps.version.outputs.zip_name }}" Majordomo)
+          unzip -l "${{ steps.version.outputs.zip_name }}"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Majordomo-${{ steps.version.outputs.tag_name }}
+          path: ${{ steps.version.outputs.zip_name }}
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.version.outputs.tag_name }}"
+          VER="${{ steps.version.outputs.toc_version }}"
+          ZIP="${{ steps.version.outputs.zip_name }}"
+
+          NOTES_FILE="release_notes.md"
+          awk -v ver="$VER" '
+            $0 ~ "^## \\[" ver "\\]" { in_sec = 1; next }
+            in_sec && /^## \[/ { exit }
+            in_sec { print }
+          ' CHANGELOG.md > "$NOTES_FILE"
+
+          if [[ -s "$NOTES_FILE" ]]; then
+            gh release create "$TAG" "$ZIP" \
+              --title "Majordomo ${TAG}" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "$ZIP" \
+              --title "Majordomo ${TAG}" \
+              --generate-notes
+          fi

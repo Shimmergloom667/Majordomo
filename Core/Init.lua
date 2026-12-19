@@ -379,7 +379,12 @@ local function HandleSlashCommand(input)
     end
 
     if cmd == "version" then
-        ns.Print(string.format(L.VERSION_TEXT, addonName, ns.GetVersion()))
+        local currentVer = ns.GetVersion()
+        ns.Print(string.format(L.VERSION_TEXT, addonName, currentVer))
+        local highestSeen = ns.VersionCheck and ns.VersionCheck.GetHighestSeen and ns.VersionCheck.GetHighestSeen()
+        if highestSeen then
+            ns.Print(string.format(L.VERSION_UPDATE_AVAILABLE, highestSeen, currentVer))
+        end
         return
     end
 
@@ -434,6 +439,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
+        end
+        if ns.VersionCheck and ns.VersionCheck.Init then
+            ns.VersionCheck.Init()
         end
 
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
