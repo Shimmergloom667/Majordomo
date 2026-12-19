@@ -53,3 +53,7 @@ Anleitung für neue Klassenmodule, Schnittstelle und WoW-Forever-Regeln: siehe [
 ## Transparenz-Hinweis (KI-gestützte Entwicklung)
 
 Dieses Addon wird im Wesentlichen **agentisch mit KI-Coding-Agenten** entwickelt – unter menschlicher Konzeption, Steuerung, Code-Prüfung und empirischen Tests direkt im Spiel (WoW Forever). Der gesamte Lua-Code liegt offen und unverschleiert in diesem Repository. Wer bewusst keine KI-entwickelten Addons nutzen möchte, soll das vor der Installation klar wissen.
+
+## Lizenz
+
+Veröffentlicht unter der **GNU General Public License v3.0 (GPLv3)** – siehe [LICENSE](LICENSE). Forks und Weiterentwicklungen sind ausdrücklich willkommen, solange sie ebenfalls offen unter GPLv3 bleiben.

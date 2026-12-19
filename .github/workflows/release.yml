@@ -78,12 +78,19 @@ jobs:
             in_sec { print }
           ' CHANGELOG.md > "$NOTES_FILE"
 
-          if [[ -s "$NOTES_FILE" ]]; then
-            gh release create "$TAG" "$ZIP" \
-              --title "Majordomo ${TAG}" \
-              --notes-file "$NOTES_FILE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ -s "$NOTES_FILE" ]]; then
+              gh release edit "$TAG" --title "Majordomo ${TAG}" --notes-file "$NOTES_FILE"
+            fi
+            gh release upload "$TAG" "$ZIP" --clobber
           else
-            gh release create "$TAG" "$ZIP" \
-              --title "Majordomo ${TAG}" \
-              --generate-notes
+            if [[ -s "$NOTES_FILE" ]]; then
+              gh release create "$TAG" "$ZIP" \
+                --title "Majordomo ${TAG}" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" "$ZIP" \
+                --title "Majordomo ${TAG}" \
+                --generate-notes
+            fi
           fi
