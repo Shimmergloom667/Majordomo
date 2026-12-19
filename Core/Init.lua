@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 2
+local DB_SCHEMA_VERSION = 3
 
 ns.modules = {}
 ns.activeModule = nil
@@ -79,7 +79,7 @@ local function InitSavedVariables()
         db.moduleConfig = {}
     end
 
-    -- Schema v1 -> v2 migration (non-destructive)
+    -- Schema v1 -> v2 -> v3 migration (non-destructive)
     if type(db.ui) ~= "table" then
         db.ui = {}
     end
@@ -104,8 +104,17 @@ local function InitSavedVariables()
     if type(db.ui.y) ~= "number" then
         db.ui.y = 0
     end
+    if db.ui.theme ~= "modern" and db.ui.theme ~= "blizzard" and db.ui.theme ~= "ellesmere" then
+        db.ui.theme = (EllesmereUI and EllesmereUI.RegisterSkin) and "ellesmere" or "modern"
+    end
+    if db.ui.menuStyle ~= "radial" and db.ui.menuStyle ~= "flyout" and db.ui.menuStyle ~= "expand" then
+        db.ui.menuStyle = "radial"
+    end
     if type(db.buffRefreshThreshold) ~= "number" or db.buffRefreshThreshold < 0 then
         db.buffRefreshThreshold = 300
+    end
+    if db.onboardingCompleted == nil then
+        db.onboardingCompleted = false
     end
 
     if db.schemaVersion < DB_SCHEMA_VERSION then
@@ -156,6 +165,9 @@ function ns.RequestRefresh(reason)
     if ns.UI and ns.UI.Refresh then
         ns.UI.Refresh(reason)
     end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
 end
 
 local function ScheduleAuraRefresh()
@@ -181,6 +193,9 @@ local function PrintHelp()
     ns.Print(string.format(L.HELP_HEADER, addonName))
     ns.Print(L.HELP_TOGGLE)
     ns.Print(L.HELP_SHOW_HIDE)
+    ns.Print(L.HELP_CONFIG)
+    ns.Print(L.HELP_THEME)
+    ns.Print(L.HELP_MENU)
     ns.Print(L.HELP_LOCK)
     ns.Print(L.HELP_RESET)
     ns.Print(L.HELP_AUTOTRADE)
@@ -190,7 +205,10 @@ local function PrintHelp()
 end
 
 local function HandleSlashCommand(input)
-    local cmd = string.lower(strtrim and strtrim(input or "") or (input or ""))
+    local trimmed = strtrim and strtrim(input or "") or (input or "")
+    local cmd, arg = string.match(trimmed, "^(%S+)%s*(.*)$")
+    cmd = cmd and string.lower(cmd) or ""
+    arg = arg and string.lower(strtrim and strtrim(arg) or arg) or ""
 
     if cmd == "" then
         if ns.UI and ns.UI.ToggleShown then
@@ -203,6 +221,31 @@ local function HandleSlashCommand(input)
 
     if cmd == "help" then
         PrintHelp()
+        return
+    end
+
+    if cmd == "config" or cmd == "settings" or cmd == "options" then
+        if ns.Settings and ns.Settings.Toggle then
+            ns.Settings.Toggle()
+        end
+        return
+    end
+
+    if cmd == "theme" or cmd == "look" then
+        if ns.Theme and ns.Theme.SetTheme and (arg == "modern" or arg == "blizzard" or arg == "ellesmere") then
+            ns.Theme.SetTheme(arg, true)
+        else
+            ns.Print(L.HELP_THEME)
+        end
+        return
+    end
+
+    if cmd == "menu" then
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetStyle and (arg == "radial" or arg == "flyout" or arg == "expand") then
+            ns.FlyoutMenu.SetStyle(arg, true)
+        else
+            ns.Print(L.HELP_MENU)
+        end
         return
     end
 
@@ -260,8 +303,10 @@ local function HandleSlashCommand(input)
     if cmd == "status" then
         local schema = (ns.db and ns.db.schemaVersion) or DB_SCHEMA_VERSION
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
+        local themeName = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "modern"
+        local menuStyle = (ns.db and ns.db.ui and ns.db.ui.menuStyle) or "radial"
         local autoTradeOn = ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled and ns.TradeManager.IsAutoTradeEnabled()
-        ns.Print(string.format(L.STATUS_TEXT, schema, modName, autoTradeOn and L.ON or L.OFF))
+        ns.Print(string.format(L.STATUS_TEXT, schema, modName, themeName, menuStyle, autoTradeOn and L.ON or L.OFF))
         return
     end
 
@@ -298,11 +343,20 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         RegisterSlashCommands()
         ActivatePlayerModule()
 
+        if ns.Theme and ns.Theme.Init then
+            ns.Theme.Init()
+        end
         if ns.BuffScanner and ns.BuffScanner.Init then
             ns.BuffScanner.Init()
         end
+        if ns.FlyoutMenu and ns.FlyoutMenu.Init then
+            ns.FlyoutMenu.Init()
+        end
         if ns.TradeManager and ns.TradeManager.Init then
             ns.TradeManager.Init()
+        end
+        if ns.Settings and ns.Settings.Init then
+            ns.Settings.Init()
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
@@ -327,6 +381,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         ns.RequestRefresh("ADDON_LOADED")
         ns.Print(string.format(L.ADDON_LOADED, addonName, ns.GetVersion()))
     elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.FlyoutMenu and ns.FlyoutMenu.Hide then
+            ns.FlyoutMenu.Hide()
+        end
         if ns.UI and ns.UI.UpdateCombatIndicator then
             ns.UI.UpdateCombatIndicator(true)
         end

@@ -1,6 +1,9 @@
 local _, ns = ...
 local L = ns.L
 
+local RUNE_OF_TELEPORTATION_ID = 17031 -- Classic ID
+local RUNE_OF_PORTALS_ID = 17032       -- Classic ID
+
 local mageModule = {
     id = "MAGE",
     displayName = L.MODULE_MAGE_NAME,
@@ -30,7 +33,7 @@ local mageModule = {
 
     -- Spell & item IDs ordered from lowest rank to highest rank.
     -- Verified in Forever 16001 (Build 71542): Water R1-R3 (items R1/R3), Food R1-R2 (item R2),
-    -- Arcane Intellect R1-R2, Frost Armor R1-R3. Higher ranks use Classic IDs (untested in Forever).
+    -- Arcane Intellect R1-R2, Frost Armor R1-R3. Higher ranks and travel spells use Classic IDs (untested in Forever).
     spells = {
         water = {
             { rank = 1, spellID = 5504, itemID = 5350 },  -- Verified in Forever
@@ -74,6 +77,24 @@ local mageModule = {
             { rank = 2, spellID = 22782 }, -- Classic ID (untested)
             { rank = 3, spellID = 22783 }, -- Classic ID (untested)
         },
+        travel = {
+            -- Horde Teleports (Classic IDs, untested in Forever)
+            { spellID = 3567, kind = "teleport", short = "T:OG" },
+            { spellID = 3563, kind = "teleport", short = "T:UC" },
+            { spellID = 3566, kind = "teleport", short = "T:TB" },
+            -- Alliance Teleports (Classic IDs, untested in Forever)
+            { spellID = 3561, kind = "teleport", short = "T:SW" },
+            { spellID = 3562, kind = "teleport", short = "T:IF" },
+            { spellID = 3565, kind = "teleport", short = "T:DA" },
+            -- Horde Portals (Classic IDs, untested in Forever)
+            { spellID = 11417, kind = "portal", short = "P:OG" },
+            { spellID = 11418, kind = "portal", short = "P:UC" },
+            { spellID = 11420, kind = "portal", short = "P:TB" },
+            -- Alliance Portals (Classic IDs, untested in Forever)
+            { spellID = 10059, kind = "portal", short = "P:SW" },
+            { spellID = 11416, kind = "portal", short = "P:IF" },
+            { spellID = 11419, kind = "portal", short = "P:DA" },
+        },
     },
 
     state = {},
@@ -84,6 +105,61 @@ local intellectValidSet = nil
 
 local function GetConfig(core)
     return core.db and core.db.moduleConfig and core.db.moduleConfig.MAGE
+end
+
+local function CountItemSafe(itemID)
+    if C_Item and C_Item.GetItemCount then
+        local ok, count = pcall(C_Item.GetItemCount, itemID, false, false, false)
+        if ok and type(count) == "number" then
+            return count
+        end
+    end
+    return 0
+end
+
+local function MakeTravelShortLabel(spellName, isPortal)
+    local tag = isPortal and "P:" or "T:"
+    local city = string.match(spellName or "", ":%s*(.+)$") or spellName or "?"
+    city = strtrim and strtrim(city) or city
+    return tag .. string.upper(string.sub(city, 1, 2))
+end
+
+local function CollectKnownTravelSpells(core)
+    local result = {}
+    local seen = {}
+
+    for i = 1, #mageModule.spells.travel do
+        local entry = mageModule.spells.travel[i]
+        if core.SpellUtil.IsSpellKnownSafe(entry.spellID) then
+            local meta = core.SpellUtil.GetSpellMeta(entry.spellID)
+            seen[entry.spellID] = true
+            result[#result + 1] = {
+                spellID = entry.spellID,
+                kind = entry.kind,
+                short = entry.short,
+                name = meta.name,
+            }
+        end
+    end
+
+    -- Auto-discover any extra Forever-specific Teleports/Portals from C_SpellBook.
+    local dynamic = core.SpellUtil.ScanSpellBookByPrefixes({ "Teleport:", "Portal:", "Teleportieren:" })
+    for i = 1, #dynamic do
+        local item = dynamic[i]
+        if not seen[item.spellID] then
+            local lowerPref = string.lower(item.prefix or "")
+            local isPortal = (lowerPref == "portal:")
+            seen[item.spellID] = true
+            result[#result + 1] = {
+                spellID = item.spellID,
+                kind = isPortal and "portal" or "teleport",
+                short = MakeTravelShortLabel(item.name, isPortal),
+                name = item.name,
+            }
+        end
+    end
+
+    return result
 end
 
 function mageModule.OnInitialize(core)
@@ -108,6 +184,9 @@ function mageModule.OnInitialize(core)
     end
     if cfg.preferredArmor ~= "FROST" and cfg.preferredArmor ~= "MAGE" then
         cfg.preferredArmor = "FROST"
+    end
+    if cfg.preferredIntellect ~= "SINGLE" and cfg.preferredIntellect ~= "GROUP" then
+        cfg.preferredIntellect = "SINGLE"
     end
 
     armorValidSet = core.SpellUtil.BuildSpellIdSet({
@@ -155,6 +234,7 @@ function mageModule.RefreshState(core)
     local waterSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.water)
     local foodSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.food)
     local intSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.intellect)
+    local brillianceSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.brilliance)
     local frostArmorSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.frostArmor)
     local mageArmorSpell = core.SpellUtil.GetHighestKnownSpell(mageModule.spells.mageArmor)
 
@@ -165,8 +245,32 @@ function mageModule.RefreshState(core)
         effectiveArmorMode = "MAGE"
     end
 
+    local activeIntSpell = intSpell
+    local effectiveIntMode = "SINGLE"
+    if cfg.preferredIntellect == "GROUP" and brillianceSpell then
+        activeIntSpell = brillianceSpell
+        effectiveIntMode = "GROUP"
+    end
+
+    local knownTravel = CollectKnownTravelSpells(core)
+    local selectedTravel = nil
+    if #knownTravel > 0 then
+        for i = 1, #knownTravel do
+            if cfg.selectedTravelSpellID and knownTravel[i].spellID == cfg.selectedTravelSpellID then
+                selectedTravel = knownTravel[i]
+                break
+            end
+        end
+        if not selectedTravel then
+            selectedTravel = knownTravel[1]
+            cfg.selectedTravelSpellID = selectedTravel.spellID
+        end
+    end
+
     local waterTotal = core.SpellUtil.CountConjuredItems(mageModule.spells.water)
     local foodTotal = core.SpellUtil.CountConjuredItems(mageModule.spells.food)
+    local tpRunes = CountItemSafe(RUNE_OF_TELEPORTATION_ID)
+    local portalRunes = CountItemSafe(RUNE_OF_PORTALS_ID)
 
     local threshold = core.db.buffRefreshThreshold or 300
     local selfArmor = core.BuffScanner.ScanSelf(armorValidSet, threshold)
@@ -175,8 +279,17 @@ function mageModule.RefreshState(core)
     mageModule.state.waterSpell = waterSpell
     mageModule.state.foodSpell = foodSpell
     mageModule.state.intSpell = intSpell
+    mageModule.state.brillianceSpell = brillianceSpell
+    mageModule.state.activeIntSpell = activeIntSpell
+    mageModule.state.effectiveIntMode = effectiveIntMode
+    mageModule.state.frostArmorSpell = frostArmorSpell
+    mageModule.state.mageArmorSpell = mageArmorSpell
     mageModule.state.activeArmorSpell = activeArmorSpell
     mageModule.state.effectiveArmorMode = effectiveArmorMode
+    mageModule.state.knownTravel = knownTravel
+    mageModule.state.selectedTravel = selectedTravel
+    mageModule.state.tpRunes = tpRunes
+    mageModule.state.portalRunes = portalRunes
     mageModule.state.waterTotal = waterTotal
     mageModule.state.foodTotal = foodTotal
     if selfArmor then
@@ -225,7 +338,7 @@ function mageModule.GetActionDescriptors(core)
         end
     end
 
-    -- Armor descriptor
+    -- Armor descriptor + selection menu options
     local armorSpell = st.activeArmorSpell
     local armorScan = st.selfArmor
     local armorStatusText = L.LABEL_NOT_LEARNED
@@ -252,8 +365,31 @@ function mageModule.GetActionDescriptors(core)
         end
     end
 
-    -- Group Intellect descriptor
-    local intSpell = st.intSpell
+    local armorOptions = {
+        {
+            key = "FROST",
+            label = L.ARMOR_MODE_FROST,
+            shortLabel = "F",
+            spellID = st.frostArmorSpell and st.frostArmorSpell.spellID or nil,
+            iconSpellID = 168,
+            unit = "player",
+            learned = st.frostArmorSpell ~= nil,
+            selected = (st.effectiveArmorMode == "FROST"),
+        },
+        {
+            key = "MAGE",
+            label = L.ARMOR_MODE_MAGE,
+            shortLabel = "M",
+            spellID = st.mageArmorSpell and st.mageArmorSpell.spellID or nil,
+            iconSpellID = 6117,
+            unit = "player",
+            learned = st.mageArmorSpell ~= nil,
+            selected = (st.effectiveArmorMode == "MAGE"),
+        },
+    }
+
+    -- Group Intellect descriptor + selection menu options
+    local intSpell = st.activeIntSpell
     local groupScan = st.groupInt
     local intStatusText = L.LABEL_NOT_LEARNED
     local intBorder = "disabled"
@@ -262,13 +398,15 @@ function mageModule.GetActionDescriptors(core)
     local intUnit = "player"
     if intSpell then
         if groupScan and groupScan.missingCount and groupScan.missingCount > 0 then
-            intUnit = groupScan.nextUnit or "player"
+            intUnit = (st.effectiveIntMode == "GROUP") and "player" or (groupScan.nextUnit or "player")
             intBadge = tostring(groupScan.missingCount)
             intBorder = "alert"
             intColor = { 0.95, 0.42, 0.42 }
-            if groupScan.nextUnitName then
+            if st.effectiveIntMode == "GROUP" then
+                intStatusText = string.format("%s (%s)", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), L.INT_MODE_GROUP)
+            elseif groupScan.nextUnitName then
                 if groupScan.nextUnitVisible then
-                    intStatusText = string.format("%s · %s", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), groupScan.nextUnitName)
+                    intStatusText = string.format("%s - %s", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), groupScan.nextUnitName)
                 else
                     intStatusText = string.format("%s (%s)", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), L.LABEL_OUT_OF_RANGE)
                 end
@@ -277,10 +415,81 @@ function mageModule.GetActionDescriptors(core)
             end
         else
             intUnit = "player"
-            intBadge = ""
             intBorder = "ok"
             intColor = { 0.65, 0.90, 0.72 }
-            intStatusText = L.LABEL_ALL_BUFFED
+            local rem = groupScan and (groupScan.playerRemaining or groupScan.minRemaining) or nil
+            local dur = rem and core.FormatDuration(rem) or ""
+            intBadge = dur
+            local isSolo = (not groupScan) or ((groupScan.totalEligible or 1) <= 1)
+            if dur ~= "" then
+                intStatusText = string.format("%s (%s)", isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED, dur)
+            else
+                intStatusText = isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED
+            end
+        end
+    end
+
+    local nextSingleUnit = (groupScan and groupScan.nextUnit) or "player"
+    local intOptions = {
+        {
+            key = "SINGLE",
+            label = L.INT_MODE_SINGLE,
+            shortLabel = "AI",
+            spellID = st.intSpell and st.intSpell.spellID or nil,
+            iconSpellID = 1459,
+            unit = nextSingleUnit,
+            learned = st.intSpell ~= nil,
+            selected = (st.effectiveIntMode == "SINGLE"),
+        },
+        {
+            key = "GROUP",
+            label = L.INT_MODE_GROUP,
+            shortLabel = "AB",
+            spellID = st.brillianceSpell and st.brillianceSpell.spellID or nil,
+            iconSpellID = 23028,
+            unit = "player",
+            learned = st.brillianceSpell ~= nil,
+            selected = (st.effectiveIntMode == "GROUP"),
+        },
+    }
+
+    -- Travel (Teleports & Portals) descriptor + selection menu options
+    local selectedTravel = st.selectedTravel
+    local knownTravel = st.knownTravel or {}
+    local tpRunes = st.tpRunes or 0
+    local portalRunes = st.portalRunes or 0
+    local travelOptions = {}
+    for i = 1, #knownTravel do
+        local tr = knownTravel[i]
+        local runeCount = (tr.kind == "portal") and portalRunes or tpRunes
+        travelOptions[#travelOptions + 1] = {
+            key = tostring(tr.spellID),
+            spellID = tr.spellID,
+            iconSpellID = tr.spellID,
+            label = tr.name,
+            shortLabel = tr.short,
+            badge = tostring(runeCount),
+            unit = nil,
+            learned = true,
+            selected = (selectedTravel and selectedTravel.spellID == tr.spellID) or false,
+            extraLine = string.format(L.LABEL_RUNES_COUNT, tpRunes, portalRunes),
+        }
+    end
+
+    local travelBorder = "disabled"
+    local travelColor = { 0.60, 0.62, 0.68 }
+    local travelStatus = L.LABEL_NOT_LEARNED
+    local travelBadge = ""
+    if selectedTravel then
+        local activeRunes = (selectedTravel.kind == "portal") and portalRunes or tpRunes
+        travelBadge = tostring(activeRunes)
+        travelStatus = selectedTravel.name or selectedTravel.short
+        if activeRunes == 0 then
+            travelBorder = "warn"
+            travelColor = { 0.95, 0.78, 0.30 }
+        else
+            travelBorder = "normal"
+            travelColor = { 0.78, 0.86, 0.96 }
         end
     end
 
@@ -291,6 +500,7 @@ function mageModule.GetActionDescriptors(core)
             section = "conjure",
             label = L.LABEL_WATER,
             spellID = st.waterSpell and st.waterSpell.spellID or nil,
+            iconSpellID = 5504,
             unit = nil,
             badge = st.waterSpell and tostring(waterCount) or "",
             topBadge = st.waterSpell and ("R" .. st.waterSpell.rank) or "",
@@ -311,6 +521,7 @@ function mageModule.GetActionDescriptors(core)
             section = "conjure",
             label = L.LABEL_FOOD,
             spellID = st.foodSpell and st.foodSpell.spellID or nil,
+            iconSpellID = 587,
             unit = nil,
             badge = st.foodSpell and tostring(foodCount) or "",
             topBadge = st.foodSpell and ("R" .. st.foodSpell.rank) or "",
@@ -330,15 +541,23 @@ function mageModule.GetActionDescriptors(core)
             globalName = "MajordomoBtnArmor",
             section = "buffs",
             label = L.LABEL_ARMOR,
+            menuTitle = L.LABEL_ARMOR,
             spellID = armorSpell and armorSpell.spellID or nil,
+            iconSpellID = 168,
             unit = "player",
             badge = armorBadge,
             topBadge = (st.effectiveArmorMode == "MAGE") and "M" or "F",
             statusText = armorStatusText,
             statusColor = armorColor,
             borderState = armorBorder,
-            onRightClick = function()
-                mageModule.ToggleArmor(core)
+            options = armorOptions,
+            onSelectOption = function(opt, didCast)
+                if cfg and (opt.key == "FROST" or opt.key == "MAGE") then
+                    cfg.preferredArmor = opt.key
+                    if not didCast then
+                        core.Print(string.format(L.OPTION_SELECTED, opt.label))
+                    end
+                end
             end,
             tooltipBuilder = function(_, tooltip)
                 local modeLabel = (cfg and cfg.preferredArmor == "MAGE") and L.ARMOR_MODE_MAGE or L.ARMOR_MODE_FROST
@@ -352,14 +571,25 @@ function mageModule.GetActionDescriptors(core)
             globalName = "MajordomoBtnIntellect",
             section = "buffs",
             label = L.LABEL_GROUP_BUFF,
+            menuTitle = L.LABEL_GROUP_BUFF,
             spellID = intSpell and intSpell.spellID or nil,
+            iconSpellID = 1459,
             unit = intUnit,
             badge = intBadge,
             badgeColor = (groupScan and groupScan.missingCount and groupScan.missingCount > 0) and { 1.0, 0.35, 0.35 } or nil,
-            topBadge = intSpell and ("R" .. intSpell.rank) or "",
+            topBadge = (st.effectiveIntMode == "GROUP") and "AB" or (intSpell and ("R" .. intSpell.rank) or ""),
             statusText = intStatusText,
             statusColor = intColor,
             borderState = intBorder,
+            options = intOptions,
+            onSelectOption = function(opt, didCast)
+                if cfg and (opt.key == "SINGLE" or opt.key == "GROUP") then
+                    cfg.preferredIntellect = opt.key
+                    if not didCast then
+                        core.Print(string.format(L.OPTION_SELECTED, opt.label))
+                    end
+                end
+            end,
             tooltipBuilder = function(_, tooltip)
                 if not groupScan then
                     return
@@ -379,15 +609,50 @@ function mageModule.GetActionDescriptors(core)
                 else
                     tooltip:AddLine(L.LABEL_ALL_BUFFED, 0.6, 0.9, 0.6)
                 end
+                tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.75, 0.78, 0.85, true)
+            end,
+        },
+        {
+            key = "travel",
+            globalName = "MajordomoBtnTravel",
+            section = "utility",
+            label = L.LABEL_TRAVEL,
+            menuTitle = L.LABEL_TRAVEL,
+            spellID = selectedTravel and selectedTravel.spellID or nil,
+            iconSpellID = 3567,
+            unit = nil,
+            badge = travelBadge,
+            topBadge = selectedTravel and selectedTravel.short or "",
+            statusText = travelStatus,
+            statusColor = travelColor,
+            borderState = travelBorder,
+            options = (#travelOptions > 0) and travelOptions or nil,
+            onSelectOption = function(opt, didCast)
+                if cfg and opt.spellID then
+                    cfg.selectedTravelSpellID = opt.spellID
+                    if not didCast then
+                        core.Print(string.format(L.OPTION_SELECTED, opt.label or tostring(opt.spellID)))
+                    end
+                end
+            end,
+            tooltipBuilder = function(_, tooltip)
+                tooltip:AddLine(" ")
+                tooltip:AddLine(string.format(L.LABEL_RUNES_COUNT, tpRunes, portalRunes), 0.85, 0.92, 1.0)
+                if selectedTravel then
+                    tooltip:AddLine(L.TIP_CLICK_TO_CAST, 0.6, 0.9, 0.6)
+                    tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.75, 0.78, 0.85, true)
+                else
+                    tooltip:AddLine(L.LABEL_NOT_LEARNED, 0.9, 0.4, 0.4)
+                end
             end,
         },
     }
 end
 
-function mageModule.GetSummaryStatus()
+function mageModule.GetSummaryStatus(core)
     local st = mageModule.state
     local missingInt = st.groupInt and st.groupInt.missingCount or 0
-    local missingArmor = st.activeArmorSpell and st.selfArmor and st.selfArmor.needsRefresh
+    local armorScan = st.activeArmorSpell and st.selfArmor
 
     if missingInt > 0 then
         return {
@@ -395,10 +660,16 @@ function mageModule.GetSummaryStatus()
             color = { 0.95, 0.48, 0.48 },
         }
     end
-    if missingArmor then
+    if armorScan and armorScan.needsRefresh then
+        if armorScan.active then
+            return {
+                text = string.format("%s: %s", L.LABEL_ARMOR, core.FormatDuration(armorScan.remaining)),
+                color = { 0.95, 0.78, 0.30 },
+            }
+        end
         return {
             text = string.format("%s: %s", L.LABEL_ARMOR, L.LABEL_MISSING),
-            color = { 0.95, 0.78, 0.30 },
+            color = { 0.95, 0.48, 0.48 },
         }
     end
     return {

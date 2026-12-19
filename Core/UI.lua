@@ -4,7 +4,7 @@ local L = ns.L
 local UI = {}
 ns.UI = UI
 
-local FULL_WIDTH = 248
+local FULL_WIDTH = 256
 local MINI_BUTTON_SIZE = 32
 local FULL_BUTTON_SIZE = 34
 local HEADER_HEIGHT = 24
@@ -12,15 +12,23 @@ local FOOTER_HEIGHT = 20
 local ANNOUNCE_COOLDOWN = 3
 
 local mainFrame = nil
+local contentLayer = nil
 local headerBar = nil
+local headerBg = nil
+local headerSep = nil
 local titleText = nil
+local settingsBtn = nil
 local minBtn = nil
 local lockBtn = nil
 local closeBtn = nil
 local fullContainer = nil
 local miniDragHandle = nil
+local miniGripBg = nil
+local miniGripPips = {}
 local miniExpandBtn = nil
 local footerBar = nil
+local footerBg = nil
+local footerSep = nil
 local footerText = nil
 local announceBtn = nil
 local autoTradeCheck = nil
@@ -29,34 +37,8 @@ local actionButtons = {} -- list of { key, button, rowFrame, titleFS, statusFS, 
 local sectionHeaders = {}
 local lastAnnounceTime = 0
 
-local BACKDROP_MAIN = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    tile = false,
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-}
-
 local function CreateTinyHeaderButton(parent, label, tooltipText, onClick)
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(18, 18)
-
-    local bg = btn:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.18, 0.21, 0.27, 0.9)
-    btn.bg = bg
-
-    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.16)
-    hl:SetBlendMode("ADD")
-
-    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("CENTER", 0, 0)
-    fs:SetText(label)
-    btn.label = fs
-
-    btn:SetScript("OnClick", onClick)
+    local btn = ns.Theme.CreateThemedButton(parent, 18, 18, label, onClick)
     btn:SetScript("OnEnter", function(self)
         if GameTooltip and tooltipText then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -103,12 +85,123 @@ local function UpdateLockVisual()
     if not (lockBtn and ns.db and ns.db.ui) then
         return
     end
-    if ns.db.ui.locked then
-        lockBtn.bg:SetColorTexture(0.65, 0.45, 0.12, 0.95)
-        lockBtn.label:SetTextColor(1.0, 0.95, 0.80)
-    else
-        lockBtn.bg:SetColorTexture(0.18, 0.21, 0.27, 0.9)
-        lockBtn.label:SetTextColor(0.85, 0.88, 0.95)
+    ns.Theme.PaintThemedButton(lockBtn, ns.db.ui.locked and true or false, false)
+end
+
+local function ApplyUITheme()
+    if not mainFrame then
+        return
+    end
+    local p = ns.Theme.GetPalette()
+    local isMinimized = ns.db and ns.db.ui and ns.db.ui.minimized and true or false
+    local winTitle = string.format("Majordomo - %s", tostring((ns.activeModule and ns.activeModule.displayName) or ""))
+
+    ns.Theme.ApplyBackdrop(mainFrame, {
+        isPopup = false,
+        blizzChrome = not isMinimized,
+        title = winTitle,
+        titleAlign = "LEFT",
+        onClose = function()
+            UI.SetShown(false)
+        end,
+    })
+
+    local useBlizzHeader = p.isBlizzard and (not isMinimized)
+    local inset = useBlizzHeader and 4 or (p.inset or 1)
+
+    if headerBar then
+        headerBar:ClearAllPoints()
+        headerBar:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", inset, -inset)
+        headerBar:SetPoint("TOPRIGHT", mainFrame, "TOPRIGHT", -inset, -inset)
+    end
+    if headerBg then
+        if useBlizzHeader then
+            headerBg:Hide()
+        else
+            headerBg:Show()
+            headerBg:SetColorTexture(p.headerBg[1], p.headerBg[2], p.headerBg[3], p.headerBg[4])
+        end
+    end
+    if headerSep then
+        if useBlizzHeader then
+            headerSep:Hide()
+        else
+            headerSep:Show()
+            headerSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], p.sep[4])
+        end
+    end
+    if titleText then
+        if useBlizzHeader then
+            titleText:Hide()
+        else
+            titleText:Show()
+            titleText:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ns.Theme.ApplyFont(titleText, 12)
+        end
+    end
+
+    if closeBtn and lockBtn then
+        if useBlizzHeader then
+            closeBtn:Hide()
+            lockBtn:ClearAllPoints()
+            lockBtn:SetPoint("RIGHT", headerBar, "RIGHT", -24, 2)
+        else
+            closeBtn:Show()
+            lockBtn:ClearAllPoints()
+            lockBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
+        end
+    end
+
+    if footerBar then
+        footerBar:ClearAllPoints()
+        footerBar:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOMLEFT", inset, inset)
+        footerBar:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -inset, inset)
+    end
+    if footerBg then
+        footerBg:SetColorTexture(p.footerBg[1], p.footerBg[2], p.footerBg[3], p.footerBg[4])
+    end
+    if footerSep then
+        footerSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], p.sep[4])
+    end
+    if footerText then
+        ns.Theme.ApplyFont(footerText, 11)
+    end
+
+    local headerButtons = { settingsBtn, minBtn, closeBtn, miniExpandBtn }
+    for i = 1, #headerButtons do
+        if headerButtons[i] then
+            ns.Theme.PaintThemedButton(headerButtons[i], false, false)
+        end
+    end
+    UpdateLockVisual()
+
+    if miniGripBg then
+        miniGripBg:SetColorTexture(p.gripBg[1], p.gripBg[2], p.gripBg[3], p.gripBg[4])
+    end
+    for i = 1, #miniGripPips do
+        miniGripPips[i]:SetColorTexture(p.gripPip[1], p.gripPip[2], p.gripPip[3], p.gripPip[4])
+    end
+
+    for i = 1, #sectionHeaders do
+        sectionHeaders[i]:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+        ns.Theme.ApplyFont(sectionHeaders[i], 11)
+    end
+
+    for i = 1, #actionButtons do
+        ns.Theme.ApplyFont(actionButtons[i].titleFS, 12)
+        ns.Theme.ApplyFont(actionButtons[i].statusFS, 11)
+        if actionButtons[i].button.ApplyTheme then
+            actionButtons[i].button:ApplyTheme()
+        end
+        if actionButtons[i].button.menuPip and actionButtons[i].button.menuPip:IsShown() then
+            actionButtons[i].button.menuPip:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 0.95)
+        end
+    end
+
+    ns.Theme.PaintThemedCheckbox(autoTradeCheck)
+    if announceBtn then
+        local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
+        ns.Theme.PaintThemedButton(announceBtn, false, not inGroup)
     end
 end
 
@@ -150,6 +243,10 @@ local function ApplyLayoutMode()
         return
     end
 
+    if ns.FlyoutMenu and ns.FlyoutMenu.Hide then
+        ns.FlyoutMenu.Hide()
+    end
+
     local minimized = ns.db.ui.minimized and true or false
 
     if minimized then
@@ -158,7 +255,7 @@ local function ApplyLayoutMode()
         footerBar:Hide()
         miniExpandBtn:Show()
 
-        local padX = 5
+        local padX = 7
         local gap = 5
         local x = padX
 
@@ -167,7 +264,7 @@ local function ApplyLayoutMode()
                 miniDragHandle:Hide()
             else
                 miniDragHandle:ClearAllPoints()
-                miniDragHandle:SetPoint("LEFT", mainFrame, "LEFT", x, 0)
+                miniDragHandle:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
                 miniDragHandle:Show()
                 x = x + miniDragHandle:GetWidth() + gap
             end
@@ -175,18 +272,18 @@ local function ApplyLayoutMode()
 
         for i = 1, #actionButtons do
             local item = actionButtons[i]
-            item.button:SetParent(mainFrame)
+            item.button:SetParent(contentLayer)
             item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
             item.button:ClearAllPoints()
-            item.button:SetPoint("LEFT", mainFrame, "LEFT", x, 0)
+            item.button:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
             item.button:Show()
             x = x + MINI_BUTTON_SIZE + gap
         end
 
         miniExpandBtn:ClearAllPoints()
-        miniExpandBtn:SetPoint("LEFT", mainFrame, "LEFT", x, 0)
+        miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", x, 0)
         local totalWidth = x + miniExpandBtn:GetWidth() + padX
-        mainFrame:SetSize(totalWidth, MINI_BUTTON_SIZE + 10)
+        mainFrame:SetSize(totalWidth, MINI_BUTTON_SIZE + 14)
     else
         if miniDragHandle then
             miniDragHandle:Hide()
@@ -205,8 +302,10 @@ local function ApplyLayoutMode()
             item.button:Show()
         end
 
-        mainFrame:SetSize(FULL_WIDTH, mainFrame.fullHeight or 260)
+        mainFrame:SetSize(FULL_WIDTH, mainFrame.fullHeight or 280)
     end
+
+    ApplyUITheme()
 
     if ns.db.ui.shown then
         mainFrame:Show()
@@ -224,6 +323,7 @@ local function BuildModuleWidgets()
     local sectionTitles = {
         conjure = L.SECTION_CONJURE,
         buffs = L.SECTION_BUFFS,
+        utility = L.SECTION_UTILITY,
     }
 
     local yOffset = -8
@@ -238,16 +338,15 @@ local function BuildModuleWidgets()
             lastSection = desc.section
 
             local secHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            secHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 10, yOffset)
-            secHeader:SetTextColor(0.55, 0.78, 1.0)
+            secHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
             secHeader:SetText(sectionTitles[desc.section] or desc.section)
             sectionHeaders[#sectionHeaders + 1] = secHeader
             yOffset = yOffset - 16
         end
 
         local row = CreateFrame("Frame", nil, fullContainer)
-        row:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 10, yOffset)
-        row:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -10, yOffset)
+        row:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+        row:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
         row:SetHeight(FULL_BUTTON_SIZE + 4)
 
         local btn = ns.SecureButtons.CreateActionButton(row, desc.globalName, FULL_BUTTON_SIZE)
@@ -282,34 +381,26 @@ local function BuildModuleWidgets()
     -- Group & Trade section
     yOffset = yOffset - 6
     local groupHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    groupHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 10, yOffset)
-    groupHeader:SetTextColor(0.55, 0.78, 1.0)
+    groupHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
     groupHeader:SetText(L.SECTION_GROUP)
-    yOffset = yOffset - 18
+    sectionHeaders[#sectionHeaders + 1] = groupHeader
+    yOffset = yOffset - 20
 
     if ns.activeModule.GetTradeConfig then
-        local chk = CreateFrame("CheckButton", "MajordomoAutoTradeCheck", fullContainer, "UICheckButtonTemplate")
-        chk:SetSize(22, 22)
-        chk:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 8, yOffset + 2)
-        local chkLabel = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        chkLabel:SetPoint("LEFT", chk, "RIGHT", 2, 0)
-        chkLabel:SetText(L.CHK_AUTOTRADE)
-        chk:SetScript("OnClick", function(self)
+        local chk = ns.Theme.CreateThemedCheckbox(fullContainer, L.CHK_AUTOTRADE, function(_, checked)
             if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
-                ns.TradeManager.SetAutoTradeEnabled(self:GetChecked())
+                ns.TradeManager.SetAutoTradeEnabled(checked)
             end
         end)
+        chk:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
         autoTradeCheck = chk
         yOffset = yOffset - 26
     end
 
     if ns.activeModule.GetAnnounceMessage then
-        local btn = CreateFrame("Button", "MajordomoAnnounceButton", fullContainer, "UIPanelButtonTemplate")
-        btn:SetHeight(22)
-        btn:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 10, yOffset)
-        btn:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -10, yOffset)
-        btn:SetText(L.BTN_ANNOUNCE)
-        btn:SetScript("OnClick", DoAnnounce)
+        local btn = ns.Theme.CreateThemedButton(fullContainer, nil, 22, L.BTN_ANNOUNCE, DoAnnounce)
+        btn:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+        btn:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
         btn:SetScript("OnEnter", function(self)
             if not GameTooltip then
                 return
@@ -328,7 +419,7 @@ local function BuildModuleWidgets()
         yOffset = yOffset - 28
     end
 
-    mainFrame.fullHeight = HEADER_HEIGHT + math.abs(yOffset) + FOOTER_HEIGHT + 6
+    mainFrame.fullHeight = HEADER_HEIGHT + math.abs(yOffset) + FOOTER_HEIGHT + 12
 end
 
 function UI.UpdateCombatIndicator(inCombat)
@@ -364,7 +455,7 @@ function UI.Refresh()
                 item.statusFS:SetTextColor(0.75, 0.78, 0.85)
             end
 
-            item.button:SetSpellAction(desc.spellID, desc.unit)
+            item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID)
             item.button:SetBorderState(desc.borderState or "normal")
             if desc.badgeColor then
                 item.button:SetBadge(desc.badge, desc.badgeColor[1], desc.badgeColor[2], desc.badgeColor[3])
@@ -372,7 +463,17 @@ function UI.Refresh()
                 item.button:SetBadge(desc.badge)
             end
             item.button:SetTopBadge(desc.topBadge)
-            item.button.onRightClick = desc.onRightClick
+
+            local hasOptions = type(desc.options) == "table" and #desc.options > 0
+            item.button:SetHasMenu(hasOptions)
+            if hasOptions then
+                item.button.onRightClick = function(btn)
+                    ns.FlyoutMenu.Toggle(btn, mainFrame, desc.key, desc.menuTitle or desc.label, desc.options, desc.onSelectOption)
+                end
+            else
+                item.button.onRightClick = desc.onRightClick
+            end
+
             item.button.tooltipBuilder = desc.tooltipBuilder
         end
     end
@@ -383,11 +484,7 @@ function UI.Refresh()
 
     if announceBtn then
         local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
-        if inGroup then
-            announceBtn:Enable()
-        else
-            announceBtn:Disable()
-        end
+        announceBtn:SetEnabledState(inGroup)
     end
 
     if footerText then
@@ -474,11 +571,9 @@ function UI.Init()
         return
     end
 
-    local frame = CreateFrame("Frame", "MajordomoMainFrame", UIParent, "BackdropTemplate")
-    frame:SetBackdrop(BACKDROP_MAIN)
-    frame:SetBackdropColor(0.07, 0.08, 0.11, 0.92)
-    frame:SetBackdropBorderColor(0.24, 0.28, 0.36, 0.95)
-    frame:SetSize(FULL_WIDTH, 260)
+    local frame = CreateFrame("Frame", "MajordomoMainFrame", UIParent)
+    frame:SetSize(FULL_WIDTH, 280)
+    frame:SetFrameLevel(10)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -490,6 +585,9 @@ function UI.Init()
         if ns.IsInCombat() then
             return
         end
+        if ns.FlyoutMenu and ns.FlyoutMenu.Hide then
+            ns.FlyoutMenu.Hide()
+        end
         self:StartMoving()
     end)
     frame:SetScript("OnDragStop", function(self)
@@ -497,21 +595,24 @@ function UI.Init()
         SaveFramePosition()
     end)
 
+    -- Content layer always sits above the dual theme backdrops.
+    contentLayer = CreateFrame("Frame", nil, frame)
+    contentLayer:SetAllPoints(frame)
+    contentLayer:SetFrameLevel(frame:GetFrameLevel() + 5)
+
     -- Header bar (full mode)
-    headerBar = CreateFrame("Frame", nil, frame)
+    headerBar = CreateFrame("Frame", nil, contentLayer)
     headerBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
     headerBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
     headerBar:SetHeight(HEADER_HEIGHT)
 
-    local headerBg = headerBar:CreateTexture(nil, "BACKGROUND")
+    headerBg = headerBar:CreateTexture(nil, "BACKGROUND")
     headerBg:SetAllPoints()
-    headerBg:SetColorTexture(0.11, 0.13, 0.18, 0.98)
 
-    local headerSep = headerBar:CreateTexture(nil, "ARTWORK")
+    headerSep = headerBar:CreateTexture(nil, "ARTWORK")
     headerSep:SetPoint("BOTTOMLEFT", headerBar, "BOTTOMLEFT", 0, 0)
     headerSep:SetPoint("BOTTOMRIGHT", headerBar, "BOTTOMRIGHT", 0, 0)
     headerSep:SetHeight(1)
-    headerSep:SetColorTexture(0.24, 0.28, 0.36, 0.9)
 
     titleText = headerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     titleText:SetPoint("LEFT", headerBar, "LEFT", 8, 0)
@@ -532,26 +633,31 @@ function UI.Init()
     end)
     minBtn:SetPoint("RIGHT", lockBtn, "LEFT", -3, 0)
 
+    settingsBtn = CreateTinyHeaderButton(headerBar, "S", L.TIP_SETTINGS, function()
+        if ns.Settings and ns.Settings.Toggle then
+            ns.Settings.Toggle()
+        end
+    end)
+    settingsBtn:SetPoint("RIGHT", minBtn, "LEFT", -3, 0)
+
     -- Full mode content container
-    fullContainer = CreateFrame("Frame", nil, frame)
+    fullContainer = CreateFrame("Frame", nil, contentLayer)
     fullContainer:SetPoint("TOPLEFT", headerBar, "BOTTOMLEFT", 0, 0)
     fullContainer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, FOOTER_HEIGHT + 1)
 
     -- Footer bar (full mode)
-    footerBar = CreateFrame("Frame", nil, frame)
+    footerBar = CreateFrame("Frame", nil, contentLayer)
     footerBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
     footerBar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     footerBar:SetHeight(FOOTER_HEIGHT)
 
-    local footerBg = footerBar:CreateTexture(nil, "BACKGROUND")
+    footerBg = footerBar:CreateTexture(nil, "BACKGROUND")
     footerBg:SetAllPoints()
-    footerBg:SetColorTexture(0.09, 0.10, 0.14, 0.98)
 
-    local footerSep = footerBar:CreateTexture(nil, "ARTWORK")
+    footerSep = footerBar:CreateTexture(nil, "ARTWORK")
     footerSep:SetPoint("TOPLEFT", footerBar, "TOPLEFT", 0, 0)
     footerSep:SetPoint("TOPRIGHT", footerBar, "TOPRIGHT", 0, 0)
     footerSep:SetHeight(1)
-    footerSep:SetColorTexture(0.20, 0.24, 0.30, 0.85)
 
     footerText = footerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     footerText:SetPoint("LEFT", footerBar, "LEFT", 8, 0)
@@ -560,20 +666,19 @@ function UI.Init()
     footerText:SetText(L.LABEL_READY)
 
     -- Mini mode drag handle (left grip)
-    miniDragHandle = CreateFrame("Frame", nil, frame)
+    miniDragHandle = CreateFrame("Frame", nil, contentLayer)
     miniDragHandle:SetSize(14, MINI_BUTTON_SIZE)
     miniDragHandle:EnableMouse(true)
     miniDragHandle:RegisterForDrag("LeftButton")
 
-    local gripBg = miniDragHandle:CreateTexture(nil, "BACKGROUND")
-    gripBg:SetAllPoints()
-    gripBg:SetColorTexture(0.14, 0.17, 0.22, 0.9)
+    miniGripBg = miniDragHandle:CreateTexture(nil, "BACKGROUND")
+    miniGripBg:SetAllPoints()
 
     for dot = -1, 1 do
         local pip = miniDragHandle:CreateTexture(nil, "ARTWORK")
         pip:SetSize(3, 3)
         pip:SetPoint("CENTER", miniDragHandle, "CENTER", 0, dot * 6)
-        pip:SetColorTexture(0.65, 0.72, 0.84, 0.9)
+        miniGripPips[#miniGripPips + 1] = pip
     end
 
     miniDragHandle:SetScript("OnDragStart", function()
@@ -582,6 +687,9 @@ function UI.Init()
         end
         if ns.IsInCombat() then
             return
+        end
+        if ns.FlyoutMenu and ns.FlyoutMenu.Hide then
+            ns.FlyoutMenu.Hide()
         end
         frame:StartMoving()
     end)
@@ -603,16 +711,31 @@ function UI.Init()
     end)
     miniDragHandle:Hide()
 
-    -- Mini mode expand button
-    miniExpandBtn = CreateTinyHeaderButton(frame, "+", L.TIP_EXPAND, function()
-        UI.ToggleMinimized()
+    -- Mini mode expand button: Left=expand, Right=lock/unlock, Shift+Right=settings
+    miniExpandBtn = CreateTinyHeaderButton(contentLayer, "+", L.TIP_EXPAND, function(_, mouseBtn)
+        if mouseBtn == "RightButton" then
+            if IsShiftKeyDown and IsShiftKeyDown() then
+                if ns.Settings and ns.Settings.Toggle then
+                    ns.Settings.Toggle()
+                end
+            else
+                UI.ToggleLocked()
+            end
+        else
+            UI.ToggleMinimized()
+        end
     end)
+    miniExpandBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     miniExpandBtn:SetSize(20, MINI_BUTTON_SIZE)
     miniExpandBtn:Hide()
 
     mainFrame = frame
     BuildModuleWidgets()
-    UpdateLockVisual()
+    ApplyUITheme()
     RestoreFramePosition()
     ApplyLayoutMode()
+
+    if ns.Theme and ns.Theme.RegisterListener then
+        ns.Theme.RegisterListener(ApplyUITheme)
+    end
 end

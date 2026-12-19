@@ -151,3 +151,52 @@ function SpellUtil.FindBagStacksForSpellList(spellList)
 
     return stacks
 end
+
+-- Scans the player's spellbook via C_SpellBook for learned spells whose name starts with any given prefix.
+-- Useful as a dynamic fallback to auto-discover new WoW Forever cities/portals.
+function SpellUtil.ScanSpellBookByPrefixes(prefixes)
+    local found = {}
+    if type(prefixes) ~= "table" then
+        return found
+    end
+    if not (C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemInfo) then
+        return found
+    end
+
+    local seen = {}
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    local okLines, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
+    if not okLines or type(numLines) ~= "number" then
+        return found
+    end
+
+    for lineIdx = 1, numLines do
+        local okLine, lineInfo = pcall(C_SpellBook.GetSpellBookSkillLineInfo, lineIdx)
+        if okLine and type(lineInfo) == "table" and lineInfo.numSpellBookItems and lineInfo.itemIndexOffset then
+            for offset = 1, lineInfo.numSpellBookItems do
+                local slot = lineInfo.itemIndexOffset + offset
+                local okItem, itemInfo = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
+                if okItem and type(itemInfo) == "table" and type(itemInfo.spellID) == "number" and type(itemInfo.name) == "string" then
+                    if not seen[itemInfo.spellID] then
+                        local lowerName = string.lower(itemInfo.name)
+                        for pIdx = 1, #prefixes do
+                            local pref = string.lower(prefixes[pIdx])
+                            if string.sub(lowerName, 1, #pref) == pref then
+                                seen[itemInfo.spellID] = true
+                                found[#found + 1] = {
+                                    spellID = itemInfo.spellID,
+                                    name = itemInfo.name,
+                                    prefix = prefixes[pIdx],
+                                }
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return found
+end
+

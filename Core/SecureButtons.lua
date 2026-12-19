@@ -8,6 +8,7 @@ local BORDER_COLORS = {
     ok = { 0.20, 0.72, 0.38, 0.95 },
     warn = { 0.92, 0.68, 0.16, 1.00 },
     alert = { 0.88, 0.24, 0.24, 1.00 },
+    selected = { 0.35, 0.72, 1.00, 1.00 },
     disabled = { 0.22, 0.22, 0.25, 0.70 },
 }
 
@@ -61,6 +62,14 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     icon:SetTexture(134400)
     btn.icon = icon
 
+    -- Classic Blizzard ActionButton slot bezel (shown only in Blizzard theme)
+    local blizzSlot = btn:CreateTexture(nil, "OVERLAY")
+    blizzSlot:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+    blizzSlot:SetPoint("CENTER", btn, "CENTER", 0, -1)
+    blizzSlot:SetSize(btnSize * 1.66, btnSize * 1.66)
+    blizzSlot:Hide()
+    btn.blizzSlot = blizzSlot
+
     local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
     highlight:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
@@ -77,10 +86,20 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     topText:SetJustifyH("LEFT")
     btn.topText = topText
 
+    -- Subtle corner pip indicating that right-click opens a selection menu (top-right stays clear of badges).
+    local menuPip = btn:CreateTexture(nil, "OVERLAY")
+    menuPip:SetSize(5, 5)
+    menuPip:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -3, -3)
+    menuPip:SetColorTexture(0.55, 0.78, 1.0, 0.95)
+    menuPip:Hide()
+    btn.menuPip = menuPip
+
     btn.borders = CreateBorderEdges(btn)
     btn.currentSpellID = nil
+    btn.displaySpellID = nil
     btn.tooltipBuilder = nil
     btn.onRightClick = nil
+    btn.onLeftPostClick = nil
     btn.dragTarget = nil
     btn.onDragStop = nil
 
@@ -110,15 +129,33 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
 
     function btn:SetBorderState(state)
         local c = BORDER_COLORS[state] or BORDER_COLORS.normal
+        if state == "selected" and ns.Theme and ns.Theme.GetPalette then
+            local p = ns.Theme.GetPalette()
+            c = { p.accent[1], p.accent[2], p.accent[3], 1.0 }
+        end
         self.borders.top:SetColorTexture(c[1], c[2], c[3], c[4])
         self.borders.bottom:SetColorTexture(c[1], c[2], c[3], c[4])
         self.borders.left:SetColorTexture(c[1], c[2], c[3], c[4])
         self.borders.right:SetColorTexture(c[1], c[2], c[3], c[4])
     end
 
-    function btn:SetSpellAction(spellID, unit)
+    function btn:SetHasMenu(hasMenu)
+        if hasMenu then
+            if ns.Theme and ns.Theme.GetPalette then
+                local p = ns.Theme.GetPalette()
+                self.menuPip:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 0.95)
+            end
+            self.menuPip:Show()
+        else
+            self.menuPip:Hide()
+        end
+    end
+
+    -- iconSpellID is optional: lets an unlearned spell still show its desaturated icon.
+    function btn:SetSpellAction(spellID, unit, iconSpellID)
         self.currentSpellID = spellID
-        local meta = ns.SpellUtil.GetSpellMeta(spellID)
+        self.displaySpellID = spellID or iconSpellID
+        local meta = ns.SpellUtil.GetSpellMeta(self.displaySpellID)
         self.icon:SetTexture(meta.iconID)
         self.icon:SetDesaturated(spellID == nil)
 
@@ -165,6 +202,13 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
                 return
             end
             self.onRightClick(self)
+        elseif mouseButton == "LeftButton" and type(self.onLeftPostClick) == "function" then
+            -- Respect ActionButtonUseKeyDown so the callback fires once on the triggering click phase.
+            local useKeyDown = (C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("ActionButtonUseKeyDown"))
+                or (GetCVarBool and GetCVarBool("ActionButtonUseKeyDown"))
+            if (useKeyDown and down) or ((not useKeyDown) and (not down)) then
+                self.onLeftPostClick(self)
+            end
         end
     end)
 
@@ -173,8 +217,9 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             return
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if self.currentSpellID and GameTooltip.SetSpellByID then
-            GameTooltip:SetSpellByID(self.currentSpellID)
+        local tipSpell = self.displaySpellID or self.currentSpellID
+        if tipSpell and GameTooltip.SetSpellByID then
+            GameTooltip:SetSpellByID(tipSpell)
         end
         if type(self.tooltipBuilder) == "function" then
             self.tooltipBuilder(self, GameTooltip)
@@ -188,6 +233,21 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         end
     end)
 
+    function btn:ApplyTheme()
+        local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+        local isBlizz = p and p.isBlizzard
+        local sz = self:GetWidth() or btnSize
+        if isBlizz then
+            self.icon:SetTexCoord(0, 1, 0, 1)
+            self.blizzSlot:SetSize(sz * 1.66, sz * 1.66)
+            self.blizzSlot:Show()
+        else
+            self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            self.blizzSlot:Hide()
+        end
+    end
+
     btn:SetBorderState("normal")
+    btn:ApplyTheme()
     return btn
 end

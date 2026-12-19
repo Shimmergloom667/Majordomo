@@ -1,0 +1,543 @@
+local addonName, ns = ...
+local L = ns.L
+
+local Theme = {}
+ns.Theme = Theme
+
+Theme.euiSkin = nil
+
+local listeners = {}
+local euiRegistered = false
+
+local BACKDROP_FLAT = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = false,
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+local BACKDROP_BLIZZARD_COMPACT = {
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true,
+    tileSize = 24,
+    edgeSize = 18,
+    insets = { left = 5, right = 5, top = 5, bottom = 5 },
+}
+
+function Theme.IsEllesmereAvailable()
+    return (EllesmereUI and type(EllesmereUI.RegisterSkin) == "function") and true or false
+end
+
+function Theme.GetSelectedTheme()
+    local selected = ns.db and ns.db.ui and ns.db.ui.theme
+    if selected == "modern" or selected == "blizzard" or selected == "ellesmere" then
+        return selected
+    end
+    return "modern"
+end
+
+function Theme.GetEffectiveTheme()
+    local selected = Theme.GetSelectedTheme()
+    if selected == "ellesmere" then
+        if Theme.IsEllesmereAvailable() then
+            return "ellesmere"
+        end
+        return "modern"
+    end
+    return selected
+end
+
+function Theme.GetPalette()
+    local eff = Theme.GetEffectiveTheme()
+
+    if eff == "blizzard" then
+        return {
+            id = "blizzard",
+            isBlizzard = true,
+            backdrop = BACKDROP_BLIZZARD_COMPACT,
+            inset = 6,
+            bg = { 0.08, 0.07, 0.06, 0.94 },
+            border = { 1.00, 1.00, 1.00, 1.00 },
+            headerBg = { 0.16, 0.12, 0.08, 0.00 },
+            footerBg = { 0.10, 0.08, 0.06, 0.65 },
+            sep = { 0.55, 0.45, 0.25, 0.70 },
+            titleColor = { 1.00, 0.82, 0.00 },
+            accent = { 1.00, 0.82, 0.00 },
+            textMuted = { 0.85, 0.80, 0.70 },
+            btnBg = { 0.36, 0.09, 0.08, 0.96 },
+            btnBorder = { 0.78, 0.64, 0.34, 0.95 },
+            btnActive = { 0.64, 0.15, 0.11, 1.00 },
+            btnText = { 1.00, 0.88, 0.52 },
+            gripBg = { 0.18, 0.14, 0.09, 0.85 },
+            gripPip = { 1.00, 0.82, 0.00, 0.95 },
+            fontPath = nil,
+            fontFlags = nil,
+        }
+    end
+
+    if eff == "ellesmere" and Theme.euiSkin then
+        local S = Theme.euiSkin
+        local pr, pg, pb, pa = 0.07, 0.08, 0.11, 0.92
+        if type(S.GetPanelColor) == "function" then
+            local ok, r, g, b, a = pcall(S.GetPanelColor)
+            if ok and r and g and b then
+                pr, pg, pb, pa = r, g, b, a or 0.92
+            end
+        end
+
+        local ar, ag, ab = 0.45, 0.75, 1.0
+        if type(S.GetAccentColor) == "function" then
+            local ok, r, g, b = pcall(S.GetAccentColor)
+            if ok and r and g and b then
+                ar, ag, ab = r, g, b
+            end
+        end
+
+        local fontPath, fontFlags = nil, nil
+        if type(S.GetFont) == "function" then
+            local ok, fp, ff = pcall(S.GetFont)
+            if ok and type(fp) == "string" and fp ~= "" then
+                fontPath, fontFlags = fp, ff
+            end
+        end
+
+        return {
+            id = "ellesmere",
+            isBlizzard = false,
+            backdrop = BACKDROP_FLAT,
+            inset = 1,
+            bg = { pr, pg, pb, pa },
+            border = { ar * 0.55, ag * 0.55, ab * 0.55, 0.90 },
+            headerBg = { pr * 0.75, pg * 0.75, pb * 0.75, math.min(1, pa + 0.05) },
+            footerBg = { pr * 0.80, pg * 0.80, pb * 0.80, math.min(1, pa + 0.05) },
+            sep = { ar * 0.45, ag * 0.45, ab * 0.45, 0.80 },
+            titleColor = { 0.96, 0.97, 1.00 },
+            accent = { ar, ag, ab },
+            textMuted = { 0.76, 0.79, 0.85 },
+            btnBg = { math.min(1, pr + 0.08), math.min(1, pg + 0.08), math.min(1, pb + 0.08), 0.92 },
+            btnBorder = { ar * 0.45, ag * 0.45, ab * 0.45, 0.80 },
+            btnActive = { ar * 0.65, ag * 0.65, ab * 0.65, 0.95 },
+            btnText = { 0.95, 0.96, 1.00 },
+            gripBg = { math.min(1, pr + 0.06), math.min(1, pg + 0.06), math.min(1, pb + 0.06), 0.92 },
+            gripPip = { ar, ag, ab, 0.90 },
+            fontPath = fontPath,
+            fontFlags = fontFlags,
+        }
+    end
+
+    -- Default: "modern"
+    return {
+        id = "modern",
+        isBlizzard = false,
+        backdrop = BACKDROP_FLAT,
+        inset = 1,
+        bg = { 0.07, 0.09, 0.13, 0.94 },
+        border = { 0.24, 0.34, 0.48, 0.95 },
+        headerBg = { 0.10, 0.13, 0.20, 0.98 },
+        footerBg = { 0.08, 0.10, 0.16, 0.98 },
+        sep = { 0.24, 0.34, 0.48, 0.90 },
+        titleColor = { 0.94, 0.97, 1.00 },
+        accent = { 0.42, 0.76, 1.00 },
+        textMuted = { 0.74, 0.79, 0.88 },
+        btnBg = { 0.15, 0.19, 0.27, 0.94 },
+        btnBorder = { 0.28, 0.38, 0.54, 0.90 },
+        btnActive = { 0.18, 0.46, 0.78, 0.98 },
+        btnText = { 0.92, 0.96, 1.00 },
+        gripBg = { 0.13, 0.17, 0.24, 0.92 },
+        gripPip = { 0.45, 0.76, 1.00, 0.92 },
+        fontPath = nil,
+        fontFlags = nil,
+    }
+end
+
+-- Triple-layer backdrop engine:
+-- 1) _mdModernBg  -> flat BackdropTemplate (Modern)
+-- 2) _mdBlizzBg   -> native BasicFrameTemplateWithInset (full window) or DialogBox-Border (compact/mini/popup)
+-- 3) _mdEuiBg     -> native EllesmereUI S.Shell / S.Panel
+function Theme.ApplyBackdrop(hostFrame, opts)
+    if not hostFrame then
+        return
+    end
+    opts = opts or {}
+    local isPopup = opts.isPopup and true or false
+    local useBlizzChrome = opts.blizzChrome and true or false
+    local p = Theme.GetPalette()
+
+    if not hostFrame._mdModernBg then
+        local bg = CreateFrame("Frame", nil, hostFrame, "BackdropTemplate")
+        bg:SetAllPoints(hostFrame)
+        bg:SetFrameLevel(math.max(0, hostFrame:GetFrameLevel()))
+        bg:EnableMouse(false)
+        hostFrame._mdModernBg = bg
+    end
+
+    if not hostFrame._mdEuiBg then
+        local eui = CreateFrame("Frame", nil, hostFrame)
+        eui:SetAllPoints(hostFrame)
+        eui:SetFrameLevel(math.max(0, hostFrame:GetFrameLevel()))
+        eui:EnableMouse(false)
+        eui:Hide()
+        hostFrame._mdEuiBg = eui
+    end
+
+    if useBlizzChrome and not hostFrame._mdBlizzWindowBg then
+        local ok, blizzWin = pcall(CreateFrame, "Frame", nil, hostFrame, "BasicFrameTemplateWithInset")
+        if ok and blizzWin then
+            blizzWin:SetAllPoints(hostFrame)
+            blizzWin:SetFrameLevel(math.max(0, hostFrame:GetFrameLevel()))
+            blizzWin:EnableMouse(false)
+            -- Hide BasicFrame's built-in close button if the host manages its own header buttons,
+            -- or wire it cleanly via opts.onClose.
+            if blizzWin.CloseButton then
+                if type(opts.onClose) == "function" then
+                    blizzWin.CloseButton:SetScript("OnClick", opts.onClose)
+                    blizzWin.CloseButton:SetFrameLevel(hostFrame:GetFrameLevel() + 12)
+                else
+                    blizzWin.CloseButton:Hide()
+                end
+            end
+            if blizzWin.TitleText then
+                blizzWin.TitleText:SetText(opts.title or "")
+                if opts.titleAlign == "LEFT" then
+                    blizzWin.TitleText:ClearAllPoints()
+                    blizzWin.TitleText:SetPoint("LEFT", blizzWin, "TOPLEFT", 12, -11)
+                    blizzWin.TitleText:SetJustifyH("LEFT")
+                end
+            end
+            blizzWin:Hide()
+            hostFrame._mdBlizzWindowBg = blizzWin
+        end
+    end
+
+    if not hostFrame._mdBlizzCompactBg then
+        local bc = CreateFrame("Frame", nil, hostFrame, "BackdropTemplate")
+        bc:SetAllPoints(hostFrame)
+        bc:SetFrameLevel(math.max(0, hostFrame:GetFrameLevel()))
+        bc:EnableMouse(false)
+        bc:SetBackdrop(BACKDROP_BLIZZARD_COMPACT)
+        bc:SetBackdropColor(0.08, 0.07, 0.06, 0.94)
+        bc:SetBackdropBorderColor(1.0, 1.0, 1.0, 1.0)
+        bc:Hide()
+        hostFrame._mdBlizzCompactBg = bc
+    end
+
+    -- Hide all layers first
+    hostFrame._mdModernBg:Hide()
+    hostFrame._mdEuiBg:Hide()
+    hostFrame._mdBlizzCompactBg:Hide()
+    if hostFrame._mdBlizzWindowBg then
+        hostFrame._mdBlizzWindowBg:Hide()
+    end
+
+    if p.id == "blizzard" then
+        if useBlizzChrome and hostFrame._mdBlizzWindowBg then
+            if hostFrame._mdBlizzWindowBg.TitleText and opts.title then
+                hostFrame._mdBlizzWindowBg.TitleText:SetText(opts.title)
+            end
+            hostFrame._mdBlizzWindowBg:Show()
+        else
+            hostFrame._mdBlizzCompactBg:Show()
+        end
+        return
+    end
+
+    if p.id == "ellesmere" and Theme.euiSkin then
+        local S = Theme.euiSkin
+        if not hostFrame._mdEuiSkinned then
+            if isPopup and type(S.Panel) == "function" then
+                pcall(S.Panel, hostFrame._mdEuiBg)
+                hostFrame._mdEuiSkinned = true
+            elseif (not isPopup) and type(S.Shell) == "function" then
+                pcall(S.Shell, hostFrame._mdEuiBg, { noTopBar = true })
+                hostFrame._mdEuiSkinned = true
+            end
+        end
+        if hostFrame._mdEuiSkinned then
+            hostFrame._mdEuiBg:Show()
+            return
+        end
+    end
+
+    -- Modern fallback
+    hostFrame._mdModernBg:SetBackdrop(BACKDROP_FLAT)
+    hostFrame._mdModernBg:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], p.bg[4])
+    hostFrame._mdModernBg:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], p.border[4])
+    hostFrame._mdModernBg:Show()
+end
+
+-- Keep alias for older call sites
+function Theme.ApplyDualBackdrop(hostFrame, isPopup)
+    Theme.ApplyBackdrop(hostFrame, { isPopup = isPopup })
+end
+
+function Theme.ApplyFont(fontString, sizeFallback)
+    if not fontString then
+        return
+    end
+    local p = Theme.GetPalette()
+    if p.id == "ellesmere" and p.fontPath then
+        local _, curSize, curFlags = fontString:GetFont()
+        pcall(fontString.SetFont, fontString, p.fontPath, curSize or sizeFallback or 12, p.fontFlags or curFlags or "")
+    else
+        local defaultFont, _, defaultFlags = GameFontHighlight:GetFont()
+        local _, curSize = fontString:GetFont()
+        if defaultFont then
+            pcall(fontString.SetFont, fontString, defaultFont, curSize or sizeFallback or 12, defaultFlags or "")
+        end
+    end
+end
+
+-- Themeable button: switches live between flat (Modern/EllesmereUI) and native UIPanelButtonTemplate (Blizzard).
+function Theme.CreateThemedButton(parent, width, height, text, onClick)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    if width then
+        btn:SetWidth(width)
+    end
+    btn:SetHeight(height or 22)
+    btn:SetBackdrop(BACKDROP_FLAT)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.14)
+    hl:SetBlendMode("ADD")
+    btn._mdFlatHighlight = hl
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER", 0, 0)
+    fs:SetText(text or "")
+    btn.label = fs
+    btn._mdText = text or ""
+    btn._mdEnabled = true
+
+    -- Native Blizzard visual overlay (non-interactive; parent button handles clicks)
+    local okBlizz, blizzVis = pcall(CreateFrame, "Button", nil, btn, "UIPanelButtonTemplate")
+    if okBlizz and blizzVis then
+        blizzVis:SetAllPoints(btn)
+        blizzVis:EnableMouse(false)
+        blizzVis:SetText(text or "")
+        blizzVis:Hide()
+        btn._mdBlizzVis = blizzVis
+    end
+
+    function btn:SetText(newText)
+        self._mdText = newText or ""
+        self.label:SetText(self._mdText)
+        if self._mdBlizzVis then
+            self._mdBlizzVis:SetText(self._mdText)
+        end
+    end
+
+    function btn:SetEnabledState(enabled)
+        self._mdEnabled = enabled and true or false
+        Theme.PaintThemedButton(self, self._mdSelected, not self._mdEnabled)
+    end
+
+    btn:SetScript("OnClick", function(self, mouseBtn)
+        if not self._mdEnabled then
+            return
+        end
+        if type(onClick) == "function" then
+            onClick(self, mouseBtn)
+        end
+    end)
+
+    Theme.PaintThemedButton(btn, false, false)
+    return btn
+end
+
+function Theme.PaintThemedButton(btn, isSelected, isDisabled)
+    if not btn then
+        return
+    end
+    local p = Theme.GetPalette()
+    btn._mdSelected = isSelected and true or false
+    btn._mdEnabled = not isDisabled
+
+    if p.isBlizzard and btn._mdBlizzVis then
+        btn:SetBackdrop(nil)
+        btn.label:Hide()
+        btn._mdBlizzVis:Show()
+        if isDisabled then
+            btn._mdBlizzVis:Disable()
+            btn._mdBlizzVis:UnlockHighlight()
+        else
+            btn._mdBlizzVis:Enable()
+            if isSelected then
+                btn._mdBlizzVis:LockHighlight()
+            else
+                btn._mdBlizzVis:UnlockHighlight()
+            end
+        end
+        return
+    end
+
+    if btn._mdBlizzVis then
+        btn._mdBlizzVis:Hide()
+    end
+    btn:SetBackdrop(BACKDROP_FLAT)
+    btn.label:Show()
+
+    if isDisabled then
+        btn:SetBackdropColor(0.11, 0.12, 0.15, 0.55)
+        btn:SetBackdropBorderColor(0.22, 0.24, 0.28, 0.55)
+        btn.label:SetTextColor(0.45, 0.47, 0.52)
+    elseif isSelected then
+        btn:SetBackdropColor(p.btnActive[1], p.btnActive[2], p.btnActive[3], p.btnActive[4])
+        btn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        btn.label:SetTextColor(1.0, 1.0, 1.0)
+    else
+        btn:SetBackdropColor(p.btnBg[1], p.btnBg[2], p.btnBg[3], p.btnBg[4])
+        btn:SetBackdropBorderColor(p.btnBorder[1], p.btnBorder[2], p.btnBorder[3], p.btnBorder[4])
+        btn.label:SetTextColor(p.btnText[1], p.btnText[2], p.btnText[3])
+    end
+    Theme.ApplyFont(btn.label, 11)
+end
+
+-- Themeable checkbox: switches live between flat box (Modern/EllesmereUI) and native UICheckButtonTemplate (Blizzard).
+function Theme.CreateThemedCheckbox(parent, labelText, onToggle)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetHeight(22)
+
+    local box = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+    box:SetSize(16, 16)
+    box:SetPoint("LEFT", btn, "LEFT", 0, 0)
+    box:SetBackdrop(BACKDROP_FLAT)
+    btn.box = box
+
+    local mark = box:CreateTexture(nil, "ARTWORK")
+    mark:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
+    mark:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
+    mark:Hide()
+    btn.mark = mark
+
+    local okBlizz, blizzChk = pcall(CreateFrame, "CheckButton", nil, btn, "UICheckButtonTemplate")
+    if okBlizz and blizzChk then
+        blizzChk:SetSize(24, 24)
+        blizzChk:SetPoint("LEFT", btn, "LEFT", -4, 0)
+        blizzChk:EnableMouse(false)
+        blizzChk:Hide()
+        btn._mdBlizzChk = blizzChk
+    end
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    fs:SetText(labelText or "")
+    btn.label = fs
+    btn:SetWidth(26 + (fs:GetStringWidth() or 140))
+
+    btn._checked = false
+
+    function btn:SetChecked(val)
+        self._checked = val and true or false
+        if self._checked then
+            self.mark:Show()
+        else
+            self.mark:Hide()
+        end
+        if self._mdBlizzChk then
+            self._mdBlizzChk:SetChecked(self._checked)
+        end
+    end
+
+    function btn:GetChecked()
+        return self._checked
+    end
+
+    btn:SetScript("OnClick", function(self)
+        self:SetChecked(not self._checked)
+        if type(onToggle) == "function" then
+            onToggle(self, self._checked)
+        end
+    end)
+
+    Theme.PaintThemedCheckbox(btn)
+    return btn
+end
+
+function Theme.PaintThemedCheckbox(chk)
+    if not chk or not chk.box then
+        return
+    end
+    local p = Theme.GetPalette()
+    if p.isBlizzard and chk._mdBlizzChk then
+        chk.box:Hide()
+        chk._mdBlizzChk:Show()
+        chk._mdBlizzChk:SetChecked(chk._checked)
+        chk.label:SetTextColor(1.0, 0.96, 0.85)
+    else
+        if chk._mdBlizzChk then
+            chk._mdBlizzChk:Hide()
+        end
+        chk.box:Show()
+        chk.box:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+        chk.box:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.95)
+        chk.mark:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        chk.label:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+    end
+    Theme.ApplyFont(chk.label, 11)
+end
+
+function Theme.RegisterListener(fn)
+    if type(fn) == "function" then
+        listeners[#listeners + 1] = fn
+    end
+end
+
+function Theme.ApplyAll()
+    local palette = Theme.GetPalette()
+    for i = 1, #listeners do
+        pcall(listeners[i], palette)
+    end
+end
+
+function Theme.SetTheme(themeId, announce)
+    if themeId ~= "modern" and themeId ~= "blizzard" and themeId ~= "ellesmere" then
+        return
+    end
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+
+    ns.db.ui.theme = themeId
+
+    if themeId == "ellesmere" and not Theme.IsEllesmereAvailable() then
+        if announce then
+            ns.Print(L.THEME_ELLESMERE_MISSING)
+        end
+    elseif announce then
+        local label = (themeId == "blizzard" and L.THEME_BLIZZARD)
+            or (themeId == "ellesmere" and L.THEME_ELLESMERE)
+            or L.THEME_MODERN
+        ns.Print(string.format(L.THEME_CHANGED, label))
+    end
+
+    Theme.ApplyAll()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function Theme.Init()
+    if euiRegistered then
+        return
+    end
+    if Theme.IsEllesmereAvailable() then
+        euiRegistered = true
+        pcall(EllesmereUI.RegisterSkin, addonName, function(S)
+            Theme.euiSkin = S
+            if type(S.OnLooksChanged) == "function" then
+                pcall(S.OnLooksChanged, function()
+                    if Theme.GetEffectiveTheme() == "ellesmere" then
+                        Theme.ApplyAll()
+                    end
+                end)
+            end
+            if Theme.GetEffectiveTheme() == "ellesmere" then
+                Theme.ApplyAll()
+            end
+        end)
+    end
+end
