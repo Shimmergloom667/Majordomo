@@ -1,9 +1,13 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 1
+local DB_SCHEMA_VERSION = 2
+
 ns.modules = {}
 ns.activeModule = nil
+ns.pendingCombatRefresh = false
+
+local auraRefreshScheduled = false
 
 function ns.Print(text)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
@@ -18,11 +22,45 @@ function ns.GetVersion()
     return "0.0.0"
 end
 
+function ns.CopyTable(src)
+    if type(src) ~= "table" then
+        return src
+    end
+    local copy = {}
+    for k, v in pairs(src) do
+        copy[k] = ns.CopyTable(v)
+    end
+    return copy
+end
+
+function ns.FormatDuration(seconds)
+    if type(seconds) ~= "number" then
+        return ""
+    end
+    if seconds == math.huge then
+        return "--"
+    end
+    if seconds <= 0 then
+        return "0s"
+    end
+    if seconds >= 3600 then
+        return string.format("%dh", math.floor(seconds / 3600))
+    end
+    if seconds >= 60 then
+        return string.format("%dm", math.floor(seconds / 60))
+    end
+    return string.format("%ds", math.floor(seconds))
+end
+
 function ns.RegisterModule(classFile, moduleDef)
     if type(classFile) ~= "string" or type(moduleDef) ~= "table" then
         return
     end
     ns.modules[classFile] = moduleDef
+end
+
+function ns.IsInCombat()
+    return (InCombatLockdown and InCombatLockdown()) and true or false
 end
 
 local function InitSavedVariables()
@@ -32,13 +70,42 @@ local function InitSavedVariables()
 
     local db = _G.MajordomoDB
     if type(db.schemaVersion) ~= "number" then
-        db.schemaVersion = DB_SCHEMA_VERSION
+        db.schemaVersion = 1
     end
     if type(db.enabledModules) ~= "table" then
         db.enabledModules = {}
     end
     if type(db.moduleConfig) ~= "table" then
         db.moduleConfig = {}
+    end
+
+    -- Schema v1 -> v2 migration (non-destructive)
+    if type(db.ui) ~= "table" then
+        db.ui = {}
+    end
+    if db.ui.shown == nil then
+        db.ui.shown = true
+    end
+    if db.ui.minimized == nil then
+        db.ui.minimized = false
+    end
+    if db.ui.locked == nil then
+        db.ui.locked = false
+    end
+    if type(db.ui.point) ~= "string" then
+        db.ui.point = "CENTER"
+    end
+    if type(db.ui.relativePoint) ~= "string" then
+        db.ui.relativePoint = "CENTER"
+    end
+    if type(db.ui.x) ~= "number" then
+        db.ui.x = 0
+    end
+    if type(db.ui.y) ~= "number" then
+        db.ui.y = 0
+    end
+    if type(db.buffRefreshThreshold) ~= "number" or db.buffRefreshThreshold < 0 then
+        db.buffRefreshThreshold = 300
     end
 
     if db.schemaVersion < DB_SCHEMA_VERSION then
@@ -68,24 +135,136 @@ local function ActivatePlayerModule()
     end
 end
 
+function ns.RequestRefresh(reason)
+    if not ns.activeModule then
+        return
+    end
+
+    if ns.IsInCombat() then
+        ns.pendingCombatRefresh = true
+        if ns.UI and ns.UI.UpdateCombatIndicator then
+            ns.UI.UpdateCombatIndicator(true)
+        end
+        return
+    end
+
+    ns.pendingCombatRefresh = false
+
+    if type(ns.activeModule.RefreshState) == "function" then
+        ns.activeModule.RefreshState(ns, reason)
+    end
+    if ns.UI and ns.UI.Refresh then
+        ns.UI.Refresh(reason)
+    end
+end
+
+local function ScheduleAuraRefresh()
+    if auraRefreshScheduled or ns.IsInCombat() then
+        if ns.IsInCombat() then
+            ns.pendingCombatRefresh = true
+        end
+        return
+    end
+    auraRefreshScheduled = true
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.25, function()
+            auraRefreshScheduled = false
+            ns.RequestRefresh("UNIT_AURA")
+        end)
+    else
+        auraRefreshScheduled = false
+        ns.RequestRefresh("UNIT_AURA")
+    end
+end
+
 local function PrintHelp()
     ns.Print(string.format(L.HELP_HEADER, addonName))
+    ns.Print(L.HELP_TOGGLE)
+    ns.Print(L.HELP_SHOW_HIDE)
+    ns.Print(L.HELP_LOCK)
+    ns.Print(L.HELP_RESET)
+    ns.Print(L.HELP_AUTOTRADE)
+    ns.Print(L.HELP_ARMOR)
     ns.Print(L.HELP_STATUS)
     ns.Print(L.HELP_VERSION)
 end
 
 local function HandleSlashCommand(input)
-    local cmd = string.lower(strtrim(input or ""))
-    if cmd == "" or cmd == "help" then
+    local cmd = string.lower(strtrim and strtrim(input or "") or (input or ""))
+
+    if cmd == "" then
+        if ns.UI and ns.UI.ToggleShown then
+            ns.UI.ToggleShown()
+        else
+            PrintHelp()
+        end
+        return
+    end
+
+    if cmd == "help" then
         PrintHelp()
         return
     end
+
+    if cmd == "show" then
+        if ns.UI and ns.UI.SetShown then
+            ns.UI.SetShown(true)
+        end
+        return
+    end
+
+    if cmd == "hide" then
+        if ns.UI and ns.UI.SetShown then
+            ns.UI.SetShown(false)
+        end
+        return
+    end
+
+    if cmd == "mini" or cmd == "minimize" then
+        if ns.UI and ns.UI.ToggleMinimized then
+            ns.UI.ToggleMinimized()
+        end
+        return
+    end
+
+    if cmd == "lock" then
+        if ns.UI and ns.UI.ToggleLocked then
+            ns.UI.ToggleLocked()
+        end
+        return
+    end
+
+    if cmd == "reset" then
+        if ns.UI and ns.UI.ResetPosition then
+            ns.UI.ResetPosition()
+        end
+        return
+    end
+
+    if cmd == "autotrade" then
+        if ns.TradeManager and ns.TradeManager.ToggleAutoTrade then
+            ns.TradeManager.ToggleAutoTrade()
+        end
+        return
+    end
+
+    if cmd == "armor" then
+        if ns.activeModule and type(ns.activeModule.ToggleArmor) == "function" then
+            ns.activeModule.ToggleArmor(ns)
+        else
+            ns.Print(L.UNKNOWN_COMMAND)
+        end
+        return
+    end
+
     if cmd == "status" then
         local schema = (ns.db and ns.db.schemaVersion) or DB_SCHEMA_VERSION
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
-        ns.Print(string.format(L.STATUS_TEXT, schema, modName))
+        local autoTradeOn = ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled and ns.TradeManager.IsAutoTradeEnabled()
+        ns.Print(string.format(L.STATUS_TEXT, schema, modName, autoTradeOn and L.ON or L.OFF))
         return
     end
+
     if cmd == "version" then
         ns.Print(string.format(L.VERSION_TEXT, addonName, ns.GetVersion()))
         return
@@ -100,14 +279,64 @@ local function RegisterSlashCommands()
     _G.SlashCmdList["MAJORDOMO"] = HandleSlashCommand
 end
 
+local function IsRelevantAuraUnit(unit)
+    if unit == "player" then
+        return true
+    end
+    if type(unit) ~= "string" then
+        return false
+    end
+    return string.sub(unit, 1, 5) == "party" or string.sub(unit, 1, 4) == "raid"
+end
+
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
-eventFrame:SetScript("OnEvent", function(self, event, loadedAddonName)
-    if event == "ADDON_LOADED" and loadedAddonName == addonName then
+eventFrame:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" and arg1 == addonName then
         self:UnregisterEvent("ADDON_LOADED")
         InitSavedVariables()
         RegisterSlashCommands()
         ActivatePlayerModule()
+
+        if ns.BuffScanner and ns.BuffScanner.Init then
+            ns.BuffScanner.Init()
+        end
+        if ns.TradeManager and ns.TradeManager.Init then
+            ns.TradeManager.Init()
+        end
+        if ns.UI and ns.UI.Init then
+            ns.UI.Init()
+        end
+
+        self:RegisterEvent("PLAYER_ENTERING_WORLD")
+        self:RegisterEvent("SPELLS_CHANGED")
+        self:RegisterEvent("BAG_UPDATE_DELAYED")
+        self:RegisterEvent("GROUP_ROSTER_UPDATE")
+        self:RegisterEvent("PLAYER_REGEN_DISABLED")
+        self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        self:RegisterEvent("UNIT_AURA")
+
+        if C_Timer and C_Timer.NewTicker then
+            C_Timer.NewTicker(5, function()
+                if not ns.IsInCombat() and ns.activeModule and ns.db and ns.db.ui and ns.db.ui.shown then
+                    ns.RequestRefresh("TIMER")
+                end
+            end)
+        end
+
+        ns.RequestRefresh("ADDON_LOADED")
         ns.Print(string.format(L.ADDON_LOADED, addonName, ns.GetVersion()))
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if ns.UI and ns.UI.UpdateCombatIndicator then
+            ns.UI.UpdateCombatIndicator(true)
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        ns.RequestRefresh("PLAYER_REGEN_ENABLED")
+    elseif event == "UNIT_AURA" then
+        if IsRelevantAuraUnit(arg1) then
+            ScheduleAuraRefresh()
+        end
+    else
+        ns.RequestRefresh(event)
     end
 end)

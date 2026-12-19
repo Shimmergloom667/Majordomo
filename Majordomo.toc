@@ -3,10 +3,15 @@
 ## Notes: Modular class housekeeping helper (buffs, conjuring, class-aware trading).
 ## Notes-deDE: Modularer Klassen-Helfer (Buffs, Beschwören, klassenabhängiger Handel).
 ## Author: Shimmergloom667
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: MajordomoDB
 ## DefaultState: enabled
 
 Locale.lua
 Core\Init.lua
+Core\SpellUtil.lua
+Core\BuffScanner.lua
+Core\SecureButtons.lua
+Core\TradeManager.lua
+Core\UI.lua
 Modules\Mage.lua

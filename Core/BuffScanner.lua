@@ -1,0 +1,173 @@
+local _, ns = ...
+
+local BuffScanner = {}
+ns.BuffScanner = BuffScanner
+
+function BuffScanner.Init()
+    -- Stateless scanner; kept for uniform lifecycle across core subsystems.
+end
+
+local function IsSecret(val)
+    if val == nil then
+        return false
+    end
+    if type(issecretvalue) == "function" then
+        local ok, secret = pcall(issecretvalue, val)
+        if ok and secret then
+            return true
+        end
+    end
+    return false
+end
+
+-- Checks if unit has any buff matching validSpellIdSet.
+-- Strictly returns nil when in combat lockdown (C_UnitAuras throws in combat in Forever 16001).
+function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
+    if ns.IsInCombat() then
+        return nil
+    end
+    if type(unit) ~= "string" or type(validSpellIdSet) ~= "table" then
+        return { active = false }
+    end
+    if not UnitExists or not UnitExists(unit) then
+        return { active = false }
+    end
+    if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then
+        return { active = false }
+    end
+
+    local now = GetTime and GetTime() or 0
+    local bestRemaining = nil
+    local matchedSpellId = nil
+
+    for idx = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, unit, idx)
+        if not ok or not aura then
+            break
+        end
+
+        if not IsSecret(aura) then
+            local okId, spellId = pcall(function() return aura.spellId end)
+            if okId and not IsSecret(spellId) and type(spellId) == "number" and validSpellIdSet[spellId] then
+                local okExp, expTime = pcall(function() return aura.expirationTime end)
+                local remaining = 0
+                if okExp and not IsSecret(expTime) and type(expTime) == "number" then
+                    if expTime == 0 then
+                        remaining = math.huge
+                    else
+                        remaining = math.max(0, expTime - now)
+                    end
+                end
+                if not bestRemaining or remaining > bestRemaining then
+                    bestRemaining = remaining
+                    matchedSpellId = spellId
+                end
+            end
+        end
+    end
+
+    if matchedSpellId then
+        return {
+            active = true,
+            remaining = bestRemaining or 0,
+            spellId = matchedSpellId,
+        }
+    end
+
+    return { active = false, remaining = 0, spellId = nil }
+end
+
+function BuffScanner.ScanSelf(validSpellIdSet, thresholdSeconds)
+    if ns.IsInCombat() then
+        return nil
+    end
+    local threshold = type(thresholdSeconds) == "number" and thresholdSeconds or 300
+    local info = BuffScanner.GetUnitBuffInfo("player", validSpellIdSet)
+    if not info then
+        return nil
+    end
+    local needsRefresh = (not info.active) or (info.remaining ~= math.huge and info.remaining < threshold)
+    return {
+        active = info.active,
+        needsRefresh = needsRefresh,
+        remaining = info.remaining,
+        spellId = info.spellId,
+    }
+end
+
+local function CollectGroupUnits()
+    local units = {}
+    if IsInRaid and IsInRaid() then
+        local count = GetNumGroupMembers and GetNumGroupMembers() or 0
+        for i = 1, count do
+            units[#units + 1] = "raid" .. i
+        end
+    elseif IsInGroup and IsInGroup() then
+        units[#units + 1] = "player"
+        local count = GetNumSubgroupMembers and GetNumSubgroupMembers() or 0
+        for i = 1, count do
+            units[#units + 1] = "party" .. i
+        end
+    else
+        units[#units + 1] = "player"
+    end
+    return units
+end
+
+function BuffScanner.ScanGroup(validSpellIdSet, eligibleClassSet, thresholdSeconds)
+    if ns.IsInCombat() then
+        return nil
+    end
+
+    local threshold = type(thresholdSeconds) == "number" and thresholdSeconds or 300
+    local units = CollectGroupUnits()
+    local totalEligible = 0
+    local missingUnits = {}
+    local nextVisible = nil
+    local nextFallback = nil
+
+    for i = 1, #units do
+        local unit = units[i]
+        if UnitExists and UnitExists(unit)
+            and (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
+            and (not UnitIsConnected or UnitIsConnected(unit))
+        then
+            local _, classFile = UnitClass(unit)
+            if not eligibleClassSet or (classFile and eligibleClassSet[classFile]) then
+                totalEligible = totalEligible + 1
+                local buffInfo = BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
+                local needsBuff = (not buffInfo) or (not buffInfo.active)
+                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
+
+                if needsBuff then
+                    local unitName = UnitName and UnitName(unit) or unit
+                    local isVisible = (unit == "player") or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local entry = {
+                        unit = unit,
+                        name = unitName,
+                        classFile = classFile,
+                        remaining = buffInfo and buffInfo.remaining or 0,
+                        isVisible = isVisible,
+                    }
+                    missingUnits[#missingUnits + 1] = entry
+                    if isVisible and not nextVisible then
+                        nextVisible = entry
+                    elseif not nextFallback then
+                        nextFallback = entry
+                    end
+                end
+            end
+        end
+    end
+
+    local chosen = nextVisible or nextFallback
+
+    return {
+        totalEligible = totalEligible,
+        missingCount = #missingUnits,
+        missingUnits = missingUnits,
+        nextUnit = chosen and chosen.unit or nil,
+        nextUnitName = chosen and chosen.name or nil,
+        nextUnitVisible = chosen and chosen.isVisible or false,
+    }
+end
