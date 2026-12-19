@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
-## Unreleased
+## [0.4.2] - 2026-12-19
 
 - Paladin: In Gruppen mit einem Paladin den besten Segen je Mitglied vorschlagen;
   Spezialisierungen können automatisch erkannt oder pro Spieler gesetzt werden.
@@ -12,6 +12,11 @@ Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH
   `Modules/Paladin.lua`.
 - Die Forever-Spell-IDs und Inspect-Ergebnisse sind noch im Spiel zu verifizieren;
   Raids und Gruppen mit mehreren Paladinen sind von der neuen Auswahl ausgenommen.
+- Große Segen werden noch nicht erkannt oder vorgeschlagen. Automatische
+  Inspect-Abfragen können sich mit anderen Addons überschneiden.
+- Bekannte Einschränkungen: Bei unvollständigen Gruppendaten kann die bisherige
+  Auswahl greifen; die Zauberreichweite wird nicht geprüft und die manuelle
+  Standardsegen-Auswahl wirkt im Gruppenmodus nicht auf den Hauptbutton.
 
 ## [0.4.1] - 2026-12-19
 
