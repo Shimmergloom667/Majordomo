@@ -129,9 +129,49 @@ Ein lauffähiges Minimal-Gerüst liegt bereits in `Modules/Paladin.lua` (Auren, 
    - Verifizierte IDs in `Modules/Paladin.lua` und in `../wow-forever-addons/docs/wow-forever-wissensstand.md` eintragen.
 2. **Große Segen (Greater Blessings) & Reagenzien:**
    - Analog zu Arkane Intelligenz vs. Arkane Brillanz in `Modules/Mage.lua` zwischen Einzel- und Großem Segen umschaltbar machen; *Symbol of Kings* (`21177` – ID prüfen!) als Badge anzeigen.
-3. **Klassen-Zuweisung für Segen:**
-   - `core.BuffScanner.ScanGroupByClass(...)` mit `cfg.classBlessings` verdrahten (z. B. Krieger/Schurke → Macht/Könige, Heiler/Caster → Weisheit/Könige), inkl. einfachem Umschalten pro Klasse.
+3. **Mehrere Paladine:**
+   - Segen-Zuweisungen und weitere Prioritäten zwischen Paladinen koordinieren.
 4. **Optional:** Siegel-Auswahlbutton (Rechtsklick-Menü), manueller Paladin-Announce (`GetAnnounceMessage`).
+
+### Segen-Prioritäten (PvE)
+
+In Gruppen mit bis zu fünf Spielern und genau einem Paladin wird die erste
+Priorität verwendet. Das Wirken erfolgt per Klick; ist der beste Segen nicht
+gelernt, wird kein Ersatz vorgeschlagen. Spezialisierung und Rolle werden nach
+Möglichkeit automatisch erkannt und können per `/md blessing` manuell gesetzt
+werden. Die weiteren Prioritäten und die Abstimmung mehrerer Paladine sind
+geplant, aber noch nicht implementiert. `–` bedeutet keinen weiteren Segen.
+
+| Klasse / Spezialisierung | 1. Priorität | 2. Priorität | 3. Priorität |
+|---|---|---|---|
+| Krieger (Schaden) | Macht | Könige | – |
+| Krieger (Tank) | Könige | Macht | – |
+| Paladin (Vergeltung) | Könige | Macht | Weisheit |
+| Paladin (Schutz) | Könige | Weisheit | Macht |
+| Paladin (Heilig) | Weisheit | Könige | – |
+| Jäger | Könige | Weisheit | – |
+| Schurke | Macht | Könige | – |
+| Priester (Heilig / Disziplin) | Weisheit | Könige | – |
+| Priester (Schatten) | Weisheit | Könige | – |
+| Schamane (Wiederherstellung) | Weisheit | Könige | – |
+| Schamane (Elementar) | Weisheit | Könige | – |
+| Schamane (Verstärkung) | Macht | Könige | Weisheit |
+| Magier | Weisheit | Könige | – |
+| Hexenmeister | Könige | Weisheit | – |
+| Druide (Wiederherstellung) | Weisheit | Könige | – |
+| Druide (Gleichgewicht) | Weisheit | Könige | – |
+| Druide (Wildheit, Schaden) | Könige | Macht | – |
+| Druide (Wildheit, Tank) | Könige | Macht | – |
+
+Die Abstimmung mehrerer Paladine soll kompatible Addon-Versionen koordinieren.
+Ohne kompatible Version soll ein Hinweis erscheinen und anhand sichtbarer
+Segen bestmöglich fortgefahren werden. Ob unterschiedliche Segen von zwei
+Paladinen gleichzeitig bestehen bleiben und welche Inspect-Ergebnisse Forever
+liefert, ist noch im Spiel zu prüfen. Die automatischen Inspect-Abfragen nutzen
+die [Forever-API-Referenz](https://github.com/Ketho/wow-ui-source-forever/tree/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated);
+Talentbaum-Zuordnungen und Spell-IDs müssen weiterhin im Spiel verifiziert werden.
+
+Lokaler Funktionstest mit einem Lua-Interpreter: `lua tests/PaladinBlessings_test.lua`.
 
 ---
 

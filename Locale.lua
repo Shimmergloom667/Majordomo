@@ -131,6 +131,7 @@ local enUS = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Toggle Righteous Fury reminder (tank mode)",
+    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Blessing",
     LABEL_RIGHTEOUS_FURY = "Righteous Fury",
@@ -148,6 +149,12 @@ local enUS = {
     PALADIN_BLESSING_SALVATION = "Blessing of Salvation",
     PALADIN_BLESSING_LIGHT = "Blessing of Light",
     PALADIN_BLESSING_SANCTUARY = "Blessing of Sanctuary",
+    PALADIN_BLESSING_UNKNOWN_SPEC = "unknown specialization; use /md blessing",
+    PALADIN_BLESSING_UNLEARNED = "%s not learned",
+    PALADIN_BLESSING_SCAN_FAILED = "buff scan unavailable",
+    PALADIN_BLESSING_NO_TARGET = "No eligible group members",
+    PALADIN_BLESSING_PROBLEM = "%s: %s",
+    PALADIN_BLESSING_SPEC_SET = "Blessing specialization for %s set to %s.",
     PALADIN_FURY_TRACK_ON = "Righteous Fury reminder enabled.",
     PALADIN_FURY_TRACK_OFF = "Righteous Fury reminder disabled.",
     TIP_PALADIN_FURY_TOGGLE = "Right-click to toggle tank reminder on/off.",
@@ -294,6 +301,7 @@ local deDE = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Zorn-der-Gerechtigkeit-Hinweis (Tank-Modus) umschalten",
+    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Segen",
     LABEL_RIGHTEOUS_FURY = "Zorn der Gerechtigkeit",
@@ -311,6 +319,12 @@ local deDE = {
     PALADIN_BLESSING_SALVATION = "Segen der Rettung",
     PALADIN_BLESSING_LIGHT = "Segen des Lichts",
     PALADIN_BLESSING_SANCTUARY = "Segen des Refugiums",
+    PALADIN_BLESSING_UNKNOWN_SPEC = "Spezialisierung unklar; nutze /md blessing",
+    PALADIN_BLESSING_UNLEARNED = "%s nicht gelernt",
+    PALADIN_BLESSING_SCAN_FAILED = "Buff-Scan nicht verfügbar",
+    PALADIN_BLESSING_NO_TARGET = "Keine verfügbaren Gruppenmitglieder",
+    PALADIN_BLESSING_PROBLEM = "%s: %s",
+    PALADIN_BLESSING_SPEC_SET = "Segen-Spezialisierung für %s auf %s gesetzt.",
     PALADIN_FURY_TRACK_ON = "Zorn-der-Gerechtigkeit-Hinweis aktiviert.",
     PALADIN_FURY_TRACK_OFF = "Zorn-der-Gerechtigkeit-Hinweis deaktiviert.",
     TIP_PALADIN_FURY_TOGGLE = "Rechtsklick schaltet den Tank-Hinweis an/aus.",

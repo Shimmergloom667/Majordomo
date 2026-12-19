@@ -10,6 +10,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
+- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Forever-Spell-IDs und Inspect-Verhalten noch im Spiel zu prüfen).
 - Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
@@ -25,6 +26,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
+- `/md blessing <player|party1-4|target> <Spezialisierung|auto>` – Paladin-Segen-Zuordnung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
 ## Architektur
@@ -43,7 +45,18 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Media/Icon.tga` – Eigenes 128×128-Icon für Minimap-Button und In-Game-AddOn-Liste (`## IconTexture`)
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
-- `Modules/Paladin.lua` – Paladin-Starter-Skelett (Auren, Segen, Zorn der Gerechtigkeit; Forever-Spell-IDs noch zu verifizieren)
+- `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen mit einem Paladin
+
+Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
+`/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,
+`holy`, `protection`, `retribution`, `elemental`, `enhancement`, `restoration`,
+`balance` und `feral`, jeweils nur für passende Klassen. Die Zuordnung wird pro
+Spieler gespeichert; `auto` entfernt sie. Das Addon nutzt zugewiesene Gruppenrollen
+und versucht bei Bedarf eine Inspect-Abfrage. Deren Ergebnis basiert auf dem
+Talentbaum mit den meisten Punkten und kann manuell korrigiert werden. Bei
+unbekannter Spezialisierung, fehlender Sichtbarkeit, fehlgeschlagenem Buff-Scan
+oder nicht gelerntem bestem Segen erfolgt ein Hinweis statt eines Ersatzsegens.
+Raids und Gruppen mit mehreren Paladinen behalten vorerst das bisherige Verhalten.
 
 ## Mitentwickeln
 

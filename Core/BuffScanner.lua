@@ -8,12 +8,9 @@ function BuffScanner.Init()
 end
 
 local function IsSecret(val)
-    if val == nil then
-        return false
-    end
     if type(issecretvalue) == "function" then
         local ok, secret = pcall(issecretvalue, val)
-        if ok and secret then
+        if not ok or secret then
             return true
         end
     end
@@ -22,34 +19,49 @@ end
 
 -- Checks if unit has any buff matching validSpellIdSet.
 -- Strictly returns nil when in combat lockdown (C_UnitAuras throws in combat in Forever 16001).
-function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
+function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
     if ns.IsInCombat() then
         return nil
     end
     if type(unit) ~= "string" or type(validSpellIdSet) ~= "table" then
+        if strict then return nil end
         return { active = false }
     end
     if not UnitExists or not UnitExists(unit) then
+        if strict then return nil end
         return { active = false }
     end
     if not (C_UnitAuras and C_UnitAuras.GetBuffDataByIndex) then
+        if strict then return nil end
         return { active = false }
     end
 
     local now = GetTime and GetTime() or 0
     local bestRemaining = nil
     local matchedSpellId = nil
+    local scanComplete = false
 
     for idx = 1, 40 do
         local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, unit, idx)
-        if not ok or not aura then
+        if not ok then
+            if strict then return nil end
             break
         end
-
-        if not IsSecret(aura) then
+        if IsSecret(aura) then
+            if strict then return nil end
+        elseif not aura then
+            scanComplete = true
+            break
+        else
             local okId, spellId = pcall(function() return aura.spellId end)
+            if strict and (not okId or IsSecret(spellId) or type(spellId) ~= "number") then
+                return nil
+            end
             if okId and not IsSecret(spellId) and type(spellId) == "number" and validSpellIdSet[spellId] then
                 local okExp, expTime = pcall(function() return aura.expirationTime end)
+                if strict and (not okExp or IsSecret(expTime) or type(expTime) ~= "number") then
+                    return nil
+                end
                 local remaining = 0
                 if okExp and not IsSecret(expTime) and type(expTime) == "number" then
                     if expTime == 0 then
@@ -66,6 +78,9 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
         end
     end
 
+    if strict and not scanComplete then
+        return nil
+    end
     if matchedSpellId then
         return {
             active = true,

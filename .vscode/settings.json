@@ -14,7 +14,8 @@
         "GetCVarBool",
         "NUM_BAG_SLOTS",
         "GameFontHighlight",
-        "TradeFrame"
+        "TradeFrame",
+        "InspectFrame"
     ],
     "files.encoding": "utf8",
     "files.eol": "\n",
