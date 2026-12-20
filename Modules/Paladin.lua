@@ -44,119 +44,41 @@ do
         DRUID = { TANK = "feral", HEALER = "restoration" },
     }
 
-    local treeNames = {
-        PALADIN = { Holy = "holy", Heilig = "holy", Protection = "protection", Schutz = "protection",
-            Retribution = "retribution", Vergeltung = "retribution" },
-        SHAMAN = { Elemental = "elemental", Elementar = "elemental", Enhancement = "enhancement",
-            ["Verstärkung"] = "enhancement", Restoration = "restoration", Wiederherstellung = "restoration" },
-        DRUID = { Balance = "balance", Gleichgewicht = "balance", Feral = "feral",
-            ["Feral Combat"] = "feral", Wildheit = "feral", Restoration = "restoration",
-            Wiederherstellung = "restoration" },
+    -- Maps canonical talent tree specs from Core/SpecInspector to PaladinBlessings keys where they differ.
+    local talentSpecAlias = {
+        WARRIOR = { arms = "damage", fury = "damage", protection = "tank" },
     }
 
-    local cachedSpecs = {}
-    local nextInspectAt = {}
-    local pendingInspect = nil
-    local lastInspectAt = 0
-    local initialized = false
-
-    local function IsSecret(value)
-        if type(issecretvalue) ~= "function" then
-            return false
+    local function GetSpec(core, cfg, unit, classFile)
+        local inspector = core.SpecInspector
+        local guid = inspector and inspector.GetGuid(unit) or nil
+        local manual = guid and cfg.blessingSpecializations[guid]
+        if manual and priorities[classFile][manual] then
+            return manual
         end
-        local ok, secret = pcall(issecretvalue, value)
-        return not ok or secret
-    end
 
-    local function GetGuid(unit)
-        if type(UnitGUID) ~= "function" then return nil end
-        local ok, guid = pcall(UnitGUID, unit)
-        if not ok or IsSecret(guid) or type(guid) ~= "string" then return nil end
-        return guid
-    end
+        local role = inspector and inspector.GetAssignedRole(unit) or nil
+        if role and roleSpecs[classFile] and roleSpecs[classFile][role] then
+            return roleSpecs[classFile][role]
+        end
 
-    local function ReadTalentTree(unit, classFile, isInspect)
-        if not treeNames[classFile] or not (C_SpecializationInfo
-            and type(C_SpecializationInfo.GetSpecializationInfo) == "function") then
+        if not inspector then
             return nil
         end
-
-        local best, bestPoints, tied = nil, 0, false
-        for index = 1, 3 do
-            local ok, _, name, _, _, _, _, points = pcall(
-                C_SpecializationInfo.GetSpecializationInfo, index, isInspect, false, isInspect and unit or nil
-            )
-            if not ok or IsSecret(name) or IsSecret(points)
-                or type(name) ~= "string" or type(points) ~= "number" then
-                return nil
-            end
-            local spec = treeNames[classFile][name]
-            if not spec then return nil end
-            if points > bestPoints then
-                best, bestPoints, tied = spec, points, false
-            elseif points > 0 and points == bestPoints then
-                tied = true
-            end
+        local talentSpec = inspector.GetUnitSpec(unit, classFile)
+        if not talentSpec then
+            return nil
         end
-        if tied then return nil end
-        return best
-    end
-
-    local function RequestInspect(core, unit, guid)
-        if pendingInspect or not guid or not C_Timer or not C_Timer.After
-            or type(GetTime) ~= "function" or type(NotifyInspect) ~= "function"
-            or type(CanInspect) ~= "function" or type(CheckInteractDistance) ~= "function" then
-            return
+        local aliasMap = talentSpecAlias[classFile]
+        local mapped = (aliasMap and aliasMap[talentSpec]) or talentSpec
+        if priorities[classFile][mapped] then
+            return mapped
         end
-        local now = GetTime()
-        if (lastInspectAt > 0 and now - lastInspectAt < 5)
-            or (nextInspectAt[guid] and now < nextInspectAt[guid]) then return end
-        if InspectFrame and InspectFrame.IsShown and InspectFrame:IsShown() then return end
-        local okInspect, canInspect = pcall(CanInspect, unit)
-        local okRange, inRange = pcall(CheckInteractDistance, unit, 1)
-        if not okInspect or IsSecret(canInspect) or not canInspect
-            or not okRange or IsSecret(inRange) or not inRange then
-            return
-        end
-
-        local request = { guid = guid, unit = unit }
-        pendingInspect = request
-        lastInspectAt = now
-        nextInspectAt[guid] = now + 60
-        local ok = pcall(NotifyInspect, unit)
-        if not ok then
-            pendingInspect = nil
-            return
-        end
-        C_Timer.After(6, function()
-            if pendingInspect == request then
-                pendingInspect = nil
-                core.RequestRefresh("PALADIN_INSPECT_TIMEOUT")
-            end
-        end)
-    end
-
-    local function GetSpec(core, cfg, unit, classFile)
-        local guid = GetGuid(unit)
-        local manual = guid and cfg.blessingSpecializations[guid]
-        if manual and priorities[classFile][manual] then return manual end
-
-        if type(UnitGroupRolesAssigned) == "function" then
-            local ok, role = pcall(UnitGroupRolesAssigned, unit)
-            if ok and not IsSecret(role) and roleSpecs[classFile] and roleSpecs[classFile][role] then
-                return roleSpecs[classFile][role]
-            end
-        end
-        if not treeNames[classFile] then return nil end
-        if unit == "player" then return ReadTalentTree(unit, classFile, false) end
-        if guid and cachedSpecs[guid] and cachedSpecs[guid].expires > GetTime() then
-            return cachedSpecs[guid].spec
-        end
-        RequestInspect(core, unit, guid)
         return nil
     end
 
     function PaladinBlessings.Init(core)
+<<<<<<< HEAD
         if initialized then return end
         initialized = true
         local frame = CreateFrame("Frame")
@@ -189,9 +111,14 @@ do
                 core.RequestRefresh("PALADIN_INSPECT_READY")
             end
         end)
+=======
+        if core.SpecInspector and core.SpecInspector.Init then
+            core.SpecInspector.Init()
+        end
+>>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
     end
 
-    function PaladinBlessings.SetSpec(_, cfg, unit, spec)
+    function PaladinBlessings.SetSpec(core, cfg, unit, spec)
         if unit ~= "player" and unit ~= "target" and not string.match(unit, "^party[1-4]$") then
             return false
         end
@@ -209,12 +136,14 @@ do
             if not inParty then return false end
         end
         local _, classFile = UnitClass(unit)
-        local guid = GetGuid(unit)
+        local inspector = core.SpecInspector
+        local guid = inspector and inspector.GetGuid(unit) or nil
         if not guid or not priorities[classFile] then return false end
         if spec == "auto" then
             cfg.blessingSpecializations[guid] = nil
-            cachedSpecs[guid] = nil
-            nextInspectAt[guid] = nil
+            if inspector and inspector.InvalidateGuid then
+                inspector.InvalidateGuid(guid)
+            end
             return true
         end
         if not priorities[classFile][spec] or spec == "default" then return false end
@@ -484,16 +413,6 @@ local function GetConfig(core)
     return core.db and core.db.moduleConfig and core.db.moduleConfig.PALADIN
 end
 
-local function CountItemSafe(itemID)
-    if C_Item and C_Item.GetItemCount then
-        local ok, count = pcall(C_Item.GetItemCount, itemID, false, false, false)
-        if ok and type(count) == "number" then
-            return count
-        end
-    end
-    return 0
-end
-
 function paladinModule.OnInitialize(core)
     if type(core.db.moduleConfig.PALADIN) ~= "table" then
         core.db.moduleConfig.PALADIN = {}
@@ -669,12 +588,17 @@ function paladinModule.RefreshState(core)
     paladinModule.state.activeBlessingSpell = activeBlessingKey and knownBlessings[activeBlessingKey] or nil
     paladinModule.state.priorityBlessingMode = priorityMode
     paladinModule.state.furySpell = furySpell
+<<<<<<< HEAD
     paladinModule.state.ownSpec = ownSpec
     paladinModule.state.oathSpell = oathSpell
     paladinModule.state.oathTank = oathTank
     paladinModule.state.oathInfo = oathInfo
     paladinModule.state.kingsSymbols = CountItemSafe(SYMBOL_OF_KINGS_ID)
     paladinModule.state.divinitySymbols = CountItemSafe(SYMBOL_OF_DIVINITY_ID)
+=======
+    paladinModule.state.kingsSymbols = core.SpellUtil.CountItemSafe(SYMBOL_OF_KINGS_ID)
+    paladinModule.state.divinitySymbols = core.SpellUtil.CountItemSafe(SYMBOL_OF_DIVINITY_ID)
+>>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
 
     if selfAura then
         paladinModule.state.selfAura = selfAura
@@ -690,6 +614,8 @@ end
 function paladinModule.GetActionDescriptors(core)
     local st = paladinModule.state
     local cfg = GetConfig(core)
+    local AU = core.ActionUtil
+    local C = AU.COLORS
 
     -- 1. Aura button + right-click selection menu
     local auraKey = st.activeAuraKey or "DEVOTION"
@@ -697,7 +623,7 @@ function paladinModule.GetActionDescriptors(core)
     local auraSpell = st.activeAuraSpell
     local auraScan = st.selfAura
     local auraBorder = "disabled"
-    local auraColor = { 0.60, 0.62, 0.68 }
+    local auraColor = C.disabled
     local auraStatus = L.LABEL_NOT_LEARNED
     local auraBadge = ""
 
@@ -705,12 +631,12 @@ function paladinModule.GetActionDescriptors(core)
         if auraScan and auraScan.active then
             local activeMeta = core.SpellUtil.GetSpellMeta(auraScan.spellId)
             auraBorder = "ok"
-            auraColor = { 0.65, 0.90, 0.72 }
+            auraColor = C.ok
             auraStatus = activeMeta.name or L.LABEL_ACTIVE
             auraBadge = ""
         else
             auraBorder = "alert"
-            auraColor = { 0.95, 0.42, 0.42 }
+            auraColor = C.alert
             auraStatus = L.LABEL_NO_AURA
             auraBadge = "!"
         end
@@ -743,59 +669,44 @@ function paladinModule.GetActionDescriptors(core)
     local blessingSpell = st.priorityBlessingMode
         and (groupScan and groupScan.nextBlessingKey and st.knownBlessings[groupScan.nextBlessingKey])
         or (not st.priorityBlessingMode and st.activeBlessingSpell)
-    local blessingBorder = "disabled"
-    local blessingColor = { 0.60, 0.62, 0.68 }
-    local blessingStatus = L.LABEL_NOT_LEARNED
-    local blessingBadge = ""
-    local blessingUnit = "player"
 
+    local blessingState
     if st.priorityBlessingMode and groupScan and not blessingSpell then
         if #groupScan.problems > 0 then
-            blessingStatus = string.format(L.PALADIN_BLESSING_PROBLEM, groupScan.problems[1].name, groupScan.problems[1].reason)
-            blessingBorder = "warn"
-            blessingColor = { 0.95, 0.78, 0.30 }
+            blessingState = {
+                unit = "player",
+                borderState = "warn",
+                statusColor = C.warn,
+                statusText = string.format(L.PALADIN_BLESSING_PROBLEM, groupScan.problems[1].name, groupScan.problems[1].reason),
+                badge = "",
+                badgeColor = nil,
+            }
         elseif groupScan.totalEligible == 0 then
-            blessingStatus = L.PALADIN_BLESSING_NO_TARGET
-            blessingBorder = "warn"
-            blessingColor = { 0.95, 0.78, 0.30 }
+            blessingState = {
+                unit = "player",
+                borderState = "warn",
+                statusColor = C.warn,
+                statusText = L.PALADIN_BLESSING_NO_TARGET,
+                badge = "",
+                badgeColor = nil,
+            }
         else
-            blessingStatus = L.LABEL_ALL_BUFFED
-            blessingBorder = "ok"
-            blessingColor = { 0.65, 0.90, 0.72 }
+            blessingState = {
+                unit = "player",
+                borderState = "ok",
+                statusColor = C.ok,
+                statusText = L.LABEL_ALL_BUFFED,
+                badge = "",
+                badgeColor = nil,
+            }
         end
-    elseif blessingSpell then
-        if groupScan and groupScan.missingCount and groupScan.missingCount > 0 then
-            blessingUnit = groupScan.nextUnit or "player"
-            blessingBadge = tostring(groupScan.missingCount)
-            blessingBorder = "alert"
-            blessingColor = { 0.95, 0.42, 0.42 }
-            if groupScan.nextUnitName then
-                if groupScan.nextUnitVisible then
-                    if st.priorityBlessingMode then
-                        blessingStatus = string.format("%s: %s", L[blessingDef.labelKey], groupScan.nextUnitName)
-                    else
-                        blessingStatus = string.format("%s - %s", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), groupScan.nextUnitName)
-                    end
-                else
-                    blessingStatus = string.format("%s (%s)", string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount), L.LABEL_OUT_OF_RANGE)
-                end
-            else
-                blessingStatus = string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount)
-            end
-        else
-            blessingUnit = "player"
-            blessingBorder = "ok"
-            blessingColor = { 0.65, 0.90, 0.72 }
-            local rem = groupScan and (groupScan.playerRemaining or groupScan.minRemaining) or nil
-            local dur = rem and core.FormatDuration(rem) or ""
-            blessingBadge = dur
-            local isSolo = (not groupScan) or ((groupScan.totalEligible or 1) <= 1)
-            if dur ~= "" then
-                blessingStatus = string.format("%s (%s)", isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED, dur)
-            else
-                blessingStatus = isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED
-            end
-        end
+    else
+        local customNext = (st.priorityBlessingMode and groupScan and groupScan.nextUnitName)
+            and string.format("%s: %s", L[blessingDef.labelKey], groupScan.nextUnitName)
+            or nil
+        blessingState = AU.EvaluateGroupBuff(core, blessingSpell, groupScan, {
+            customNextStatus = customNext,
+        })
     end
 
     local nextUnit = (groupScan and groupScan.nextUnit) or "player"
@@ -818,6 +729,7 @@ function paladinModule.GetActionDescriptors(core)
 
     -- 3. Righteous Fury (optional tank reminder; right-click toggles alert on/off)
     local furySpell = st.furySpell
+<<<<<<< HEAD
     local furyScan = st.selfFury
     local trackFury = st.ownSpec == "protection" and cfg and cfg.trackRighteousFury and true or false
     local furyBorder = "disabled"
@@ -849,6 +761,12 @@ function paladinModule.GetActionDescriptors(core)
             furyColor = { 0.72, 0.76, 0.84 }
         end
     end
+=======
+    local trackFury = cfg and cfg.trackRighteousFury and true or false
+    local furyState = AU.EvaluateSelfBuff(core, furySpell, st.selfFury, {
+        optional = not trackFury,
+    })
+>>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
 
     local reminderLabel = L.LABEL_RIGHTEOUS_FURY
     local reminderSpell = furySpell
@@ -915,13 +833,13 @@ function paladinModule.GetActionDescriptors(core)
             menuTitle = L.LABEL_BLESSING,
             spellID = blessingSpell and blessingSpell.spellID or nil,
             iconSpellID = blessingDef.iconSpellID,
-            unit = blessingUnit,
-            badge = blessingBadge,
-            badgeColor = (groupScan and groupScan.missingCount and groupScan.missingCount > 0) and { 1.0, 0.35, 0.35 } or nil,
+            unit = blessingState.unit,
+            badge = blessingState.badge,
+            badgeColor = blessingState.badgeColor,
             topBadge = blessingDef.short,
-            statusText = blessingStatus,
-            statusColor = blessingColor,
-            borderState = blessingBorder,
+            statusText = blessingState.statusText,
+            statusColor = blessingState.statusColor,
+            borderState = blessingState.borderState,
             options = blessingOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and opt.key and paladinModule.spells.blessings[opt.key] then
@@ -934,23 +852,16 @@ function paladinModule.GetActionDescriptors(core)
             tooltipBuilder = function(_, tooltip)
                 tooltip:AddLine(" ")
                 tooltip:AddLine(string.format(L.LABEL_PALADIN_SYMBOLS, st.kingsSymbols or 0, st.divinitySymbols or 0), 0.85, 0.92, 1.0)
-                if groupScan and groupScan.missingCount and groupScan.missingCount > 0 then
-                    tooltip:AddLine(string.format(L.TIP_GROUP_MISSING_HEADER, groupScan.missingCount), 1.0, 0.45, 0.45)
-                    local limit = math.min(#groupScan.missingUnits, 10)
-                    for idx = 1, limit do
-                        local entry = groupScan.missingUnits[idx]
-                        local suffix = entry.isVisible and "" or (" (" .. L.LABEL_OUT_OF_RANGE .. ")")
+                local showAll = (not st.priorityBlessingMode) or (groupScan and #groupScan.problems == 0 and groupScan.totalEligible > 0)
+                AU.AppendGroupMissingTooltip(tooltip, groupScan, {
+                    showAllBuffed = showAll,
+                    formatSuffix = function(entry, defaultSuffix)
                         if st.priorityBlessingMode and entry.blessingKey then
-                            suffix = " - " .. L[paladinModule.spells.blessings[entry.blessingKey].labelKey] .. suffix
+                            return " - " .. L[paladinModule.spells.blessings[entry.blessingKey].labelKey] .. defaultSuffix
                         end
-                        tooltip:AddLine("  - " .. tostring(entry.name) .. suffix, 0.9, 0.9, 0.9)
-                    end
-                    if groupScan.nextUnitName then
-                        tooltip:AddLine(string.format(L.TIP_CLICK_TO_BUFF, groupScan.nextUnitName), 0.6, 0.9, 0.6)
-                    end
-                elseif not st.priorityBlessingMode or (groupScan and #groupScan.problems == 0 and groupScan.totalEligible > 0) then
-                    tooltip:AddLine(L.LABEL_ALL_BUFFED, 0.6, 0.9, 0.6)
-                end
+                        return defaultSuffix
+                    end,
+                })
                 if st.priorityBlessingMode and groupScan then
                     for i = 1, #groupScan.problems do
                         local problem = groupScan.problems[i]
@@ -964,16 +875,24 @@ function paladinModule.GetActionDescriptors(core)
             key = "righteousFury",
             globalName = "MajordomoBtnPaladinFury",
             section = "buffs",
+<<<<<<< HEAD
             label = reminderLabel,
             visible = st.ownSpec ~= "retribution",
             spellID = reminderSpell and reminderSpell.spellID or nil,
             iconSpellID = reminderIcon,
             unit = reminderUnit,
             badge = furyBadge,
+=======
+            label = L.LABEL_RIGHTEOUS_FURY,
+            spellID = furySpell and furySpell.spellID or nil,
+            iconSpellID = 25780,
+            unit = nil,
+            badge = furyState.badge,
+>>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
             topBadge = trackFury and "TANK" or "",
-            statusText = furyStatus,
-            statusColor = furyColor,
-            borderState = furyBorder,
+            statusText = furyState.statusText,
+            statusColor = furyState.statusColor,
+            borderState = furyState.borderState,
             onRightClick = function()
                 if st.ownSpec == "protection" then
                     paladinModule.ToggleRighteousFuryTracking(core)
@@ -997,11 +916,12 @@ end
 function paladinModule.GetSummaryStatus(core)
     local st = paladinModule.state
     local cfg = GetConfig(core)
+    local C = core.ActionUtil.COLORS
 
     if st.activeAuraSpell and st.selfAura and not st.selfAura.active then
         return {
             text = L.LABEL_NO_AURA,
-            color = { 0.95, 0.48, 0.48 },
+            color = C.summaryAlert,
         }
     end
 
@@ -1009,27 +929,27 @@ function paladinModule.GetSummaryStatus(core)
     if (st.priorityBlessingMode or st.activeBlessingSpell) and missingBlessings > 0 then
         return {
             text = string.format("%s: %s", L.LABEL_BLESSING, string.format(L.LABEL_MISSING_COUNT, missingBlessings)),
-            color = { 0.95, 0.48, 0.48 },
+            color = C.summaryAlert,
         }
     end
     if st.priorityBlessingMode and st.groupBlessing and #st.groupBlessing.problems > 0 then
         local problem = st.groupBlessing.problems[1]
         return {
             text = string.format(L.PALADIN_BLESSING_PROBLEM, problem.name, problem.reason),
-            color = { 0.95, 0.78, 0.30 },
+            color = C.warn,
         }
     end
     if st.priorityBlessingMode and st.groupBlessing and st.groupBlessing.totalEligible == 0 then
         return {
             text = L.PALADIN_BLESSING_NO_TARGET,
-            color = { 0.95, 0.78, 0.30 },
+            color = C.warn,
         }
     end
 
     if st.ownSpec == "protection" and cfg and cfg.trackRighteousFury and st.furySpell and st.selfFury and st.selfFury.needsRefresh then
         return {
             text = string.format("%s: %s", L.LABEL_RIGHTEOUS_FURY, L.LABEL_MISSING),
-            color = { 0.95, 0.78, 0.30 },
+            color = C.warn,
         }
     end
     if st.ownSpec == "holy" and st.oathTank and st.oathInfo and not st.oathSpell then
@@ -1049,7 +969,7 @@ function paladinModule.GetSummaryStatus(core)
 
     return {
         text = L.LABEL_READY,
-        color = { 0.55, 0.85, 0.65 },
+        color = C.summaryReady,
     }
 end
 

@@ -22,6 +22,7 @@ read_globals = {
     "C_Timer",
     "C_Traits",
     "C_UnitAuras",
+    "Constants",
     "Enum",
 
     -- Secret-value helpers (Midnight / Forever)
@@ -75,6 +76,7 @@ read_globals = {
     "UnitInRaid",
     "UnitIsConnected",
     "UnitIsDeadOrGhost",
+    "UnitIsGhost",
     "UnitIsPlayer",
     "UnitIsUnit",
     "UnitIsVisible",

@@ -44,7 +44,7 @@ function WowMock.New(opts)
 
     local env = {
         locale = opts.locale or "enUS",
-        version = opts.version or "0.4.2",
+        version = opts.version or "0.5.0",
         clock = opts.clock or 1000,
         inCombat = opts.inCombat or false,
         inGroup = opts.inGroup or false,
@@ -80,6 +80,12 @@ function WowMock.New(opts)
         registeredPrefixes = {},
         auraApiCalls = 0,
         secretSet = {},
+        canInspect = false,
+        inInspectRange = false,
+        notifiedInspects = {},
+        hasValidInspectData = false,
+        activeTraitConfigID = nil,
+        traitConfigs = {}, -- [configID] = { treeID = N, groups = { { groupID=..., skillLineID=..., name=..., spent=N, omitIfZero=bool }, ... } }
     }
 
     local ns = {
@@ -111,6 +117,10 @@ function WowMock.New(opts)
 
     function ns.IsInCombat()
         return env.inCombat and true or false
+    end
+
+    function ns.IsSecret(val)
+        return env.secretSet[val] == true
     end
 
     function ns.GetVersion()
@@ -245,7 +255,11 @@ function WowMock.New(opts)
         end
         _G.UnitIsDeadOrGhost = function(unit)
             local u = env.units[unit]
-            return u and (u.dead == true) or false
+            return u and (u.dead == true or u.ghost == true) or false
+        end
+        _G.UnitIsGhost = function(unit)
+            local u = env.units[unit]
+            return u and (u.ghost == true) or false
         end
         _G.UnitInParty = function(unit)
             local u = env.units[unit]
@@ -422,13 +436,80 @@ function WowMock.New(opts)
             end,
         }
         _G.C_SpecializationInfo = nil
+        _G.Constants = {
+            TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 },
+        }
+        _G.C_ClassTalents = {
+            GetActiveConfigID = function()
+                return env.activeTraitConfigID
+            end,
+        }
+        _G.C_Traits = {
+            HasValidInspectData = function()
+                return env.hasValidInspectData
+            end,
+            GetConfigInfo = function(configID)
+                local cfg = env.traitConfigs[configID]
+                if not cfg then
+                    return nil
+                end
+                return { ID = configID, treeIDs = { cfg.treeID } }
+            end,
+            GetGroupDisplayInfoByTreeID = function(treeID)
+                for _, cfg in pairs(env.traitConfigs) do
+                    if cfg.treeID == treeID then
+                        local out = {}
+                        for i = 1, #cfg.groups do
+                            local g = cfg.groups[i]
+                            out[#out + 1] = {
+                                groupID = g.groupID,
+                                treeID = treeID,
+                                skillLineID = g.skillLineID,
+                                orderIndex = i - 1,
+                                displayName = g.name or ("Tree#" .. tostring(g.skillLineID)),
+                            }
+                        end
+                        return out
+                    end
+                end
+                return {}
+            end,
+            GetGroupCurrencyInfo = function(configID, groupIDs)
+                local cfg = env.traitConfigs[configID]
+                if not cfg then
+                    return {}
+                end
+                local wanted = {}
+                for i = 1, #groupIDs do
+                    wanted[groupIDs[i]] = true
+                end
+                local out = {}
+                for i = 1, #cfg.groups do
+                    local g = cfg.groups[i]
+                    if wanted[g.groupID] then
+                        local omit = (g.omitIfZero ~= false) and (g.spent == 0 or g.spent == nil)
+                        if not omit then
+                            out[#out + 1] = {
+                                traitNodeGroupID = g.groupID,
+                                currencyInfos = {
+                                    { traitCurrencyID = 1, spent = g.spent },
+                                },
+                            }
+                        end
+                    end
+                end
+                return out
+            end,
+        }
         _G.CanInspect = function()
-            return false
+            return env.canInspect
         end
         _G.CheckInteractDistance = function()
-            return false
+            return env.inInspectRange
         end
-        _G.NotifyInspect = function() end
+        _G.NotifyInspect = function(unit)
+            env.notifiedInspects[#env.notifiedInspects + 1] = unit
+        end
         _G.InspectFrame = nil
         _G.GameTooltip = nil
     end
@@ -468,6 +549,13 @@ function WowMock.New(opts)
         env.buffs[unit][#env.buffs[unit] + 1] = {
             spellId = spellId,
             expirationTime = exp,
+        }
+    end
+
+    function env.SetTraitConfig(_, configID, treeID, groups)
+        env.traitConfigs[configID] = {
+            treeID = treeID,
+            groups = groups,
         }
     end
 

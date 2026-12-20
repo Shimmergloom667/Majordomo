@@ -78,4 +78,34 @@ assert(byClass.missingCount == 2, "player (MAGE) and party2 (PRIEST) missing Wis
 assert(byClass.missingByClass.PRIEST and #byClass.missingByClass.PRIEST == 1)
 assert(byClass.missingByClass.WARRIOR == nil)
 
+-- 6. ScanGroup with custom predicate filter (e.g., player + TANK role only)
+env.buffs = {}
+env.units.party1.role = "TANK"
+env.units.party2.role = "HEALER"
+env.units.party3.role = "DAMAGER"
+local tankOnly = BuffScanner.ScanGroup(intSet, function(unit)
+    return unit == "player" or UnitGroupRolesAssigned(unit) == "TANK"
+end, 300)
+assert(tankOnly.totalEligible == 2, "Expected player + party1 (TANK), got " .. tostring(tankOnly.totalEligible))
+assert(tankOnly.missingCount == 2)
+
+-- 7. ScanDeadGroupMembers: excludes player, prefers visible non-ghost corpse, blocked in combat
+env.units.player.dead = true
+env.units.party1.dead = false
+env.units.party2.ghost = true
+env.units.party2.visible = true
+env.units.party3.dead = true
+env.units.party3.visible = false
+env.units.party4.dead = true
+env.units.party4.visible = true
+
+local dead = BuffScanner.ScanDeadGroupMembers()
+assert(dead.deadCount == 3, "Expected 3 dead party members (excluding player), got " .. tostring(dead.deadCount))
+assert(dead.nextUnit == "party4" and dead.nextUnitIsGhost == false and dead.nextUnitVisible == true,
+    "Must prioritize visible non-ghost corpse (party4)")
+
+env.inCombat = true
+assert(BuffScanner.ScanDeadGroupMembers() == nil, "ScanDeadGroupMembers must return nil in combat")
+env.inCombat = false
+
 print("BuffScanner tests passed")

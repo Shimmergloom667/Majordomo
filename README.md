@@ -2,7 +2,7 @@
 
 # Majordomo
 
-Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) – gestartet mit dem Modul **Mage**:
+Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin** und **Druid**:
 
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
@@ -10,7 +10,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
-- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; Live-Cast- & Inspect-Verhalten noch im Spiel zu prüfen).
+- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; automatische Talentbaum-Erkennung über `Core/SpecInspector` / `C_Traits`).
+- **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
 - Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
@@ -28,6 +29,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
 - `/md blessing <player|party1-4|target> <Spezialisierung|auto>` – Paladin-Segen-Zuordnung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
+- `/md thorns [self|tank|all|off]` – Zielmodus für Dornen wechseln oder zyklisch durchschalten (Druid)
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
 ## Architektur
@@ -37,7 +39,9 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
-- `Core/BuffScanner.lua` – Kampfsicherer Aura-Scanner (`C_UnitAuras`, strikt außerhalb `InCombatLockdown()`)
+- `Core/BuffScanner.lua` – Kampfsicherer Aura- & Toten-Scanner (`C_UnitAuras`, strikt außerhalb `InCombatLockdown()`)
+- `Core/SpecInspector.lua` – Sprachunabhängige Gruppen-Rollen- & Talentbaum-Erkennung über WoW Forevers `C_Traits`-API (`skillLineID`, gedrosseltes `NotifyInspect`, 60s-Cache)
+- `Core/ActionUtil.lua` – Klassenunabhängige Status-Farbpalette, Buff-/Bestands-Auswertung und Gruppen-Tooltip-Helper
 - `Core/SecureButtons.lua` – `SecureActionButtonTemplate`-Fabrik (`AnyDown`/`AnyUp`, numerische Spell-IDs, Alt+Drag)
 - `Core/FlyoutMenu.lua` – Generische Auswahlmenüs (`radial`, `flyout`, `expand`) mit echten Secure-Buttons
 - `Core/TradeManager.lua` – `TRADE_SHOW`-Automatik, Whisper-Trigger-Tracking und manueller TradeFrame-Button
@@ -47,6 +51,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
 - `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen mit einem Paladin
+- `Modules/Druid.lua` – Mal/Gabe der Wildnis, Dornen (Zielmodi), Wiederbelebung (`Revive`/`Rebirth` + Samen) und Teleport: Mondlichtung
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
 `/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,

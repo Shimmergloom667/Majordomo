@@ -63,6 +63,14 @@ function ns.IsInCombat()
     return (InCombatLockdown and InCombatLockdown()) and true or false
 end
 
+function ns.IsSecret(value)
+    if type(issecretvalue) ~= "function" then
+        return false
+    end
+    local ok, secret = pcall(issecretvalue, value)
+    return (not ok) or (secret and true or false)
+end
+
 local function InitSavedVariables()
     if type(_G.MajordomoDB) ~= "table" then
         _G.MajordomoDB = {}
@@ -444,6 +452,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         if ns.BuffScanner and ns.BuffScanner.Init then
             ns.BuffScanner.Init()
+        end
+        if ns.SpecInspector and ns.SpecInspector.Init then
+            ns.SpecInspector.Init()
         end
         if ns.FlyoutMenu and ns.FlyoutMenu.Init then
             ns.FlyoutMenu.Init()

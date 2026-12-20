@@ -65,6 +65,19 @@ function SpellUtil.BuildSpellIdSet(spellLists)
     return set
 end
 
+function SpellUtil.CountItemSafe(itemID)
+    if type(itemID) ~= "number" then
+        return 0
+    end
+    if C_Item and C_Item.GetItemCount then
+        local ok, count = pcall(C_Item.GetItemCount, itemID, false, false, false)
+        if ok and type(count) == "number" then
+            return count
+        end
+    end
+    return 0
+end
+
 -- Counts matching items in player bags (excluding bank).
 -- Expects spellList ordered from lowest rank (1) to highest rank (#spellList), each having .itemID.
 function SpellUtil.CountConjuredItems(spellList)
@@ -82,8 +95,8 @@ function SpellUtil.CountConjuredItems(spellList)
         local itemID = type(entry) == "table" and entry.itemID or nil
         if type(itemID) == "number" and not seen[itemID] then
             seen[itemID] = true
-            local ok, count = pcall(C_Item.GetItemCount, itemID, false, false, false)
-            if ok and type(count) == "number" and count > 0 then
+            local count = SpellUtil.CountItemSafe(itemID)
+            if count > 0 then
                 total = total + count
                 if not highestItemID then
                     highestItemID = itemID

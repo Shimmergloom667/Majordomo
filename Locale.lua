@@ -35,6 +35,7 @@ local enUS = {
     -- Module names
     MODULE_MAGE_NAME = "Mage",
     MODULE_PALADIN_NAME = "Paladin",
+    MODULE_DRUID_NAME = "Druid",
 
     -- UI sections & labels
     SECTION_CONJURE = "Conjure",
@@ -81,6 +82,7 @@ local enUS = {
     TIP_ARMOR_RIGHTCLICK = "Right-click to open armor menu.",
     TIP_OPTIONS_RIGHTCLICK = "Right-click to open selection menu.",
     TIP_FLYOUT_ACTIONS = "Left-click: Cast & select | Right-click: Select only",
+    TIP_FLYOUT_SELECT_ONLY = "Click to select mode.",
     TIP_ARMOR_MODE = "Armor mode: %s",
     TIP_TRADE_BUTTON = "Fill trade window for %s (%s).",
     TIP_TRADE_PLAN_ENTRY = "%s: %d",
@@ -164,6 +166,33 @@ local enUS = {
     TIP_PALADIN_FURY_TOGGLE = "Right-click to toggle tank reminder on/off.",
     LABEL_PALADIN_SYMBOLS = "Symbols: %d Kings / %d Divinity",
 
+    -- Druid module strings
+    SECTION_DRUID_UTILITY = "Travel & Utility",
+    HELP_DRUID_THORNS = "/md thorns [self|tank|all|off] - Switch Thorns target mode",
+    LABEL_DRUID_WILD = "Mark of the Wild",
+    LABEL_DRUID_THORNS = "Thorns",
+    LABEL_DRUID_REZ = "Resurrection",
+    LABEL_DRUID_MOONGLADE = "Teleport: Moonglade",
+    DRUID_WILD_SINGLE = "Mark of the Wild",
+    DRUID_WILD_GROUP = "Gift of the Wild",
+    DRUID_GIFT_REAGENT_BERRIES = "Wild Berries: %d",
+    DRUID_GIFT_REAGENT_THORNROOT = "Wild Thornroot: %d",
+    DRUID_THORNS_SELF = "Self only",
+    DRUID_THORNS_TANK = "Tank & self",
+    DRUID_THORNS_ALL = "All group members",
+    DRUID_THORNS_OFF = "Off (optional)",
+    DRUID_THORNS_MODE_CHANGED = "Thorns target mode set to: %s.",
+    DRUID_TIP_THORNS_MODE = "Thorns target mode: %s",
+    DRUID_REZ_REVIVE = "Revive",
+    DRUID_REZ_REBIRTH = "Rebirth",
+    DRUID_DEAD_COUNT = "%d dead",
+    DRUID_DEAD_GHOST = "Ghost",
+    DRUID_TIP_DEAD_HEADER = "Dead (%d):",
+    DRUID_TIP_CLICK_TO_REZ = "Left-click to resurrect %s.",
+    DRUID_SEEDS_COUNT = "Rebirth seeds: %d",
+    DRUID_NO_SEEDS = "No Rebirth seeds!",
+    DRUID_MOONGLADE_READY = "Moonglade",
+
     -- Announce & Trade messages
     ANNOUNCE_MAGE_MESSAGE = "[Majordomo] Conjured water & food ready! Trade me or whisper !water / !bread.",
     ANNOUNCE_NEED_GROUP = "Announce is only available in a party or raid.",
@@ -209,6 +238,7 @@ local deDE = {
     -- Module names
     MODULE_MAGE_NAME = "Magier",
     MODULE_PALADIN_NAME = "Paladin",
+    MODULE_DRUID_NAME = "Druide",
 
     -- UI sections & labels
     SECTION_CONJURE = "Beschwören",
@@ -255,6 +285,7 @@ local deDE = {
     TIP_ARMOR_RIGHTCLICK = "Rechtsklick öffnet das Rüstungsmenü.",
     TIP_OPTIONS_RIGHTCLICK = "Rechtsklick öffnet das Auswahlmenü.",
     TIP_FLYOUT_ACTIONS = "Linksklick: Zaubern & wählen | Rechtsklick: Nur wählen",
+    TIP_FLYOUT_SELECT_ONLY = "Klicken zum Auswählen.",
     TIP_ARMOR_MODE = "Rüstungs-Modus: %s",
     TIP_TRADE_BUTTON = "Handelsfenster für %s füllen (%s).",
     TIP_TRADE_PLAN_ENTRY = "%s: %d",
@@ -337,6 +368,33 @@ local deDE = {
     PALADIN_FURY_TRACK_OFF = "Zorn-der-Gerechtigkeit-Hinweis deaktiviert.",
     TIP_PALADIN_FURY_TOGGLE = "Rechtsklick schaltet den Tank-Hinweis an/aus.",
     LABEL_PALADIN_SYMBOLS = "Symbole: %d Könige / %d Offenbarung",
+
+    -- Druid module strings
+    SECTION_DRUID_UTILITY = "Reise & Hilfsmittel",
+    HELP_DRUID_THORNS = "/md thorns [self|tank|all|off] - Zielmodus für Dornen wechseln",
+    LABEL_DRUID_WILD = "Mal der Wildnis",
+    LABEL_DRUID_THORNS = "Dornen",
+    LABEL_DRUID_REZ = "Wiederbelebung",
+    LABEL_DRUID_MOONGLADE = "Teleport: Mondlichtung",
+    DRUID_WILD_SINGLE = "Mal der Wildnis",
+    DRUID_WILD_GROUP = "Gabe der Wildnis",
+    DRUID_GIFT_REAGENT_BERRIES = "Wilde Beeren: %d",
+    DRUID_GIFT_REAGENT_THORNROOT = "Wilder Dornwurz: %d",
+    DRUID_THORNS_SELF = "Nur ich",
+    DRUID_THORNS_TANK = "Tank & ich",
+    DRUID_THORNS_ALL = "Alle Gruppenmitglieder",
+    DRUID_THORNS_OFF = "Aus (optional)",
+    DRUID_THORNS_MODE_CHANGED = "Dornen-Zielmodus umgestellt auf: %s.",
+    DRUID_TIP_THORNS_MODE = "Dornen-Zielmodus: %s",
+    DRUID_REZ_REVIVE = "Wiederbeleben",
+    DRUID_REZ_REBIRTH = "Wiedergeburt",
+    DRUID_DEAD_COUNT = "%d tot",
+    DRUID_DEAD_GHOST = "Geist",
+    DRUID_TIP_DEAD_HEADER = "Tot (%d):",
+    DRUID_TIP_CLICK_TO_REZ = "Linksklick zum Wiederbeleben von %s.",
+    DRUID_SEEDS_COUNT = "Wiedergeburt-Samen: %d",
+    DRUID_NO_SEEDS = "Keine Wiedergeburt-Samen!",
+    DRUID_MOONGLADE_READY = "Mondlichtung",
 
     -- Announce & Trade messages
     ANNOUNCE_MAGE_MESSAGE = "[Majordomo] Beschworenes Wasser & Brot bereit! Einfach anhandeln oder !wasser / !brot flüstern.",
