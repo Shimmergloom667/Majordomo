@@ -10,7 +10,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
-- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Forever-Spell-IDs und Inspect-Verhalten noch im Spiel zu prüfen).
+- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; Live-Cast- & Inspect-Verhalten noch im Spiel zu prüfen).
 - Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle

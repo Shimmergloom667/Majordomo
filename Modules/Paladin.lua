@@ -2,19 +2,21 @@ local _, ns = ...
 local L = ns.L
 
 -- =============================================================================
--- Majordomo Paladin Module (Starter Skeleton)
+-- Majordomo Paladin Module
 -- =============================================================================
--- NOTE: All spell & item IDs below are Classic reference IDs and currently
--- UNTESTED in WoW Forever (Interface 16001).
+-- Spell & item IDs verified against Forever client DB2 (1.60.1.71542, `wowf`):
+--   - All 6 Auras, Blessing of Might/Wisdom/Kings (+ Greater Blessings),
+--     Righteous Fury (25780), Symbol of Kings (21177), Symbol of Divinity (17033).
+--   - NOTE: Blessing of Salvation (1038), Blessing of Light (19977-19979), and
+--     Blessing of Sanctuary (20911-20914) are ABSENT from Forever 1.60.1.71542
+--     SpellName DB2 (kept commented/marked below until confirmed live via
+--     `/probe verify paladin`).
 --
--- First step in-game:
---   1. Enable ForeverProbe, log in on a Paladin, run `/probe`.
---   2. Verify learned spell IDs & ranks via `/probe cast <spellID> player`.
---   3. Document verified IDs in `../wow-forever-addons/docs/wow-forever-wissensstand.md`
---      and update the tables below (including any Forever-specific custom spells).
+-- Remaining in-game checks (live client):
+--   - Verify live casting/aura IDs & Inspect behavior on a Paladin via ForeverProbe.
 --
 -- Planned next milestones (see CONTRIBUTING.md):
---   - Greater Blessings (15m/30m class-wide buffs + Symbol of Kings count)
+--   - Greater Blessings (Might: 25782/25916, Wisdom: 25894/25918, Kings: 25898)
 --   - Coordinated Blessing assignments for multiple Paladins
 --   - Optional Seals selection button / Paladin Announce message
 -- =============================================================================
@@ -278,8 +280,8 @@ do
     end
 end
 
-local SYMBOL_OF_KINGS_ID = 21177    -- Classic ID (untested in Forever)
-local SYMBOL_OF_DIVINITY_ID = 17033 -- Classic ID (untested in Forever)
+local SYMBOL_OF_KINGS_ID = 21177    -- Verified in Forever DB2 (1.60.1.71542)
+local SYMBOL_OF_DIVINITY_ID = 17033 -- Verified in Forever DB2 (1.60.1.71542)
 
 local paladinModule = {
     id = "PALADIN",
@@ -299,7 +301,7 @@ local paladinModule = {
     },
 
     -- Spell IDs ordered from lowest rank to highest rank.
-    -- All entries below are Classic IDs and MUST be verified in WoW Forever via ForeverProbe.
+    -- Verified against Forever client DB2 (1.60.1.71542, `wowf`), except where noted.
     spells = {
         auras = {
             DEVOTION = {
@@ -404,6 +406,7 @@ local paladinModule = {
                     { rank = 1, spellID = 20217 },
                 },
             },
+            -- Absent from Forever 1.60.1.71542 SpellName DB2 (verify via `/probe verify paladin`):
             SALVATION = {
                 labelKey = "PALADIN_BLESSING_SALVATION",
                 short = "SLV",
@@ -436,7 +439,7 @@ local paladinModule = {
         },
 
         righteousFury = {
-            { rank = 1, spellID = 25780 },
+            { rank = 1, spellID = 25780 }, -- Verified in Forever DB2 (1.60.1.71542); SoD variant 407627 also in DB2 (Acq=3)
         },
     },
 

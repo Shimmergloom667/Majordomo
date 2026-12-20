@@ -1,8 +1,8 @@
 local _, ns = ...
 local L = ns.L
 
-local RUNE_OF_TELEPORTATION_ID = 17031 -- Classic ID
-local RUNE_OF_PORTALS_ID = 17032       -- Classic ID
+local RUNE_OF_TELEPORTATION_ID = 17031 -- Verified in Forever DB2 (1.60.1.71542)
+local RUNE_OF_PORTALS_ID = 17032       -- Verified in Forever DB2 (1.60.1.71542)
 
 local mageModule = {
     id = "MAGE",
@@ -32,65 +32,70 @@ local mageModule = {
     },
 
     -- Spell & item IDs ordered from lowest rank to highest rank.
-    -- Verified in Forever 16001 (Build 71542): Water R1-R3 (items R1/R3), Food R1-R2 (item R2),
-    -- Arcane Intellect R1-R2, Frost Armor R1-R3. Higher ranks and travel spells use Classic IDs (untested in Forever).
+    -- All Classic Mage IDs below and Teleport: Dalaran (1297659) are verified against
+    -- Forever client DB2 (1.60.1.71542, product `wowf`); Water R1-R3 (items R1/R3),
+    -- Food R1-R2 (item R2), Arcane Intellect R1-R2, and Frost Armor R1-R3 are also
+    -- verified live in-game via ForeverProbe.
     spells = {
         water = {
-            { rank = 1, spellID = 5504, itemID = 5350 },  -- Verified in Forever
-            { rank = 2, spellID = 5505, itemID = 2288 },  -- Spell verified; Classic item ID
-            { rank = 3, spellID = 5506, itemID = 2136 },  -- Verified in Forever
-            { rank = 4, spellID = 6127, itemID = 3772 },  -- Classic ID (untested)
-            { rank = 5, spellID = 10138, itemID = 8077 }, -- Classic ID (untested)
-            { rank = 6, spellID = 10139, itemID = 8078 }, -- Classic ID (untested)
-            { rank = 7, spellID = 10140, itemID = 8079 }, -- Classic ID (untested)
+            { rank = 1, spellID = 5504, itemID = 5350 },    -- Conjured Water (live + DB2)
+            { rank = 2, spellID = 5505, itemID = 2288 },    -- Conjured Fresh Water (DB2)
+            { rank = 3, spellID = 5506, itemID = 2136 },    -- Conjured Purified Water (live + DB2)
+            { rank = 4, spellID = 6127, itemID = 3772 },    -- Conjured Spring Water (DB2)
+            { rank = 5, spellID = 10138, itemID = 8077 },   -- Conjured Mineral Water (DB2)
+            { rank = 6, spellID = 10139, itemID = 8078 },   -- Conjured Sparkling Water (DB2)
+            { rank = 7, spellID = 10140, itemID = 8079 },   -- Conjured Crystal Water (DB2)
+            { rank = 8, spellID = 468766, itemID = 231778 }, -- Mountain Spring Water (DB2 1.60.1.71542 SoD-range; live learnability open)
         },
         food = {
-            { rank = 1, spellID = 587, itemID = 5349 },   -- Spell verified; Classic item ID
-            { rank = 2, spellID = 597, itemID = 1113 },   -- Verified in Forever
-            { rank = 3, spellID = 990, itemID = 1114 },   -- Classic ID (untested)
-            { rank = 4, spellID = 6129, itemID = 1487 },  -- Classic ID (untested)
-            { rank = 5, spellID = 10144, itemID = 8075 }, -- Classic ID (untested)
-            { rank = 6, spellID = 10145, itemID = 8076 }, -- Classic ID (untested)
-            { rank = 7, spellID = 28612, itemID = 22895 }, -- Classic ID (untested)
+            { rank = 1, spellID = 587, itemID = 5349 },   -- Conjured Muffin (DB2)
+            { rank = 2, spellID = 597, itemID = 1113 },   -- Conjured Bread (live + DB2)
+            { rank = 3, spellID = 990, itemID = 1114 },   -- Conjured Rye (DB2)
+            { rank = 4, spellID = 6129, itemID = 1487 },  -- Conjured Pumpernickel (DB2)
+            { rank = 5, spellID = 10144, itemID = 8075 }, -- Conjured Sourdough (DB2)
+            { rank = 6, spellID = 10145, itemID = 8076 }, -- Conjured Sweet Roll (DB2)
+            { rank = 7, spellID = 28612, itemID = 22895 }, -- Conjured Cinnamon Roll (DB2)
         },
         intellect = {
-            { rank = 1, spellID = 1459 },  -- Verified in Forever
-            { rank = 2, spellID = 1460 },  -- Verified in Forever
-            { rank = 3, spellID = 1461 },  -- Classic ID (untested)
-            { rank = 4, spellID = 10156 }, -- Classic ID (untested)
-            { rank = 5, spellID = 10157 }, -- Classic ID (untested)
+            { rank = 1, spellID = 1459 },  -- Live + DB2
+            { rank = 2, spellID = 1460 },  -- Live + DB2
+            { rank = 3, spellID = 1461 },  -- DB2
+            { rank = 4, spellID = 10156 }, -- DB2
+            { rank = 5, spellID = 10157 }, -- DB2
         },
         brilliance = {
-            { rank = 1, spellID = 23028 }, -- Classic ID (untested)
+            { rank = 1, spellID = 23028 }, -- DB2 (reagent: 17020 Arcane Powder)
         },
         frostArmor = {
-            { rank = 1, spellID = 168 },   -- Frost Armor R1 (verified)
-            { rank = 2, spellID = 7300 },  -- Frost Armor R2 (verified)
-            { rank = 3, spellID = 7301 },  -- Frost Armor R3 (verified)
-            { rank = 4, spellID = 7302 },  -- Ice Armor R1 (Classic ID, untested)
-            { rank = 5, spellID = 7320 },  -- Ice Armor R2 (Classic ID, untested)
-            { rank = 6, spellID = 10219 }, -- Ice Armor R3 (Classic ID, untested)
-            { rank = 7, spellID = 10220 }, -- Ice Armor R4 (Classic ID, untested)
+            { rank = 1, spellID = 168 },   -- Frost Armor R1 (live + DB2)
+            { rank = 2, spellID = 7300 },  -- Frost Armor R2 (live + DB2)
+            { rank = 3, spellID = 7301 },  -- Frost Armor R3 (live + DB2)
+            { rank = 4, spellID = 7302 },  -- Ice Armor R1 (DB2)
+            { rank = 5, spellID = 7320 },  -- Ice Armor R2 (DB2)
+            { rank = 6, spellID = 10219 }, -- Ice Armor R3 (DB2)
+            { rank = 7, spellID = 10220 }, -- Ice Armor R4 (DB2)
         },
         mageArmor = {
-            { rank = 1, spellID = 6117 },  -- Classic ID (untested)
-            { rank = 2, spellID = 22782 }, -- Classic ID (untested)
-            { rank = 3, spellID = 22783 }, -- Classic ID (untested)
+            { rank = 1, spellID = 6117 },  -- DB2
+            { rank = 2, spellID = 22782 }, -- DB2
+            { rank = 3, spellID = 22783 }, -- DB2
         },
         travel = {
-            -- Horde Teleports (Classic IDs, untested in Forever)
+            -- Horde Teleports (verified in Forever DB2 1.60.1.71542)
             { spellID = 3567, kind = "teleport", short = "T:OG" },
             { spellID = 3563, kind = "teleport", short = "T:UC" },
             { spellID = 3566, kind = "teleport", short = "T:TB" },
-            -- Alliance Teleports (Classic IDs, untested in Forever)
+            -- Alliance Teleports (verified in Forever DB2 1.60.1.71542)
             { spellID = 3561, kind = "teleport", short = "T:SW" },
             { spellID = 3562, kind = "teleport", short = "T:IF" },
             { spellID = 3565, kind = "teleport", short = "T:DA" },
-            -- Horde Portals (Classic IDs, untested in Forever)
+            -- Neutral / Forever Teleports (verified in Forever DB2 1.60.1.71542)
+            { spellID = 1297659, kind = "teleport", short = "T:DL" }, -- Teleport: Dalaran (Lvl 50)
+            -- Horde Portals (verified in Forever DB2 1.60.1.71542)
             { spellID = 11417, kind = "portal", short = "P:OG" },
             { spellID = 11418, kind = "portal", short = "P:UC" },
             { spellID = 11420, kind = "portal", short = "P:TB" },
-            -- Alliance Portals (Classic IDs, untested in Forever)
+            -- Alliance Portals (verified in Forever DB2 1.60.1.71542)
             { spellID = 10059, kind = "portal", short = "P:SW" },
             { spellID = 11416, kind = "portal", short = "P:IF" },
             { spellID = 11419, kind = "portal", short = "P:DA" },

@@ -113,7 +113,7 @@ Im Auswahlmenü gilt automatisch: **Linksklick** zaubert (echter `SecureActionBu
    - Niemals `SetAttribute`, `Show`/`Hide` auf Secure-Frames oder `C_UnitAuras` während `InCombatLockdown()` aufrufen (`C_UnitAuras` wirft im Kampf Fehler / Secret Values).
    - Zauber werden **immer** über numerische Spell-IDs auf `SecureActionButtonTemplate` gebunden (nie lokalisierte Namen, wegen `deDE`/`enUS` und Zauberrängen).
 2. **Keine ungetesteten Fakten als sicher markieren:**
-   - Spell-IDs aus Classic-Datenbanken im Code klar als `Classic ID (untested in Forever)` kommentieren, bis sie mit `ForeverProbe` (`/probe` + `/probe cast <id> player`) verifiziert wurden.
+   - Spell-IDs immer gegen die Forever-Client-DB2 (`wago.tools`, Produkt `wowf`) **und/oder** mit `ForeverProbe` (`/probe verify`, `/probe cast <id> player`) verifizieren; ungeprüfte IDs klar als `untested in Forever` kommentieren.
 3. **Lokalisierung:**
    - Alle sichtbaren Strings in `Locale.lua` sowohl für `enUS` **als auch** `deDE` pflegen.
 4. **Blizzard-Compliance & Datenschutz:**
@@ -125,11 +125,11 @@ Im Auswahlmenü gilt automatisch: **Linksklick** zaubert (echter `SecureActionBu
 
 Ein lauffähiges Minimal-Gerüst liegt bereits in `Modules/Paladin.lua` (Auren, Einzel-Segen, Zorn-der-Gerechtigkeit-Toggle). Empfohlene nächste Schritte:
 
-1. **Spell-IDs in WoW Forever verifizieren:**
-   - `ForeverProbe` aktivieren, auf dem Paladin `/probe` ausführen, alle gelernten Auren, Segen (klein & groß), Siegel, Zorn der Gerechtigkeit sowie etwaige Forever-Custom-Spells per `/probe cast <id> player` prüfen.
-   - Verifizierte IDs in `Modules/Paladin.lua` und in `../wow-forever-addons/docs/wow-forever-wissensstand.md` eintragen.
+1. **In-Game-Laufzeitverhalten in WoW Forever prüfen:**
+   - Die Paladin-Spell- und Item-IDs (alle 6 Auren, `Might`/`Wisdom`/`Kings` inkl. Großer Segen, `Righteous Fury` `25780`, `Symbol of Kings` `21177`, `Symbol of Divinity` `17033`) sind bereits gegen Forever-DB2 `1.60.1.71542` verifiziert; `Blessing of Salvation` (`1038`), `Light` (`19977–19979`) und `Sanctuary` (`20911–20914`) fehlen dort in `SpellName`.
+   - Im Spiel mit `ForeverProbe` (`/probe verify paladin` + `/probe cast <id> player`) Live-Cast, Aura-IDs und das Fehlen der 3 Segen bestätigen.
 2. **Große Segen (Greater Blessings) & Reagenzien:**
-   - Analog zu Arkane Intelligenz vs. Arkane Brillanz in `Modules/Mage.lua` zwischen Einzel- und Großem Segen umschaltbar machen; *Symbol of Kings* (`21177` – ID prüfen!) als Badge anzeigen.
+   - Analog zu Arkane Intelligenz vs. Arkane Brillanz in `Modules/Mage.lua` zwischen Einzel- und Großem Segen umschaltbar machen (`Greater Blessing of Might` `25782`/`25916`, `Wisdom` `25894`/`25918`, `Kings` `25898`; *Symbol of Kings* `21177` als Badge anzeigen).
 3. **Mehrere Paladine:**
    - Segen-Zuweisungen und weitere Prioritäten zwischen Paladinen koordinieren.
 4. **Optional:** Siegel-Auswahlbutton (Rechtsklick-Menü), manueller Paladin-Announce (`GetAnnounceMessage`).
@@ -170,7 +170,7 @@ Segen bestmöglich fortgefahren werden. Ob unterschiedliche Segen von zwei
 Paladinen gleichzeitig bestehen bleiben und welche Inspect-Ergebnisse Forever
 liefert, ist noch im Spiel zu prüfen. Die automatischen Inspect-Abfragen nutzen
 die [Forever-API-Referenz](https://github.com/Ketho/wow-ui-source-forever/tree/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated);
-Talentbaum-Zuordnungen und Spell-IDs müssen weiterhin im Spiel verifiziert werden.
+Talentbaum-Zuordnungen, Inspect-Ergebnisse und Live-Casts sind weiterhin im Spiel zu verifizieren.
 
 Lokaler Funktionstest mit einem Lua-Interpreter: `lua tests/PaladinBlessings_test.lua`.
 

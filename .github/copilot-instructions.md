@@ -13,4 +13,4 @@ Lies und befolge zwingend `AGENTS.md` sowie `CONTRIBUTING.md` in diesem Reposito
 ## Modul-Architektur (wichtig bei neuen Klassen wie Paladin)
 - Klassenspezifische Logik gehört nach `Modules/<Class>.lua` (Referenz: `Modules/Mage.lua`, Starter-Skelett: `Modules/Paladin.lua`), registriert via `ns.RegisterModule("<CLASSFILE>", mod)` und eingetragen in `Majordomo.toc`.
 - `Core/` bleibt klassenunabhängig. Nutze die vorhandenen Core-Helpers (`core.SpellUtil`, `core.BuffScanner.ScanSelf`/`ScanGroup`/`ScanGroupByClass`, Rechtsklick-Auswahlmenüs über `desc.options`).
-- Ungeprüfte Classic-Spell-IDs immer als `untested in Forever` markieren, bis sie mit `ForeverProbe` (`/probe`) verifiziert wurden.
+- Ungeprüfte Spell-IDs immer als `untested in Forever` markieren, bis sie gegen die Forever-DB2 (`wago.tools`, Produkt `wowf`) und/oder mit `ForeverProbe` (`/probe verify`) verifiziert wurden.
