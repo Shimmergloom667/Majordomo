@@ -269,7 +269,8 @@ function mageModule.RefreshState(core)
 
     local threshold = core.db.buffRefreshThreshold or 300
     local selfArmor = core.BuffScanner.ScanSelf(armorValidSet, threshold)
-    local groupInt = core.BuffScanner.ScanGroup(intellectValidSet, mageModule.manaClasses, threshold)
+    local intRangeSpellID = (intSpell and intSpell.spellID) or (activeIntSpell and activeIntSpell.spellID)
+    local groupInt = core.BuffScanner.ScanGroup(intellectValidSet, mageModule.manaClasses, threshold, intRangeSpellID)
 
     mageModule.state.waterSpell = waterSpell
     mageModule.state.foodSpell = foodSpell

@@ -134,4 +134,34 @@ assert(thornsExp.missingCount == 2 and thornsExp.actuallyMissingCount == 0 and t
 assert(thornsExp.playerActuallyMissing == false and thornsExp.playerExpiring == true)
 assert(thornsExp.missingUnits[1].isExpiring == true and thornsExp.missingUnits[1].remaining == 118)
 
+-- 9. Real spell range check (C_Spell.IsSpellInRange) + self-first priority in raids
+env.inGroup = true
+env.inRaid = false
+env.units = {
+    player = { class = "DRUID", name = "SelfDruid", guid = "P-1", visible = true, connected = true },
+    party1 = { class = "ROGUE", name = "FarMate", guid = "P-2", visible = true, inRange = false, connected = true },
+    party2 = { class = "PRIEST", name = "NearMate", guid = "P-3", visible = true, inRange = true, connected = true },
+}
+env.buffs = {}
+env:SetBuff("player", 5232, 3600, 3600)
+local wildSet = { [5232] = true }
+local ranged = BuffScanner.ScanGroup(wildSet, nil, 300, 5232)
+assert(ranged.missingCount == 2)
+assert(ranged.missingUnits[1].unit == "party1" and ranged.missingUnits[1].isVisible == false,
+    "Visible unit beyond 30 yd spell range must be flagged out of range")
+assert(ranged.nextUnit == "party2" and ranged.nextUnitVisible == true,
+    "Must pick in-range party2 over out-of-range party1")
+
+-- In raid, self (raid2) is prioritized ahead of earlier missing raid1
+env.inRaid = true
+env.units = {
+    player = { class = "DRUID", name = "SelfDruid", guid = "P-1", visible = true, connected = true },
+    raid1 = { class = "WARRIOR", name = "OtherRaider", guid = "P-2", visible = true, inRange = true, connected = true },
+    raid2 = { class = "DRUID", name = "SelfDruid", guid = "P-1", visible = true, inRange = true, connected = true },
+}
+env.buffs = {}
+local raidScan = BuffScanner.ScanGroup(wildSet, nil, 300, 5232)
+assert(raidScan.missingCount == 2 and raidScan.nextUnit == "raid2",
+    "Self (raid2) must be prioritized first in raids when missing the buff")
+
 print("BuffScanner tests passed")

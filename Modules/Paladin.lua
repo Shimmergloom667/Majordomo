@@ -160,15 +160,20 @@ do
                 local _, classFile = UnitClass(unit)
                 local classPriorities = priorities[classFile]
                 local name = (UnitName and UnitName(unit)) or unit
-                local visible = unit == "player" or (UnitIsVisible and UnitIsVisible(unit))
                 local spec = classPriorities and not classPriorities.default and GetSpec(core, cfg, unit, classFile)
                 local key = classPriorities and (classPriorities.default or (spec and classPriorities[spec]))
+                local inRange
+                if key and knownBlessings[key] then
+                    inRange = core.BuffScanner.IsUnitInRange(unit, knownBlessings[key].spellID, unit == "player")
+                else
+                    inRange = unit == "player" or (UnitIsVisible and UnitIsVisible(unit))
+                end
                 local problem
                 if not key then
                     problem = ns.L.PALADIN_BLESSING_UNKNOWN_SPEC
                 elseif not knownBlessings[key] then
                     problem = string.format(ns.L.PALADIN_BLESSING_UNLEARNED, ns.L[ns.activeModule.spells.blessings[key].labelKey])
-                elseif not visible then
+                elseif not inRange then
                     problem = ns.L.LABEL_OUT_OF_RANGE
                 else
                     local info = core.BuffScanner.GetUnitBuffInfo(unit, blessingSets[key], true)
@@ -534,7 +539,8 @@ function paladinModule.RefreshState(core)
     local groupBlessing = core.PaladinBlessings.Scan(core, cfg, knownBlessings, blessingSetByKey, threshold)
     local priorityMode = groupBlessing ~= nil
     if not priorityMode then
-        groupBlessing = core.BuffScanner.ScanGroup(allBlessingsSet, nil, threshold)
+        local activeBlessingSpell = activeBlessingKey and knownBlessings[activeBlessingKey] or nil
+        groupBlessing = core.BuffScanner.ScanGroup(allBlessingsSet, nil, threshold, activeBlessingSpell and activeBlessingSpell.spellID)
     end
 
     paladinModule.state.knownAuras = knownAuras

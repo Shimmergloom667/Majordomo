@@ -34,6 +34,30 @@ local function MatchesUnitFilter(eligibleFilter, unit, classFile)
     return false
 end
 
+-- Checks whether a unit is within casting range of rangeSpellID (or fallback UnitInRange / UnitIsVisible).
+-- Always returns true for the player themselves. Safe against combat/secret values.
+function BuffScanner.IsUnitInRange(unit, rangeSpellID, isSelf)
+    if isSelf or unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player")) then
+        return true
+    end
+    if type(unit) ~= "string" then
+        return false
+    end
+    if type(rangeSpellID) == "number" and C_Spell and type(C_Spell.IsSpellInRange) == "function" then
+        local ok, inRange = pcall(C_Spell.IsSpellInRange, rangeSpellID, unit)
+        if ok and not IsSecret(inRange) and type(inRange) == "boolean" then
+            return inRange
+        end
+    end
+    if type(UnitInRange) == "function" then
+        local ok, inRange, checkedRange = pcall(UnitInRange, unit)
+        if ok and not IsSecret(inRange) and not IsSecret(checkedRange) and checkedRange and type(inRange) == "boolean" then
+            return inRange
+        end
+    end
+    return (UnitIsVisible and UnitIsVisible(unit)) and true or false
+end
+
 -- Caps the refresh warning threshold for short-duration buffs (e.g. 10m Thorns -> 2m,
 -- 5m Blessings -> 1m) while preserving the user's setting (3m/5m/10m) for 30m-60m buffs.
 function BuffScanner.GetEffectiveThreshold(thresholdSeconds, durationSeconds)
@@ -168,7 +192,7 @@ local function CollectGroupUnits()
     return units
 end
 
-function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds)
+function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds, rangeSpellID)
     if ns.IsInCombat() then
         return nil
     end
@@ -179,6 +203,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
     local missingUnits = {}
     local actuallyMissingCount = 0
     local expiringCount = 0
+    local nextSelf = nil
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
@@ -226,17 +251,19 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
                         end
                     end
                     local unitName = UnitName and UnitName(unit) or unit
-                    local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local isInRange = BuffScanner.IsUnitInRange(unit, rangeSpellID, isSelf)
                     local entry = {
                         unit = unit,
                         name = unitName,
                         classFile = classFile,
                         remaining = buffInfo and buffInfo.remaining or 0,
                         isExpiring = isExpiring,
-                        isVisible = isVisible,
+                        isVisible = isInRange,
                     }
                     missingUnits[#missingUnits + 1] = entry
-                    if isVisible and not nextVisible then
+                    if isSelf and not nextSelf then
+                        nextSelf = entry
+                    elseif isInRange and not nextVisible then
                         nextVisible = entry
                     elseif not nextFallback then
                         nextFallback = entry
@@ -246,7 +273,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
         end
     end
 
-    local chosen = nextVisible or nextFallback
+    local chosen = nextSelf or nextVisible or nextFallback
 
     return {
         totalEligible = totalEligible,
@@ -269,7 +296,7 @@ end
 -- (e.g. Paladin Blessings: WARRIOR -> Might/Kings, PRIEST -> Wisdom/Kings).
 -- spellSetByClass: { [classFile] = validSpellIdSet } (optional fallback: defaultSpellSet).
 -- Strictly returns nil when in combat lockdown.
-function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, thresholdSeconds)
+function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, thresholdSeconds, rangeSpellID)
     if ns.IsInCombat() then
         return nil
     end
@@ -281,6 +308,7 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
     local missingByClass = {}
     local actuallyMissingCount = 0
     local expiringCount = 0
+    local nextSelf = nil
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
@@ -329,14 +357,14 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                         end
                     end
                     local unitName = UnitName and UnitName(unit) or unit
-                    local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local isInRange = BuffScanner.IsUnitInRange(unit, rangeSpellID, isSelf)
                     local entry = {
                         unit = unit,
                         name = unitName,
                         classFile = classFile,
                         remaining = buffInfo and buffInfo.remaining or 0,
                         isExpiring = isExpiring,
-                        isVisible = isVisible,
+                        isVisible = isInRange,
                     }
                     missingUnits[#missingUnits + 1] = entry
                     if classFile then
@@ -345,7 +373,9 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                         end
                         missingByClass[classFile][#missingByClass[classFile] + 1] = entry
                     end
-                    if isVisible and not nextVisible then
+                    if isSelf and not nextSelf then
+                        nextSelf = entry
+                    elseif isInRange and not nextVisible then
                         nextVisible = entry
                     elseif not nextFallback then
                         nextFallback = entry
@@ -355,7 +385,7 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
         end
     end
 
-    local chosen = nextVisible or nextFallback
+    local chosen = nextSelf or nextVisible or nextFallback
 
     return {
         totalEligible = totalEligible,
@@ -378,7 +408,7 @@ end
 -- Scans party/raid members for dead, connected players (excluding the player themselves).
 -- Prioritizes reachable corpses (not released as ghost) for out-of-combat resurrection helpers.
 -- Strictly returns nil during combat lockdown.
-function BuffScanner.ScanDeadGroupMembers()
+function BuffScanner.ScanDeadGroupMembers(rangeSpellID)
     if ns.IsInCombat() then
         return nil
     end
@@ -399,17 +429,17 @@ function BuffScanner.ScanDeadGroupMembers()
         then
             local _, classFile = UnitClass(unit)
             local unitName = UnitName and UnitName(unit) or unit
-            local isVisible = (UnitIsVisible and UnitIsVisible(unit)) and true or false
+            local isInRange = BuffScanner.IsUnitInRange(unit, rangeSpellID, false)
             local isGhost = (UnitIsGhost and UnitIsGhost(unit)) and true or false
             local entry = {
                 unit = unit,
                 name = unitName,
                 classFile = classFile,
-                isVisible = isVisible,
+                isVisible = isInRange,
                 isGhost = isGhost,
             }
             deadUnits[#deadUnits + 1] = entry
-            if (not isGhost) and isVisible and not nextVisibleDead then
+            if (not isGhost) and isInRange and not nextVisibleDead then
                 nextVisibleDead = entry
             elseif (not isGhost) and not nextDead then
                 nextDead = entry

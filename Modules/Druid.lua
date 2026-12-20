@@ -217,9 +217,11 @@ function druidModule.RefreshState(core)
     local rebirthSeedCount = rebirthSeedID and core.SpellUtil.CountItemSafe(rebirthSeedID) or 0
 
     local threshold = core.db.buffRefreshThreshold or 300
-    local groupWild = core.BuffScanner.ScanGroup(wildValidSet, nil, threshold)
+    local wildRangeSpellID = (markSpell and markSpell.spellID) or (activeWildSpell and activeWildSpell.spellID)
+    local groupWild = core.BuffScanner.ScanGroup(wildValidSet, nil, threshold, wildRangeSpellID)
 
     local thornsMode = cfg.thornsMode or "SELF"
+    local thornsRangeSpellID = thornsSpell and thornsSpell.spellID or nil
     local selfThorns = nil
     local groupThorns = nil
     if thornsMode == "SELF" or thornsMode == "OFF" then
@@ -227,12 +229,13 @@ function druidModule.RefreshState(core)
     elseif thornsMode == "TANK" then
         groupThorns = core.BuffScanner.ScanGroup(thornsValidSet, function(unit)
             return IsSelfOrTankUnit(core, unit)
-        end, threshold)
+        end, threshold, thornsRangeSpellID)
     else
-        groupThorns = core.BuffScanner.ScanGroup(thornsValidSet, nil, threshold)
+        groupThorns = core.BuffScanner.ScanGroup(thornsValidSet, nil, threshold, thornsRangeSpellID)
     end
 
-    local deadScan = core.BuffScanner.ScanDeadGroupMembers()
+    local rezRangeSpellID = activeRezSpell and activeRezSpell.spellID or nil
+    local deadScan = core.BuffScanner.ScanDeadGroupMembers(rezRangeSpellID)
 
     druidModule.state.markSpell = markSpell
     druidModule.state.giftSpell = giftSpell

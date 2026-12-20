@@ -269,6 +269,13 @@ function WowMock.New(opts)
             local u = env.units[unit]
             return u and (u.inRaid == true) or false
         end
+        _G.UnitInRange = function(unit)
+            local u = env.units[unit]
+            if u and u.inRange ~= nil then
+                return u.inRange, true
+            end
+            return true, false
+        end
         _G.UnitIsUnit = function(a, b)
             local ua, ub = env.units[a], env.units[b]
             if not ua or not ub then
@@ -343,6 +350,13 @@ function WowMock.New(opts)
                     return m
                 end
                 return { name = "Spell#" .. tostring(spellID), iconID = 134400 }
+            end,
+            IsSpellInRange = function(_, unit)
+                local u = env.units[unit]
+                if u and u.inRange ~= nil then
+                    return u.inRange
+                end
+                return nil
             end,
         }
         _G.C_SpellBook = {
