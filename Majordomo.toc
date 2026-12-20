@@ -15,6 +15,7 @@ Core\VersionCheck.lua
 Core\Theme.lua
 Core\SpellUtil.lua
 Core\BuffScanner.lua
+Core\SpecInspector.lua
 Core\ActionUtil.lua
 Core\SecureButtons.lua
 Core\FlyoutMenu.lua

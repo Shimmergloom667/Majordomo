@@ -6,8 +6,10 @@ local env = WowMock.New({ clock = 1000, playerClass = "DRUID", inGroup = true })
 env:LoadFile("Locale.lua")
 env:LoadFile("Core/SpellUtil.lua")
 env:LoadFile("Core/BuffScanner.lua")
+env:LoadFile("Core/SpecInspector.lua")
 env:LoadFile("Core/ActionUtil.lua")
 env:LoadFile("Modules/Druid.lua")
+env.ns.SpecInspector.Init()
 
 local druid = env.ns.activeModule
 druid.OnInitialize(env.ns)
@@ -121,5 +123,24 @@ assert(string.find(summary.text, "1 dead", 1, true), "Summary should prioritize 
 env.ns.db.moduleConfig.DRUID.preferredRez = "REBIRTH"
 rez = GetAction("rez")
 assert(rez.spellID == 20739 and rez.topBadge == "BR" and rez.unit == "party2")
+
+-- 5. Thorns TANK mode detects Protection Warrior without assigned group role via C_Traits inspect
+env:SetBuff("player", 467, 600)
+env.units.party1.role = "NONE"
+env.buffs.party1 = nil
+env.canInspect = true
+env.inInspectRange = true
+env.hasValidInspectData = true
+env:SetTraitConfig(-1, 1117, {
+    { groupID = 11650, skillLineID = 26, spent = 3 },
+    { groupID = 11657, skillLineID = 256, spent = 11 },
+    { groupID = 11670, skillLineID = 257, spent = 31 },
+})
+assert(druid.SetThornsMode(env.ns, "tank"))
+druid.RefreshState(env.ns, "TEST_INSPECT_TRIGGER")
+env:FireEvent("INSPECT_READY", "P-2")
+thorns = GetAction("thorns")
+assert(thorns.unit == "party1" and thorns.borderState == "alert",
+    "TANK mode should detect inspected Protection Warrior even with role NONE")
 
 print("Druid tests passed")

@@ -65,6 +65,7 @@ local sep = string.sub(package.config, 1, 1)
 assert(loadfile("Locale.lua"))("Majordomo", ns)
 assert(loadfile("Core" .. sep .. "SpellUtil.lua"))("Majordomo", ns)
 assert(loadfile("Core" .. sep .. "BuffScanner.lua"))("Majordomo", ns)
+assert(loadfile("Core" .. sep .. "SpecInspector.lua"))("Majordomo", ns)
 assert(loadfile("Core" .. sep .. "ActionUtil.lua"))("Majordomo", ns)
 assert(loadfile("Modules" .. sep .. "Paladin.lua"))("Majordomo", ns)
 
@@ -130,11 +131,28 @@ units.target = units.party1
 assert(ns.PaladinBlessings.SetSpec(ns, cfg, "target", "enhancement"), "accept group member as target")
 assert(ns.PaladinBlessings.SetSpec(ns, cfg, "party1", "auto"))
 
-C_SpecializationInfo = {
-    GetSpecializationInfo = function(index)
-        local names = { "Elemental", "Enhancement", "Restoration" }
-        local points = { 2, 20, 1 }
-        return index, names[index], nil, nil, nil, nil, points[index]
+Constants = { TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 } }
+C_Traits = {
+    HasValidInspectData = function() return true end,
+    GetConfigInfo = function(configID)
+        if configID == -1 then return { ID = -1, treeIDs = { 1200 } } end
+    end,
+    GetGroupDisplayInfoByTreeID = function(treeID)
+        if treeID == 1200 then
+            return {
+                { groupID = 1, skillLineID = 375, displayName = "Elemental Combat" },
+                { groupID = 2, skillLineID = 373, displayName = "Enhancement" },
+                { groupID = 3, skillLineID = 374, displayName = "Restoration" },
+            }
+        end
+        return {}
+    end,
+    GetGroupCurrencyInfo = function()
+        -- Mimic Forever behavior: 0-point Restoration tree omitted (spent = nil -> 0).
+        return {
+            { traitNodeGroupID = 1, currencyInfos = { { spent = 2 } } },
+            { traitNodeGroupID = 2, currencyInfos = { { spent = 20 } } },
+        }
     end,
 }
 clock = 200
@@ -142,7 +160,7 @@ blessing()
 assert(inspectUnit == "party1", "ambiguous player is inspected")
 frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
 action = blessing()
-assert(action.unit == "party1" and action.spellID == 19740, "inspect result selects enhancement")
+assert(action.unit == "party1" and action.spellID == 19740, "C_Traits inspect result selects enhancement (Might)")
 
 buffs.party1 = "error"
 action = blessing()

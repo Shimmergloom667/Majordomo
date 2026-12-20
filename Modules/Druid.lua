@@ -87,6 +87,9 @@ local function IsSelfOrTankUnit(core, unit)
     if unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player")) then
         return true
     end
+    if core.SpecInspector and type(core.SpecInspector.IsTank) == "function" then
+        return core.SpecInspector.IsTank(unit)
+    end
     if type(UnitGroupRolesAssigned) == "function" then
         local ok, role = pcall(UnitGroupRolesAssigned, unit)
         if ok and not core.IsSecret(role) and role == "TANK" then

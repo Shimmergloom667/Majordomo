@@ -38,14 +38,12 @@ Um verfrühte Abstraktionen und unnötige Merge-Konflikte bei paralleler Arbeit 
 Diese Liste wächst mit dem Projekt mit und wird bei Refactoring-Passes abgearbeitet.
 
 ### Bereits in `Core/` extrahiert
-- **`Core/Init.lua` → `core.IsSecret(value)`:** Zentraler Secret-Value-Guard (genutzt von `BuffScanner`, `Paladin`, `Druid`).
+- **`Core/Init.lua` → `core.IsSecret(value)`:** Zentraler Secret-Value-Guard (genutzt von `BuffScanner`, `SpecInspector`, `Paladin`, `Druid`).
 - **`Core/SpellUtil.lua` → `SpellUtil.CountItemSafe(itemID)`:** Zentraler Reagenzien-/Item-Zähler (genutzt von `Mage`, `Paladin`, `Druid`).
 - **`Core/ActionUtil.lua`:** UI-frame-freie (headless testbare) Status-Farbpalette (`COLORS`), `EvaluateItemStock`, `EvaluateSelfBuff`, `EvaluateGroupBuff` und `AppendGroupMissingTooltip` (genutzt von `Mage`, `Paladin`, `Druid`).
 - **`Core/BuffScanner.lua`:** `ScanGroup` unterstützt jetzt neben Klassentabellen auch Prädikat-Filterfunktionen `function(unit, classFile)`; zusätzlich `ScanDeadGroupMembers()` für alle Rez-Klassen (Druide, Priester, Paladin, Schamane).
 - **`Core/FlyoutMenu.lua`:** Unterstützt reine Modus-Optionen (`selectOnly = true`) ohne Zaubercast (z. B. Dornen-Modus „Aus“).
+- **`Core/SpecInspector.lua`:** Sprachunabhängige Gruppen-Rollen- & Talentbaum-Erkennung über WoW Forevers live verifizierte **`C_Traits`**-API (`skillLineID`-basiert inkl. `spent == nil -> 0`-Handling, gedrosseltem `NotifyInspect`, `InspectFrame`-Guard, 60s-Cache, `IsTank`-Helfer). Genutzt von `Modules/Paladin.lua` (Segen-Prioritäten inkl. Krieger ohne Gruppenrolle) und `Modules/Druid.lua` (Dornen-Tank-Modus); künftig auch für Magier-Handel (Hybrid-Specs) und weitere Klassen nutzbar.
 
-### Offene mittelfristige Kandidaten (nach In-Game-Verifikation)
-- **Gruppen-Rollen-, Talent- & Inspect-Erkennung (`Modules/Paladin.lua`):**
-  - `roleSpecs`, `treeNames`, `ReadTalentTree`, gedrosseltes `RequestInspect` (inkl. `InspectFrame`-Guard, `INSPECT_READY`-/`GROUP_ROSTER_UPDATE`-Caching) und `GetGuid` sind im Kern klassenunabhängig.
-  - Nach In-Game-Verifikation der Forever-Inspect-APIs (`C_SpecializationInfo.GetSpecializationInfo` im Inspect-Kontext) als eigenes Core-Submodul (z. B. `Core/SpecInspector.lua`) auslagern.
-  - Nutzen für weitere Klassen: z. B. Magier-Handel (Heiler-/Caster- vs. Melee-/Tank-Specs bei Druide/Schamane/Paladin) sowie künftige Module (Priester, Schamane).
+### Offene mittelfristige Kandidaten
+- *(aktuell keine offenen Duplikate; neue Kandidaten bei Bedarf hier ergänzen)*

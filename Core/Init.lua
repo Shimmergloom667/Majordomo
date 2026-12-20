@@ -453,6 +453,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         if ns.BuffScanner and ns.BuffScanner.Init then
             ns.BuffScanner.Init()
         end
+        if ns.SpecInspector and ns.SpecInspector.Init then
+            ns.SpecInspector.Init()
+        end
         if ns.FlyoutMenu and ns.FlyoutMenu.Init then
             ns.FlyoutMenu.Init()
         end

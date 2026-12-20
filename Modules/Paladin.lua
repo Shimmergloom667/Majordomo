@@ -44,152 +44,46 @@ do
         DRUID = { TANK = "feral", HEALER = "restoration" },
     }
 
-    local treeNames = {
-        PALADIN = { Holy = "holy", Heilig = "holy", Protection = "protection", Schutz = "protection",
-            Retribution = "retribution", Vergeltung = "retribution" },
-        SHAMAN = { Elemental = "elemental", Elementar = "elemental", Enhancement = "enhancement",
-            ["Verstärkung"] = "enhancement", Restoration = "restoration", Wiederherstellung = "restoration" },
-        DRUID = { Balance = "balance", Gleichgewicht = "balance", Feral = "feral",
-            ["Feral Combat"] = "feral", Wildheit = "feral", Restoration = "restoration",
-            Wiederherstellung = "restoration" },
+    -- Maps canonical talent tree specs from Core/SpecInspector to PaladinBlessings keys where they differ.
+    local talentSpecAlias = {
+        WARRIOR = { arms = "damage", fury = "damage", protection = "tank" },
     }
 
-    local cachedSpecs = {}
-    local nextInspectAt = {}
-    local pendingInspect = nil
-    local lastInspectAt = 0
-    local initialized = false
-
-    local function IsSecret(value)
-        if type(ns.IsSecret) == "function" then
-            return ns.IsSecret(value)
+    local function GetSpec(core, cfg, unit, classFile)
+        local inspector = core.SpecInspector
+        local guid = inspector and inspector.GetGuid(unit) or nil
+        local manual = guid and cfg.blessingSpecializations[guid]
+        if manual and priorities[classFile][manual] then
+            return manual
         end
-        if type(issecretvalue) ~= "function" then
-            return false
+
+        local role = inspector and inspector.GetAssignedRole(unit) or nil
+        if role and roleSpecs[classFile] and roleSpecs[classFile][role] then
+            return roleSpecs[classFile][role]
         end
-        local ok, secret = pcall(issecretvalue, value)
-        return not ok or secret
-    end
 
-    local function GetGuid(unit)
-        if type(UnitGUID) ~= "function" then return nil end
-        local ok, guid = pcall(UnitGUID, unit)
-        if not ok or IsSecret(guid) or type(guid) ~= "string" then return nil end
-        return guid
-    end
-
-    local function ReadTalentTree(unit, classFile, isInspect)
-        if not treeNames[classFile] or not (C_SpecializationInfo
-            and type(C_SpecializationInfo.GetSpecializationInfo) == "function") then
+        if not inspector then
             return nil
         end
-
-        local best, bestPoints, tied = nil, 0, false
-        for index = 1, 3 do
-            local ok, _, name, _, _, _, _, points = pcall(
-                C_SpecializationInfo.GetSpecializationInfo, index, isInspect, false, isInspect and unit or nil
-            )
-            if not ok or IsSecret(name) or IsSecret(points)
-                or type(name) ~= "string" or type(points) ~= "number" then
-                return nil
-            end
-            local spec = treeNames[classFile][name]
-            if not spec then return nil end
-            if points > bestPoints then
-                best, bestPoints, tied = spec, points, false
-            elseif points > 0 and points == bestPoints then
-                tied = true
-            end
+        local talentSpec = inspector.GetUnitSpec(unit, classFile)
+        if not talentSpec then
+            return nil
         end
-        if tied then return nil end
-        return best
-    end
-
-    local function RequestInspect(core, unit, guid)
-        if pendingInspect or not guid or not C_Timer or not C_Timer.After
-            or type(GetTime) ~= "function" or type(NotifyInspect) ~= "function"
-            or type(CanInspect) ~= "function" or type(CheckInteractDistance) ~= "function" then
-            return
+        local aliasMap = talentSpecAlias[classFile]
+        local mapped = (aliasMap and aliasMap[talentSpec]) or talentSpec
+        if priorities[classFile][mapped] then
+            return mapped
         end
-        local now = GetTime()
-        if (lastInspectAt > 0 and now - lastInspectAt < 5)
-            or (nextInspectAt[guid] and now < nextInspectAt[guid]) then return end
-        if InspectFrame and InspectFrame.IsShown and InspectFrame:IsShown() then return end
-        local okInspect, canInspect = pcall(CanInspect, unit)
-        local okRange, inRange = pcall(CheckInteractDistance, unit, 1)
-        if not okInspect or IsSecret(canInspect) or not canInspect
-            or not okRange or IsSecret(inRange) or not inRange then
-            return
-        end
-
-        local request = { guid = guid, unit = unit }
-        pendingInspect = request
-        lastInspectAt = now
-        nextInspectAt[guid] = now + 60
-        local ok = pcall(NotifyInspect, unit)
-        if not ok then
-            pendingInspect = nil
-            return
-        end
-        C_Timer.After(6, function()
-            if pendingInspect == request then
-                pendingInspect = nil
-                core.RequestRefresh("PALADIN_INSPECT_TIMEOUT")
-            end
-        end)
-    end
-
-    local function GetSpec(core, cfg, unit, classFile)
-        local guid = GetGuid(unit)
-        local manual = guid and cfg.blessingSpecializations[guid]
-        if manual and priorities[classFile][manual] then return manual end
-
-        if type(UnitGroupRolesAssigned) == "function" then
-            local ok, role = pcall(UnitGroupRolesAssigned, unit)
-            if ok and not IsSecret(role) and roleSpecs[classFile] and roleSpecs[classFile][role] then
-                return roleSpecs[classFile][role]
-            end
-        end
-        if not treeNames[classFile] then return nil end
-        if unit == "player" then return ReadTalentTree(unit, classFile, false) end
-        if guid and cachedSpecs[guid] and cachedSpecs[guid].expires > GetTime() then
-            return cachedSpecs[guid].spec
-        end
-        RequestInspect(core, unit, guid)
         return nil
     end
 
     function PaladinBlessings.Init(core)
-        if initialized then return end
-        initialized = true
-        local frame = CreateFrame("Frame")
-        frame:RegisterEvent("INSPECT_READY")
-        frame:RegisterEvent("GROUP_ROSTER_UPDATE")
-        frame:SetScript("OnEvent", function(_, event, guid)
-            if event == "GROUP_ROSTER_UPDATE" then
-                cachedSpecs = {}
-                nextInspectAt = {}
-                pendingInspect = nil
-            elseif pendingInspect and not IsSecret(guid) and guid == pendingInspect.guid then
-                if core.IsInCombat() then
-                    pendingInspect = nil
-                    return
-                end
-                local unit = pendingInspect.unit
-                if GetGuid(unit) == guid then
-                    local _, classFile = UnitClass(unit)
-                    local spec = ReadTalentTree(unit, classFile, true)
-                    if spec and type(GetTime) == "function" then
-                        cachedSpecs[guid] = { spec = spec, expires = GetTime() + 60 }
-                    end
-                end
-                pendingInspect = nil
-                core.RequestRefresh("PALADIN_INSPECT_READY")
-            end
-        end)
+        if core.SpecInspector and core.SpecInspector.Init then
+            core.SpecInspector.Init()
+        end
     end
 
-    function PaladinBlessings.SetSpec(_, cfg, unit, spec)
+    function PaladinBlessings.SetSpec(core, cfg, unit, spec)
         if unit ~= "player" and unit ~= "target" and not string.match(unit, "^party[1-4]$") then
             return false
         end
@@ -207,12 +101,14 @@ do
             if not inParty then return false end
         end
         local _, classFile = UnitClass(unit)
-        local guid = GetGuid(unit)
+        local inspector = core.SpecInspector
+        local guid = inspector and inspector.GetGuid(unit) or nil
         if not guid or not priorities[classFile] then return false end
         if spec == "auto" then
             cfg.blessingSpecializations[guid] = nil
-            cachedSpecs[guid] = nil
-            nextInspectAt[guid] = nil
+            if inspector and inspector.InvalidateGuid then
+                inspector.InvalidateGuid(guid)
+            end
             return true
         end
         if not priorities[classFile][spec] or spec == "default" then return false end
