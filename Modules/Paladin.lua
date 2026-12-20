@@ -4,16 +4,16 @@ local L = ns.L
 -- =============================================================================
 -- Majordomo Paladin Module
 -- =============================================================================
--- Spell & item IDs verified against Forever client DB2 (1.60.1.71542, `wowf`):
+-- Spell & item IDs verified against Forever client DB2 AND live client
+-- (`/fp verify`, Build 1.60.1.71542, 20.12.2026):
 --   - All 6 Auras, Blessing of Might/Wisdom/Kings (+ Greater Blessings),
 --     Righteous Fury (25780), Symbol of Kings (21177), Symbol of Divinity (17033).
---   - NOTE: Blessing of Salvation (1038), Blessing of Light (19977-19979), and
---     Blessing of Sanctuary (20911-20914) are ABSENT from Forever 1.60.1.71542
---     SpellName DB2 (kept commented/marked below until confirmed live via
---     `/probe verify paladin`).
+--   - Blessing of Salvation (1038), Blessing of Light (19977-19979), and
+--     Blessing of Sanctuary (20911-20914) do not exist in Forever 1.60.1.71542
+--     (`C_Spell.GetSpellInfo == nil`) and were removed.
 --
--- Remaining in-game checks (live client):
---   - Verify live casting/aura IDs & Inspect behavior on a Paladin via ForeverProbe.
+-- Remaining in-game checks (live Paladin character):
+--   - Verify live casting/aura IDs & Inspect behavior via ForeverProbe.
 --
 -- Planned next milestones (see CONTRIBUTING.md):
 --   - Greater Blessings (Might: 25782/25916, Wisdom: 25894/25918, Kings: 25898)
@@ -301,7 +301,7 @@ local paladinModule = {
     },
 
     -- Spell IDs ordered from lowest rank to highest rank.
-    -- Verified against Forever client DB2 (1.60.1.71542, `wowf`), except where noted.
+    -- Verified in Forever DB2 and live client (`/fp verify`, Build 1.60.1.71542).
     spells = {
         auras = {
             DEVOTION = {
@@ -406,40 +406,10 @@ local paladinModule = {
                     { rank = 1, spellID = 20217 },
                 },
             },
-            -- Absent from Forever 1.60.1.71542 SpellName DB2 (verify via `/probe verify paladin`):
-            SALVATION = {
-                labelKey = "PALADIN_BLESSING_SALVATION",
-                short = "SLV",
-                iconSpellID = 1038,
-                ranks = {
-                    { rank = 1, spellID = 1038 },
-                },
-            },
-            LIGHT = {
-                labelKey = "PALADIN_BLESSING_LIGHT",
-                short = "LGT",
-                iconSpellID = 19977,
-                ranks = {
-                    { rank = 1, spellID = 19977 },
-                    { rank = 2, spellID = 19978 },
-                    { rank = 3, spellID = 19979 },
-                },
-            },
-            SANCTUARY = {
-                labelKey = "PALADIN_BLESSING_SANCTUARY",
-                short = "SNC",
-                iconSpellID = 20911,
-                ranks = {
-                    { rank = 1, spellID = 20911 },
-                    { rank = 2, spellID = 20912 },
-                    { rank = 3, spellID = 20913 },
-                    { rank = 4, spellID = 20914 },
-                },
-            },
         },
 
         righteousFury = {
-            { rank = 1, spellID = 25780 }, -- Verified in Forever DB2 (1.60.1.71542); SoD variant 407627 also in DB2 (Acq=3)
+            { rank = 1, spellID = 25780 }, -- Verified live + DB2 (1.60.1.71542); SoD variant 407627 also exists in client
         },
     },
 
@@ -447,7 +417,7 @@ local paladinModule = {
 }
 
 local AURA_ORDER = { "DEVOTION", "RETRIBUTION", "CONCENTRATION", "SHADOW", "FROST", "FIRE" }
-local BLESSING_ORDER = { "MIGHT", "WISDOM", "KINGS", "SALVATION", "LIGHT", "SANCTUARY" }
+local BLESSING_ORDER = { "MIGHT", "WISDOM", "KINGS" }
 
 local allAurasSet = nil
 local allBlessingsSet = nil

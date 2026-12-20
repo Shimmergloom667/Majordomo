@@ -126,8 +126,8 @@ Im Auswahlmenü gilt automatisch: **Linksklick** zaubert (echter `SecureActionBu
 Ein lauffähiges Minimal-Gerüst liegt bereits in `Modules/Paladin.lua` (Auren, Einzel-Segen, Zorn-der-Gerechtigkeit-Toggle). Empfohlene nächste Schritte:
 
 1. **In-Game-Laufzeitverhalten in WoW Forever prüfen:**
-   - Die Paladin-Spell- und Item-IDs (alle 6 Auren, `Might`/`Wisdom`/`Kings` inkl. Großer Segen, `Righteous Fury` `25780`, `Symbol of Kings` `21177`, `Symbol of Divinity` `17033`) sind bereits gegen Forever-DB2 `1.60.1.71542` verifiziert; `Blessing of Salvation` (`1038`), `Light` (`19977–19979`) und `Sanctuary` (`20911–20914`) fehlen dort in `SpellName`.
-   - Im Spiel mit `ForeverProbe` (`/probe verify paladin` + `/probe cast <id> player`) Live-Cast, Aura-IDs und das Fehlen der 3 Segen bestätigen.
+   - Die Paladin-Spell- und Item-IDs (alle 6 Auren, `Might`/`Wisdom`/`Kings` inkl. Großer Segen, `Righteous Fury` `25780`, `Symbol of Kings` `21177`, `Symbol of Divinity` `17033`) sind per DB2 **und** Live-Client (`/fp verify`, Build `71542`) verifiziert; `Blessing of Salvation` (`1038`), `Light` (`19977–19979`) und `Sanctuary` (`20911–20914`) existieren in Forever nicht (`GetSpellInfo == nil`).
+   - Im Spiel auf einem Paladin noch Live-Cast (`/probe cast <id> player`), Aura-IDs und Inspect-Ergebnisse gegenprüfen.
 2. **Große Segen (Greater Blessings) & Reagenzien:**
    - Analog zu Arkane Intelligenz vs. Arkane Brillanz in `Modules/Mage.lua` zwischen Einzel- und Großem Segen umschaltbar machen (`Greater Blessing of Might` `25782`/`25916`, `Wisdom` `25894`/`25918`, `Kings` `25898`; *Symbol of Kings* `21177` als Badge anzeigen).
 3. **Mehrere Paladine:**
