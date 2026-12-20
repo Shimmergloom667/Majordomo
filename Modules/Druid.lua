@@ -4,15 +4,16 @@ local L = ns.L
 -- =============================================================================
 -- Majordomo Druid Module
 -- =============================================================================
--- Spell & item IDs verified against Forever client DB2 (1.60.1.71542, `wowf`):
---   - Mark of the Wild R1-R7 (1126..9885; R4 5234 also verified live in-game)
+-- Spell & item IDs verified against Forever client DB2 AND live client
+-- (`/fp verify druid`, 34/34 OK, Build 1.60.1.71542, 20.12.2026):
+--   - Mark of the Wild R1-R7 (1126..9885, 1h duration)
 --   - Gift of the Wild R1-R2 (21849/21850; reagents 17021 Wild Berries, 17026 Wild Thornroot)
 --   - Thorns R1-R6 (467..9910)
---   - Revive R1-R5 (437138 SoD-range L12; 1237948-1237951 Forever L24-60; live learnability open)
+--   - Revive R1-R5 (437138 L12; 1237948-1237951 Forever L24-60)
 --   - Rebirth R1-R5 (20484..20748; reagents 17034-17038 Seeds)
 --   - Teleport: Moonglade (18960, L10)
---   - Note: Omen of Clarity (16864) is passive in Forever 1.60.1.71542 DB2 and
---     therefore not tracked as a recastable self-buff.
+--   - Note: Omen of Clarity (16864) is live-verified passive in Forever 1.60.1.71542
+--     and therefore not tracked as a recastable self-buff.
 -- =============================================================================
 
 local WILD_BERRIES_ID = 17021   -- Gift of the Wild R1 reagent (DB2 1.60.1.71542)

@@ -3,6 +3,25 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.5.0] - 2026-12-20
+
+### Druid Module
+- **Neues Klassenmodul `Modules/Druid.lua`** (alle 27 Spells + 7 Reagenzien gegen Forever-DB2 und live via `/fp verify druid` in Build `1.60.1.71542` verifiziert):
+  - **Mal der Wildnis / Gabe der Wildnis:** Einzel- und Gruppen-/Raid-Buff (R1–R7 bzw. R1–R2) per Rechtsklick-Auswahlmenü inkl. Beeren-/Dornwurz-Zähler (`17021`/`17026`).
+  - **Dornen (`Thorns`):** R1–R6 mit wählbarem Zielmodus über Rechtsklick-Menü und `/md thorns [self|tank|all|off]` (Standard: `SELF` fürs Solo-Leveln; `TANK` für Dungeons; `OFF` schaltet den Hinweis stumm).
+  - **Wiederbelebung (`Revive` / `Rebirth`):** Forever-Out-of-Combat-`Revive` (R1–R5) und `Rebirth` (R1–R5) mit automatischem Scan toter Gruppenmitglieder und Samen-Vorrat für den höchsten gelernten `Rebirth`-Rang (`17034`–`17038`).
+  - **Teleport: Mondlichtung (`18960`):** 1-Klick-Button ab Level 10.
+  - `Omen of Clarity` (`16864`) ist in WoW Forever live bestätigt passiv und wird daher nicht als nachzubuffender Self-Buff getrackt.
+
+### Core & Refactoring
+- **Gemeinsame Core-Infrastruktur extrahiert (keine Duplikate zwischen Klassenmodulen):**
+  - `Core/Init.lua`: Zentraler Secret-Value-Guard `core.IsSecret(value)`.
+  - `Core/SpellUtil.lua`: Zentraler Reagenzien-/Item-Zähler `SpellUtil.CountItemSafe(itemID)`.
+  - `Core/ActionUtil.lua`: UI-frame-freie (headless testbare) Status-Farbpalette (`COLORS`), `EvaluateItemStock`, `EvaluateSelfBuff`, `EvaluateGroupBuff` und `AppendGroupMissingTooltip`; `Modules/Mage.lua` und `Modules/Paladin.lua` darauf umgestellt.
+  - `Core/BuffScanner.lua`: `ScanGroup` unterstützt jetzt neben Klassentabellen auch Prädikat-Filterfunktionen `function(unit, classFile)`; zusätzlich `ScanDeadGroupMembers()` für alle Rez-Klassen (strikt außerhalb `InCombatLockdown()`).
+  - `Core/FlyoutMenu.lua`: Unterstützt reine Modus-Optionen (`selectOnly = true`) ohne Zaubercast.
+- **Qualität & Tests:** Neue Unit-Test-Suites (`tests/Druid_test.lua`, `tests/ActionUtil_test.lua`), erweiterte Tests für `BuffScanner`, `SpellUtil` und `ModuleContract`, vollständige `enUS`/`deDE`-Lokalisierung.
+
 ## [0.4.2] - 2026-12-19
 
 - Paladin: In Gruppen mit einem Paladin den besten Segen je Mitglied vorschlagen;

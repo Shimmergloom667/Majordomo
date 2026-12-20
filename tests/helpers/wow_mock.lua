@@ -44,7 +44,7 @@ function WowMock.New(opts)
 
     local env = {
         locale = opts.locale or "enUS",
-        version = opts.version or "0.4.2",
+        version = opts.version or "0.5.0",
         clock = opts.clock or 1000,
         inCombat = opts.inCombat or false,
         inGroup = opts.inGroup or false,
