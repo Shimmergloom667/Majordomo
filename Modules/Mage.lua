@@ -557,9 +557,11 @@ function mageModule.GetSummaryStatus(core)
     local armorScan = st.activeArmorSpell and st.selfArmor
 
     if missingInt > 0 then
+        local onlyExpiring = st.groupInt and st.groupInt.actuallyMissingCount == 0
+        local countStr = string.format(onlyExpiring and L.LABEL_EXPIRING_COUNT or L.LABEL_MISSING_COUNT, missingInt)
         return {
-            text = string.format("%s: %s", L.LABEL_GROUP_BUFF, string.format(L.LABEL_MISSING_COUNT, missingInt)),
-            color = (st.groupInt and st.groupInt.playerMissing == false) and C.warn or C.summaryAlert,
+            text = string.format("%s: %s", L.LABEL_GROUP_BUFF, countStr),
+            color = (st.groupInt and st.groupInt.playerActuallyMissing) and C.summaryAlert or C.warn,
         }
     end
     if armorScan and armorScan.needsRefresh then

@@ -34,6 +34,19 @@ local function MatchesUnitFilter(eligibleFilter, unit, classFile)
     return false
 end
 
+-- Caps the refresh warning threshold for short-duration buffs (e.g. 10m Thorns -> 2m,
+-- 5m Blessings -> 1m) while preserving the user's setting (3m/5m/10m) for 30m-60m buffs.
+function BuffScanner.GetEffectiveThreshold(thresholdSeconds, durationSeconds)
+    local threshold = type(thresholdSeconds) == "number" and thresholdSeconds or 300
+    if type(durationSeconds) == "number" and durationSeconds > 0 and durationSeconds ~= math.huge then
+        local maxForBuff = durationSeconds * 0.2
+        if maxForBuff < threshold then
+            return maxForBuff
+        end
+    end
+    return threshold
+end
+
 -- Checks if unit has any buff matching validSpellIdSet.
 -- Strictly returns nil when in combat lockdown (C_UnitAuras throws in combat in Forever 16001).
 function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
@@ -55,6 +68,7 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
 
     local now = GetTime and GetTime() or 0
     local bestRemaining = nil
+    local bestDuration = nil
     local matchedSpellId = nil
     local scanComplete = false
 
@@ -79,6 +93,11 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
                 if strict and (not okExp or IsSecret(expTime) or type(expTime) ~= "number") then
                     return nil
                 end
+                local okDur, durVal = pcall(function() return aura.duration end)
+                local duration = 0
+                if okDur and not IsSecret(durVal) and type(durVal) == "number" and durVal > 0 then
+                    duration = durVal
+                end
                 local remaining = 0
                 if okExp and not IsSecret(expTime) and type(expTime) == "number" then
                     if expTime == 0 then
@@ -89,6 +108,7 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
                 end
                 if not bestRemaining or remaining > bestRemaining then
                     bestRemaining = remaining
+                    bestDuration = duration
                     matchedSpellId = spellId
                 end
             end
@@ -102,27 +122,29 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
         return {
             active = true,
             remaining = bestRemaining or 0,
+            duration = bestDuration or 0,
             spellId = matchedSpellId,
         }
     end
 
-    return { active = false, remaining = 0, spellId = nil }
+    return { active = false, remaining = 0, duration = 0, spellId = nil }
 end
 
 function BuffScanner.ScanSelf(validSpellIdSet, thresholdSeconds)
     if ns.IsInCombat() then
         return nil
     end
-    local threshold = type(thresholdSeconds) == "number" and thresholdSeconds or 300
     local info = BuffScanner.GetUnitBuffInfo("player", validSpellIdSet)
     if not info then
         return nil
     end
-    local needsRefresh = (not info.active) or (info.remaining ~= math.huge and info.remaining < threshold)
+    local effThreshold = BuffScanner.GetEffectiveThreshold(thresholdSeconds, info.duration)
+    local needsRefresh = (not info.active) or (info.remaining ~= math.huge and info.remaining < effThreshold)
     return {
         active = info.active,
         needsRefresh = needsRefresh,
         remaining = info.remaining,
+        duration = info.duration or 0,
         spellId = info.spellId,
     }
 end
@@ -155,10 +177,14 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
     local units = CollectGroupUnits()
     local totalEligible = 0
     local missingUnits = {}
+    local actuallyMissingCount = 0
+    local expiringCount = 0
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
     local playerMissing = false
+    local playerActuallyMissing = false
+    local playerExpiring = false
     local minRemaining = nil
 
     for i = 1, #units do
@@ -180,12 +206,24 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
                         minRemaining = buffInfo.remaining
                     end
                 end
+                local effThreshold = BuffScanner.GetEffectiveThreshold(threshold, buffInfo and buffInfo.duration)
+                local isExpiring = (buffInfo and buffInfo.active) and true or false
                 local needsBuff = (not buffInfo) or (not buffInfo.active)
-                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
+                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < effThreshold)
 
                 if needsBuff then
+                    if isExpiring then
+                        expiringCount = expiringCount + 1
+                    else
+                        actuallyMissingCount = actuallyMissingCount + 1
+                    end
                     if isSelf then
                         playerMissing = true
+                        if isExpiring then
+                            playerExpiring = true
+                        else
+                            playerActuallyMissing = true
+                        end
                     end
                     local unitName = UnitName and UnitName(unit) or unit
                     local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
@@ -194,6 +232,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
                         name = unitName,
                         classFile = classFile,
                         remaining = buffInfo and buffInfo.remaining or 0,
+                        isExpiring = isExpiring,
                         isVisible = isVisible,
                     }
                     missingUnits[#missingUnits + 1] = entry
@@ -212,12 +251,16 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
     return {
         totalEligible = totalEligible,
         missingCount = #missingUnits,
+        actuallyMissingCount = actuallyMissingCount,
+        expiringCount = expiringCount,
         missingUnits = missingUnits,
         nextUnit = chosen and chosen.unit or nil,
         nextUnitName = chosen and chosen.name or nil,
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
         playerMissing = playerMissing,
+        playerActuallyMissing = playerActuallyMissing,
+        playerExpiring = playerExpiring,
         minRemaining = minRemaining,
     }
 end
@@ -236,10 +279,14 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
     local totalEligible = 0
     local missingUnits = {}
     local missingByClass = {}
+    local actuallyMissingCount = 0
+    local expiringCount = 0
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
     local playerMissing = false
+    local playerActuallyMissing = false
+    local playerExpiring = false
     local minRemaining = nil
 
     for i = 1, #units do
@@ -262,12 +309,24 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                         minRemaining = buffInfo.remaining
                     end
                 end
+                local effThreshold = BuffScanner.GetEffectiveThreshold(threshold, buffInfo and buffInfo.duration)
+                local isExpiring = (buffInfo and buffInfo.active) and true or false
                 local needsBuff = (not buffInfo) or (not buffInfo.active)
-                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
+                    or (buffInfo.remaining ~= math.huge and buffInfo.remaining < effThreshold)
 
                 if needsBuff then
+                    if isExpiring then
+                        expiringCount = expiringCount + 1
+                    else
+                        actuallyMissingCount = actuallyMissingCount + 1
+                    end
                     if isSelf then
                         playerMissing = true
+                        if isExpiring then
+                            playerExpiring = true
+                        else
+                            playerActuallyMissing = true
+                        end
                     end
                     local unitName = UnitName and UnitName(unit) or unit
                     local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
@@ -276,6 +335,7 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                         name = unitName,
                         classFile = classFile,
                         remaining = buffInfo and buffInfo.remaining or 0,
+                        isExpiring = isExpiring,
                         isVisible = isVisible,
                     }
                     missingUnits[#missingUnits + 1] = entry
@@ -300,6 +360,8 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
     return {
         totalEligible = totalEligible,
         missingCount = #missingUnits,
+        actuallyMissingCount = actuallyMissingCount,
+        expiringCount = expiringCount,
         missingUnits = missingUnits,
         missingByClass = missingByClass,
         nextUnit = chosen and chosen.unit or nil,
@@ -307,6 +369,8 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
         playerMissing = playerMissing,
+        playerActuallyMissing = playerActuallyMissing,
+        playerExpiring = playerExpiring,
         minRemaining = minRemaining,
     }
 end

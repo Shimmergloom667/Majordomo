@@ -538,7 +538,7 @@ function WowMock.New(opts)
         end
     end
 
-    function env.SetBuff(_, unit, spellId, remainingSeconds)
+    function env.SetBuff(_, unit, spellId, remainingSeconds, durationSeconds)
         if not env.buffs[unit] then
             env.buffs[unit] = {}
         end
@@ -549,6 +549,7 @@ function WowMock.New(opts)
         env.buffs[unit][#env.buffs[unit] + 1] = {
             spellId = spellId,
             expirationTime = exp,
+            duration = durationSeconds or 0,
         }
     end
 

@@ -112,39 +112,46 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
 
     if groupScan and groupScan.missingCount and groupScan.missingCount > 0 then
         local unit = opts.isGroupCast and "player" or (groupScan.nextUnit or "player")
-        local missingLabel = string.format(L.LABEL_MISSING_COUNT, groupScan.missingCount)
+        local onlyExpiring = (groupScan.actuallyMissingCount == 0 and (groupScan.expiringCount or 0) > 0)
+        local countLabel = string.format(onlyExpiring and L.LABEL_EXPIRING_COUNT or L.LABEL_MISSING_COUNT, groupScan.missingCount)
         local statusText
         if opts.isGroupCast and opts.groupModeLabel then
-            statusText = string.format("%s (%s)", missingLabel, opts.groupModeLabel)
+            statusText = string.format("%s (%s)", countLabel, opts.groupModeLabel)
         elseif groupScan.nextUnitName then
             if groupScan.nextUnitVisible then
-                statusText = opts.customNextStatus or string.format("%s - %s", missingLabel, groupScan.nextUnitName)
+                statusText = opts.customNextStatus or string.format("%s - %s", countLabel, groupScan.nextUnitName)
             else
-                statusText = string.format("%s (%s)", missingLabel, L.LABEL_OUT_OF_RANGE)
+                statusText = string.format("%s (%s)", countLabel, L.LABEL_OUT_OF_RANGE)
             end
         else
-            statusText = missingLabel
+            statusText = countLabel
         end
 
-        local playerMissing = groupScan.playerMissing
-        if playerMissing == nil and type(groupScan.missingUnits) == "table" then
-            playerMissing = false
-            for i = 1, #groupScan.missingUnits do
-                if groupScan.missingUnits[i].unit == "player" then
-                    playerMissing = true
-                    break
+        -- Alert (red) only when the player themselves completely lacks the buff.
+        -- Warn (yellow) when the player still has the buff (expiring soon or only others missing/expiring).
+        local selfActuallyMissing = groupScan.playerActuallyMissing
+        if selfActuallyMissing == nil then
+            local playerMissing = groupScan.playerMissing
+            if playerMissing == nil and type(groupScan.missingUnits) == "table" then
+                playerMissing = false
+                for i = 1, #groupScan.missingUnits do
+                    local entry = groupScan.missingUnits[i]
+                    if entry.unit == "player" and not entry.isExpiring then
+                        playerMissing = true
+                        break
+                    end
                 end
             end
+            selfActuallyMissing = (playerMissing ~= false) and (not onlyExpiring)
         end
-        local isSelfMissing = (playerMissing ~= false)
 
         return {
             unit = unit,
-            borderState = isSelfMissing and "alert" or "warn",
-            statusColor = isSelfMissing and ActionUtil.COLORS.alert or ActionUtil.COLORS.warn,
+            borderState = selfActuallyMissing and "alert" or "warn",
+            statusColor = selfActuallyMissing and ActionUtil.COLORS.alert or ActionUtil.COLORS.warn,
             statusText = statusText,
             badge = tostring(groupScan.missingCount),
-            badgeColor = isSelfMissing and ActionUtil.COLORS.badgeAlert or ActionUtil.COLORS.warn,
+            badgeColor = selfActuallyMissing and ActionUtil.COLORS.badgeAlert or ActionUtil.COLORS.warn,
         }
     end
 
@@ -164,7 +171,7 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
     }
 end
 
--- Appends the standard missing-members list (or all-buffed line) to a GameTooltip.
+-- Appends the standard missing/expiring members list (or all-buffed line) to a GameTooltip.
 -- opts: { maxEntries = 10, formatSuffix = function(entry), showAllBuffed = true }
 function ActionUtil.AppendGroupMissingTooltip(tooltip, groupScan, opts)
     if not (tooltip and groupScan) then
@@ -174,12 +181,23 @@ function ActionUtil.AppendGroupMissingTooltip(tooltip, groupScan, opts)
     local maxEntries = opts.maxEntries or 10
 
     if groupScan.missingCount and groupScan.missingCount > 0 then
-        tooltip:AddLine(string.format(L.TIP_GROUP_MISSING_HEADER, groupScan.missingCount), 1.0, 0.45, 0.45)
+        local onlyExpiring = (groupScan.actuallyMissingCount == 0 and (groupScan.expiringCount or 0) > 0)
+        if onlyExpiring then
+            tooltip:AddLine(string.format(L.TIP_GROUP_EXPIRING_HEADER, groupScan.missingCount), 0.95, 0.78, 0.30)
+        else
+            tooltip:AddLine(string.format(L.TIP_GROUP_MISSING_HEADER, groupScan.missingCount), 1.0, 0.45, 0.45)
+        end
         local units = groupScan.missingUnits or {}
         local limit = math.min(#units, maxEntries)
         for idx = 1, limit do
             local entry = units[idx]
-            local suffix = entry.isVisible and "" or (" (" .. L.LABEL_OUT_OF_RANGE .. ")")
+            local suffix = ""
+            if entry.isExpiring and type(entry.remaining) == "number" and entry.remaining > 0 and ns.FormatDuration then
+                suffix = " (" .. ns.FormatDuration(entry.remaining) .. ")"
+            end
+            if not entry.isVisible then
+                suffix = suffix .. " (" .. L.LABEL_OUT_OF_RANGE .. ")"
+            end
             if type(opts.formatSuffix) == "function" then
                 suffix = opts.formatSuffix(entry, suffix) or suffix
             end

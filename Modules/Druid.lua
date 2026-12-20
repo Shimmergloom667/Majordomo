@@ -595,9 +595,11 @@ function druidModule.GetSummaryStatus(core)
 
     local missingWild = st.groupWild and st.groupWild.missingCount or 0
     if st.activeWildSpell and missingWild > 0 then
+        local onlyExpiring = st.groupWild and st.groupWild.actuallyMissingCount == 0
+        local countStr = string.format(onlyExpiring and L.LABEL_EXPIRING_COUNT or L.LABEL_MISSING_COUNT, missingWild)
         return {
-            text = string.format("%s: %s", L.LABEL_DRUID_WILD, string.format(L.LABEL_MISSING_COUNT, missingWild)),
-            color = (st.groupWild and st.groupWild.playerMissing == false) and C.warn or C.summaryAlert,
+            text = string.format("%s: %s", L.LABEL_DRUID_WILD, countStr),
+            color = (st.groupWild and st.groupWild.playerActuallyMissing) and C.summaryAlert or C.warn,
         }
     end
 
@@ -618,9 +620,11 @@ function druidModule.GetSummaryStatus(core)
         else
             local missingThorns = st.groupThorns and st.groupThorns.missingCount or 0
             if missingThorns > 0 then
+                local onlyExpiring = st.groupThorns and st.groupThorns.actuallyMissingCount == 0
+                local countStr = string.format(onlyExpiring and L.LABEL_EXPIRING_COUNT or L.LABEL_MISSING_COUNT, missingThorns)
                 return {
-                    text = string.format("%s: %s", L.LABEL_DRUID_THORNS, string.format(L.LABEL_MISSING_COUNT, missingThorns)),
-                    color = (st.groupThorns and st.groupThorns.playerMissing == false) and C.warn or C.summaryAlert,
+                    text = string.format("%s: %s", L.LABEL_DRUID_THORNS, countStr),
+                    color = (st.groupThorns and st.groupThorns.playerActuallyMissing) and C.summaryAlert or C.warn,
                 }
             end
         end

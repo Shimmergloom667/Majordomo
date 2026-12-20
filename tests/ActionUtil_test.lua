@@ -109,4 +109,30 @@ lines = {}
 AU.AppendGroupMissingTooltip(mockTip, buffedScan)
 assert(#lines == 1 and lines[1] == L.LABEL_ALL_BUFFED)
 
+-- 5. Expiring-only group buff shows warn (yellow), "expiring" status, and remaining time in tooltip
+local expiringOnlyScan = {
+    totalEligible = 2,
+    missingCount = 2,
+    actuallyMissingCount = 0,
+    expiringCount = 2,
+    playerMissing = true,
+    playerActuallyMissing = false,
+    playerExpiring = true,
+    missingUnits = {
+        { unit = "player", name = "Testplayer", isVisible = true, isExpiring = true, remaining = 118 },
+        { unit = "party1", name = "AllyOne", isVisible = true, isExpiring = true, remaining = 95 },
+    },
+    nextUnit = "player",
+    nextUnitName = "Testplayer",
+    nextUnitVisible = true,
+}
+local gbExpiring = AU.EvaluateGroupBuff(env.ns, { spellID = 467 }, expiringOnlyScan)
+assert(gbExpiring.borderState == "warn", "Expiring-only group buff must be warn (yellow), not alert (red)")
+assert(string.find(gbExpiring.statusText, "expiring", 1, true), "Status text must say expiring, not missing")
+
+lines = {}
+AU.AppendGroupMissingTooltip(mockTip, expiringOnlyScan)
+assert(string.find(lines[1], "Expiring", 1, true), "Tooltip header must say Expiring")
+assert(string.find(lines[2], "(1m)", 1, true), "Tooltip entry must show remaining duration")
+
 print("ActionUtil tests passed")

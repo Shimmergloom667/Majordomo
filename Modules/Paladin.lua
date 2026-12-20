@@ -142,7 +142,17 @@ do
         end
         if paladins ~= 1 then return nil end
 
-        local result = { totalEligible = 0, missingCount = 0, missingUnits = {}, problems = {}, playerMissing = false }
+        local result = {
+            totalEligible = 0,
+            missingCount = 0,
+            actuallyMissingCount = 0,
+            expiringCount = 0,
+            missingUnits = {},
+            problems = {},
+            playerMissing = false,
+            playerActuallyMissing = false,
+            playerExpiring = false,
+        }
         for i = 1, #units do
             local unit = units[i]
             if (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
@@ -166,12 +176,31 @@ do
                         problem = ns.L.PALADIN_BLESSING_SCAN_FAILED
                     else
                         result.totalEligible = result.totalEligible + 1
-                        if not info.active or (info.remaining ~= math.huge and info.remaining < threshold) then
-                            local entry = { unit = unit, name = name, isVisible = true, blessingKey = key }
+                        local effThreshold = core.BuffScanner.GetEffectiveThreshold(threshold, info.duration)
+                        local isExpiring = info.active and true or false
+                        if not info.active or (info.remaining ~= math.huge and info.remaining < effThreshold) then
+                            local entry = {
+                                unit = unit,
+                                name = name,
+                                isVisible = true,
+                                isExpiring = isExpiring,
+                                remaining = info.remaining or 0,
+                                blessingKey = key,
+                            }
                             result.missingUnits[#result.missingUnits + 1] = entry
                             result.missingCount = result.missingCount + 1
+                            if isExpiring then
+                                result.expiringCount = result.expiringCount + 1
+                            else
+                                result.actuallyMissingCount = result.actuallyMissingCount + 1
+                            end
                             if unit == "player" then
                                 result.playerMissing = true
+                                if isExpiring then
+                                    result.playerExpiring = true
+                                else
+                                    result.playerActuallyMissing = true
+                                end
                             end
                             if not result.nextUnit then
                                 result.nextUnit, result.nextUnitName, result.nextUnitVisible = unit, name, true
@@ -809,9 +838,11 @@ function paladinModule.GetSummaryStatus(core)
 
     local missingBlessings = st.groupBlessing and st.groupBlessing.missingCount or 0
     if (st.priorityBlessingMode or st.activeBlessingSpell) and missingBlessings > 0 then
+        local onlyExpiring = st.groupBlessing and st.groupBlessing.actuallyMissingCount == 0
+        local countStr = string.format(onlyExpiring and L.LABEL_EXPIRING_COUNT or L.LABEL_MISSING_COUNT, missingBlessings)
         return {
-            text = string.format("%s: %s", L.LABEL_BLESSING, string.format(L.LABEL_MISSING_COUNT, missingBlessings)),
-            color = (st.groupBlessing and st.groupBlessing.playerMissing == false) and C.warn or C.summaryAlert,
+            text = string.format("%s: %s", L.LABEL_BLESSING, countStr),
+            color = (st.groupBlessing and st.groupBlessing.playerActuallyMissing) and C.summaryAlert or C.warn,
         }
     end
     if st.priorityBlessingMode and st.groupBlessing and #st.groupBlessing.problems > 0 then

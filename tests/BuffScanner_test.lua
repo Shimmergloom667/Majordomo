@@ -109,4 +109,29 @@ env.inCombat = true
 assert(BuffScanner.ScanDeadGroupMembers() == nil, "ScanDeadGroupMembers must return nil in combat")
 env.inCombat = false
 
+-- 8. Short-duration buff threshold capping & expiring vs actually missing
+assert(BuffScanner.GetEffectiveThreshold(300, 3600) == 300, "60m buff keeps full 5m threshold")
+assert(BuffScanner.GetEffectiveThreshold(300, 600) == 120, "10m buff (Thorns) caps threshold at 20% (2m)")
+assert(BuffScanner.GetEffectiveThreshold(300, 300) == 60, "5m buff caps threshold at 20% (1m)")
+
+env.units = {
+    player = { class = "DRUID", name = "SelfDruid", guid = "P-1", visible = true, connected = true },
+    party1 = { class = "ROGUE", name = "AllyRogue", guid = "P-2", visible = true, connected = true },
+}
+env.buffs = {}
+env:SetBuff("player", 467, 240, 600) -- 4m left on 10m Thorns
+env:SetBuff("party1", 467, 240, 600)
+local thornsSet = { [467] = true }
+local thornsOk = BuffScanner.ScanGroup(thornsSet, nil, 300)
+assert(thornsOk.missingCount == 0, "4m remaining on 10m Thorns must not warn even with 5m global threshold")
+
+env.buffs = {}
+env:SetBuff("player", 467, 118, 600) -- 1m 58s left on 10m Thorns (< 2m cap)
+env:SetBuff("party1", 467, 118, 600)
+local thornsExp = BuffScanner.ScanGroup(thornsSet, nil, 300)
+assert(thornsExp.missingCount == 2 and thornsExp.actuallyMissingCount == 0 and thornsExp.expiringCount == 2,
+    "Both units have Thorns active and expiring, not actually missing")
+assert(thornsExp.playerActuallyMissing == false and thornsExp.playerExpiring == true)
+assert(thornsExp.missingUnits[1].isExpiring == true and thornsExp.missingUnits[1].remaining == 118)
+
 print("BuffScanner tests passed")
