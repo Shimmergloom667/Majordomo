@@ -42,9 +42,10 @@ assert(sbOk.borderState == "ok" and sbOk.badge == "10m")
 local gbUnlearned = AU.EvaluateGroupBuff(env.ns, nil, nil)
 assert(gbUnlearned.borderState == "disabled" and gbUnlearned.unit == "player")
 
-local missingScan = {
+local missingOthersScan = {
     totalEligible = 3,
     missingCount = 2,
+    playerMissing = false,
     missingUnits = {
         { unit = "party1", name = "AllyOne", isVisible = true },
         { unit = "party2", name = "AllyTwo", isVisible = false },
@@ -54,15 +55,33 @@ local missingScan = {
     nextUnitVisible = true,
 }
 
-local gbSingle = AU.EvaluateGroupBuff(env.ns, { spellID = 1126 }, missingScan)
-assert(gbSingle.unit == "party1" and gbSingle.borderState == "alert" and gbSingle.badge == "2" and gbSingle.badgeColor ~= nil)
-assert(string.find(gbSingle.statusText, "AllyOne", 1, true))
+local gbOthersOnly = AU.EvaluateGroupBuff(env.ns, { spellID = 1126 }, missingOthersScan)
+assert(gbOthersOnly.unit == "party1" and gbOthersOnly.borderState == "warn" and gbOthersOnly.badge == "2" and gbOthersOnly.badgeColor ~= nil,
+    "When player is buffed and only group members are missing, border must be warn (yellow)")
+assert(string.find(gbOthersOnly.statusText, "AllyOne", 1, true))
 
-local gbGroup = AU.EvaluateGroupBuff(env.ns, { spellID = 21849 }, missingScan, {
+local missingSelfScan = {
+    totalEligible = 3,
+    missingCount = 2,
+    playerMissing = true,
+    missingUnits = {
+        { unit = "player", name = "Testplayer", isVisible = true },
+        { unit = "party1", name = "AllyOne", isVisible = true },
+    },
+    nextUnit = "player",
+    nextUnitName = "Testplayer",
+    nextUnitVisible = true,
+}
+
+local gbSelfMissing = AU.EvaluateGroupBuff(env.ns, { spellID = 1126 }, missingSelfScan)
+assert(gbSelfMissing.unit == "player" and gbSelfMissing.borderState == "alert" and gbSelfMissing.badge == "2",
+    "When player themselves is missing the buff, border must be alert (red)")
+
+local gbGroup = AU.EvaluateGroupBuff(env.ns, { spellID = 21849 }, missingOthersScan, {
     isGroupCast = true,
     groupModeLabel = "Gift of the Wild",
 })
-assert(gbGroup.unit == "player" and gbGroup.borderState == "alert")
+assert(gbGroup.unit == "player" and gbGroup.borderState == "warn")
 assert(string.find(gbGroup.statusText, "Gift of the Wild", 1, true))
 
 local buffedScan = {
@@ -82,7 +101,7 @@ local mockTip = {
         lines[#lines + 1] = text
     end,
 }
-AU.AppendGroupMissingTooltip(mockTip, missingScan)
+AU.AppendGroupMissingTooltip(mockTip, missingOthersScan)
 assert(#lines == 4, "Expected header + 2 units + click hint, got " .. tostring(#lines))
 assert(string.find(lines[3], L.LABEL_OUT_OF_RANGE, 1, true))
 

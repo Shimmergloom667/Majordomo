@@ -142,7 +142,7 @@ do
         end
         if paladins ~= 1 then return nil end
 
-        local result = { totalEligible = 0, missingCount = 0, missingUnits = {}, problems = {} }
+        local result = { totalEligible = 0, missingCount = 0, missingUnits = {}, problems = {}, playerMissing = false }
         for i = 1, #units do
             local unit = units[i]
             if (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
@@ -170,6 +170,9 @@ do
                             local entry = { unit = unit, name = name, isVisible = true, blessingKey = key }
                             result.missingUnits[#result.missingUnits + 1] = entry
                             result.missingCount = result.missingCount + 1
+                            if unit == "player" then
+                                result.playerMissing = true
+                            end
                             if not result.nextUnit then
                                 result.nextUnit, result.nextUnitName, result.nextUnitVisible = unit, name, true
                                 result.nextBlessingKey = key
@@ -808,7 +811,7 @@ function paladinModule.GetSummaryStatus(core)
     if (st.priorityBlessingMode or st.activeBlessingSpell) and missingBlessings > 0 then
         return {
             text = string.format("%s: %s", L.LABEL_BLESSING, string.format(L.LABEL_MISSING_COUNT, missingBlessings)),
-            color = C.summaryAlert,
+            color = (st.groupBlessing and st.groupBlessing.playerMissing == false) and C.warn or C.summaryAlert,
         }
     end
     if st.priorityBlessingMode and st.groupBlessing and #st.groupBlessing.problems > 0 then

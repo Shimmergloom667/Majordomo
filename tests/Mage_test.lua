@@ -80,8 +80,14 @@ env.units.party2 = { class = "PRIEST", name = "Healer", guid = "P-3", visible = 
 env:SetBuff("player", 10157, 3000)
 
 local intel = GetAction("intellect")
-assert(intel.spellID == 10157 and intel.unit == "party2" and intel.badge == "1" and intel.borderState == "alert",
-    "Must target unbuffed mana class (Priest), ignoring Warrior")
+assert(intel.spellID == 10157 and intel.unit == "party2" and intel.badge == "1" and intel.borderState == "warn",
+    "Must target unbuffed mana class (Priest) with warn border while self is buffed")
+
+-- When self is also missing Intellect, border escalates to alert
+env.buffs.player = nil
+intel = GetAction("intellect")
+assert(intel.unit == "player" and intel.borderState == "alert")
+env:SetBuff("player", 10157, 3000)
 
 -- Switch to GROUP mode (Arcane Brilliance) -> casts on player
 env.ns.db.moduleConfig.MAGE.preferredIntellect = "GROUP"

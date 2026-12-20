@@ -126,13 +126,25 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
             statusText = missingLabel
         end
 
+        local playerMissing = groupScan.playerMissing
+        if playerMissing == nil and type(groupScan.missingUnits) == "table" then
+            playerMissing = false
+            for i = 1, #groupScan.missingUnits do
+                if groupScan.missingUnits[i].unit == "player" then
+                    playerMissing = true
+                    break
+                end
+            end
+        end
+        local isSelfMissing = (playerMissing ~= false)
+
         return {
             unit = unit,
-            borderState = "alert",
-            statusColor = ActionUtil.COLORS.alert,
+            borderState = isSelfMissing and "alert" or "warn",
+            statusColor = isSelfMissing and ActionUtil.COLORS.alert or ActionUtil.COLORS.warn,
             statusText = statusText,
             badge = tostring(groupScan.missingCount),
-            badgeColor = ActionUtil.COLORS.badgeAlert,
+            badgeColor = isSelfMissing and ActionUtil.COLORS.badgeAlert or ActionUtil.COLORS.warn,
         }
     end
 

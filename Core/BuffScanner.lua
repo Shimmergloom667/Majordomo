@@ -158,6 +158,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
+    local playerMissing = false
     local minRemaining = nil
 
     for i = 1, #units do
@@ -169,9 +170,10 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
             local _, classFile = UnitClass(unit)
             if MatchesUnitFilter(eligibleFilter, unit, classFile) then
                 totalEligible = totalEligible + 1
+                local isSelf = (unit == "player") or (UnitIsUnit and UnitIsUnit(unit, "player"))
                 local buffInfo = BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
                 if buffInfo and buffInfo.active then
-                    if unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player")) then
+                    if isSelf then
                         playerRemaining = buffInfo.remaining
                     end
                     if buffInfo.remaining and (not minRemaining or buffInfo.remaining < minRemaining) then
@@ -182,8 +184,11 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
                     or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
 
                 if needsBuff then
+                    if isSelf then
+                        playerMissing = true
+                    end
                     local unitName = UnitName and UnitName(unit) or unit
-                    local isVisible = (unit == "player") or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
                     local entry = {
                         unit = unit,
                         name = unitName,
@@ -212,6 +217,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
         nextUnitName = chosen and chosen.name or nil,
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
+        playerMissing = playerMissing,
         minRemaining = minRemaining,
     }
 end
@@ -233,6 +239,7 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
     local nextVisible = nil
     local nextFallback = nil
     local playerRemaining = nil
+    local playerMissing = false
     local minRemaining = nil
 
     for i = 1, #units do
@@ -245,9 +252,10 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
             local validSet = (classFile and spellSetByClass and spellSetByClass[classFile]) or defaultSpellSet
             if type(validSet) == "table" then
                 totalEligible = totalEligible + 1
+                local isSelf = (unit == "player") or (UnitIsUnit and UnitIsUnit(unit, "player"))
                 local buffInfo = BuffScanner.GetUnitBuffInfo(unit, validSet)
                 if buffInfo and buffInfo.active then
-                    if unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player")) then
+                    if isSelf then
                         playerRemaining = buffInfo.remaining
                     end
                     if buffInfo.remaining and (not minRemaining or buffInfo.remaining < minRemaining) then
@@ -258,8 +266,11 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                     or (buffInfo.remaining ~= math.huge and buffInfo.remaining < threshold)
 
                 if needsBuff then
+                    if isSelf then
+                        playerMissing = true
+                    end
                     local unitName = UnitName and UnitName(unit) or unit
-                    local isVisible = (unit == "player") or (UnitIsVisible and UnitIsVisible(unit)) or false
+                    local isVisible = isSelf or (UnitIsVisible and UnitIsVisible(unit)) or false
                     local entry = {
                         unit = unit,
                         name = unitName,
@@ -295,6 +306,7 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
         nextUnitName = chosen and chosen.name or nil,
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
+        playerMissing = playerMissing,
         minRemaining = minRemaining,
     }
 end

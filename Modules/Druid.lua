@@ -597,7 +597,7 @@ function druidModule.GetSummaryStatus(core)
     if st.activeWildSpell and missingWild > 0 then
         return {
             text = string.format("%s: %s", L.LABEL_DRUID_WILD, string.format(L.LABEL_MISSING_COUNT, missingWild)),
-            color = C.summaryAlert,
+            color = (st.groupWild and st.groupWild.playerMissing == false) and C.warn or C.summaryAlert,
         }
     end
 
@@ -620,7 +620,7 @@ function druidModule.GetSummaryStatus(core)
             if missingThorns > 0 then
                 return {
                     text = string.format("%s: %s", L.LABEL_DRUID_THORNS, string.format(L.LABEL_MISSING_COUNT, missingThorns)),
-                    color = C.summaryAlert,
+                    color = (st.groupThorns and st.groupThorns.playerMissing == false) and C.warn or C.summaryAlert,
                 }
             end
         end

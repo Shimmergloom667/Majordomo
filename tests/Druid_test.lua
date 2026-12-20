@@ -70,8 +70,8 @@ assert(thorns.borderState == "ok", "SELF thorns should be ok when player is buff
 
 assert(druid.SetThornsMode(env.ns, "tank"))
 thorns = GetAction("thorns")
-assert(thorns.unit == "party1" and thorns.badge == "1" and thorns.borderState == "alert",
-    "TANK mode must target unbuffed tank (party1) and ignore healer (party2)")
+assert(thorns.unit == "party1" and thorns.badge == "1" and thorns.borderState == "warn",
+    "TANK mode must target unbuffed tank (party1) with warn border while player is buffed")
 
 env:SetBuff("party1", 467, 600)
 thorns = GetAction("thorns")
@@ -79,8 +79,8 @@ assert(thorns.borderState == "ok", "TANK mode should be ok once player and tank 
 
 assert(druid.SetThornsMode(env.ns, "all"))
 thorns = GetAction("thorns")
-assert(thorns.unit == "party2" and thorns.badge == "1" and thorns.borderState == "alert",
-    "ALL mode must detect unbuffed healer (party2)")
+assert(thorns.unit == "party2" and thorns.badge == "1" and thorns.borderState == "warn",
+    "ALL mode must detect unbuffed healer (party2) with warn border while player is buffed")
 
 env.buffs.player = nil
 assert(druid.SetThornsMode(env.ns, "off"))
@@ -140,7 +140,7 @@ assert(druid.SetThornsMode(env.ns, "tank"))
 druid.RefreshState(env.ns, "TEST_INSPECT_TRIGGER")
 env:FireEvent("INSPECT_READY", "P-2")
 thorns = GetAction("thorns")
-assert(thorns.unit == "party1" and thorns.borderState == "alert",
-    "TANK mode should detect inspected Protection Warrior even with role NONE")
+assert(thorns.unit == "party1" and thorns.borderState == "warn",
+    "TANK mode should detect inspected Protection Warrior with warn border while player is buffed")
 
 print("Druid tests passed")

@@ -62,7 +62,7 @@ assert(grp.totalEligible == 3, "Warrior (non-mana) and dead Druid must be exclud
 assert(grp.missingCount == 2, "FarPriest and NearLock missing; got " .. tostring(grp.missingCount))
 assert(grp.nextUnit == "party3" and grp.nextUnitName == "NearLock" and grp.nextUnitVisible == true,
     "Must prioritize visible unit over out-of-range unit")
-assert(grp.playerRemaining == 1800)
+assert(grp.playerRemaining == 1800 and grp.playerMissing == false)
 
 -- 5. ScanGroupByClass: different expected buff sets per class
 env.buffs = {}
@@ -75,6 +75,7 @@ local byClass = BuffScanner.ScanGroupByClass(
 )
 assert(byClass.totalEligible == 3, "Expected 3 matched classes (player, party1, party2)")
 assert(byClass.missingCount == 2, "player (MAGE) and party2 (PRIEST) missing Wisdom")
+assert(byClass.playerMissing == true, "player is missing Wisdom")
 assert(byClass.missingByClass.PRIEST and #byClass.missingByClass.PRIEST == 1)
 assert(byClass.missingByClass.WARRIOR == nil)
 

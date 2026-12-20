@@ -559,7 +559,7 @@ function mageModule.GetSummaryStatus(core)
     if missingInt > 0 then
         return {
             text = string.format("%s: %s", L.LABEL_GROUP_BUFF, string.format(L.LABEL_MISSING_COUNT, missingInt)),
-            color = C.summaryAlert,
+            color = (st.groupInt and st.groupInt.playerMissing == false) and C.warn or C.summaryAlert,
         }
     end
     if armorScan and armorScan.needsRefresh then
