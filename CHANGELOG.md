@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## Unreleased
+
+- Paladin: Zorn der Gerechtigkeit nur bei Schutz-Skillung überwachen; bei Heilig
+  stattdessen Oath of Light auf dem ausgewählten Tank prüfen. Vergeltung blendet
+  den Erinnerungsbutton aus. Die Auswahl erfolgt anhand der Talentpunkte;
+  unbekannte Skillungen und nicht lesbare Daten werden angezeigt.
+- Bei mehreren Tanks kann mit `/md oath target` ein Ziel gesetzt und mit
+  `/md oath auto` zurückgesetzt werden. Live-Test der neuen Logik steht aus.
+
 ## [0.4.2] - 2026-12-19
 
 - Paladin: In Gruppen mit einem Paladin den besten Segen je Mitglied vorschlagen;

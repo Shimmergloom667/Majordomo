@@ -26,6 +26,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
+- `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
 - `/md blessing <player|party1-4|target> <Spezialisierung|auto>` – Paladin-Segen-Zuordnung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
@@ -57,6 +58,16 @@ Talentbaum mit den meisten Punkten und kann manuell korrigiert werden. Bei
 unbekannter Spezialisierung, fehlender Sichtbarkeit, fehlgeschlagenem Buff-Scan
 oder nicht gelerntem bestem Segen erfolgt ein Hinweis statt eines Ersatzsegens.
 Raids und Gruppen mit mehreren Paladinen behalten vorerst das bisherige Verhalten.
+
+Die Erinnerung für Zorn der Gerechtigkeit warnt nur bei Schutz-Skillung, wenn
+sie mit `/md fury` aktiviert ist. Bei Heilig wird stattdessen Oath of Light auf
+dem Tank geprüft; Vergeltung blendet den Button aus. Ein einzelner zugewiesener
+Tank wird automatisch gewählt, bei mehreren Tanks muss das Ziel mit
+`/md oath target` ausgewählt werden. Die Auswahl wird pro Spieler gespeichert;
+`/md oath auto` entfernt sie. Ohne zugewiesene Tankrolle kann der Tank ebenfalls
+manuell ausgewählt werden. Bei unbekannter Skillung oder nicht lesbarem Buff
+erscheint ein Hinweis statt einer Annahme. Der Zauber wird per Klick gewirkt.
+Die Talentbaum-Erkennung und Oath-Buffprüfung müssen noch im Spiel getestet werden.
 
 ## Mitentwickeln
 

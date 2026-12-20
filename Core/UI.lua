@@ -261,7 +261,10 @@ end
 
 function UI.GetMiniGridInfo()
     local orient = UI.GetMiniOrientation()
-    local count = #actionButtons
+    local count = 0
+    for i = 1, #actionButtons do
+        if actionButtons[i].visible ~= false then count = count + 1 end
+    end
     if count == 0 then
         return orient, 0, 0
     end
@@ -287,6 +290,26 @@ local function ApplyLayoutMode()
     end
 
     local minimized = ns.db.ui.minimized and true or false
+    local visibleButtons = {}
+    for i = 1, #actionButtons do
+        local item = actionButtons[i]
+        if item.visible ~= false then
+            visibleButtons[#visibleButtons + 1] = item
+        else
+            item.button:Hide()
+            item.rowFrame:Hide()
+        end
+    end
+    for i = 1, #sectionHeaders do
+        local header = sectionHeaders[i]
+        if header.actionSection then
+            local hasVisible = false
+            for j = 1, #visibleButtons do
+                if visibleButtons[j].sectionHeader == header then hasVisible = true; break end
+            end
+            if hasVisible then header:Show() else header:Hide() end
+        end
+    end
 
     if minimized then
         headerBar:Hide()
@@ -295,7 +318,7 @@ local function ApplyLayoutMode()
         miniExpandBtn:Show()
 
         local orient, cols, rows = UI.GetMiniGridInfo()
-        local count = #actionButtons
+        local count = #visibleButtons
 
         if orient == "vertical" then
             local gridW = (cols > 0) and (cols * MINI_BUTTON_SIZE + (cols - 1) * MINI_GAP) or MINI_BUTTON_SIZE
@@ -320,7 +343,7 @@ local function ApplyLayoutMode()
 
             local gridStartY = y
             for i = 1, count do
-                local item = actionButtons[i]
+                local item = visibleButtons[i]
                 local row = (i - 1) % rows
                 local col = math.floor((i - 1) / rows)
                 local bx = MINI_PAD + col * (MINI_BUTTON_SIZE + MINI_GAP)
@@ -363,7 +386,7 @@ local function ApplyLayoutMode()
 
             local gridStartX = x
             for i = 1, count do
-                local item = actionButtons[i]
+                local item = visibleButtons[i]
                 local col = (i - 1) % cols
                 local row = math.floor((i - 1) / cols)
                 local bx = gridStartX + col * (MINI_BUTTON_SIZE + MINI_GAP)
@@ -395,14 +418,29 @@ local function ApplyLayoutMode()
 
         for i = 1, #actionButtons do
             local item = actionButtons[i]
-            item.button:SetParent(item.rowFrame)
-            item.button:SetSize(FULL_BUTTON_SIZE, FULL_BUTTON_SIZE)
-            item.button:ClearAllPoints()
-            item.button:SetPoint("LEFT", item.rowFrame, "LEFT", 0, 0)
-            item.button:Show()
+            if item.visible ~= false then
+                item.rowFrame:Show()
+                item.button:SetParent(item.rowFrame)
+                item.button:SetSize(FULL_BUTTON_SIZE, FULL_BUTTON_SIZE)
+                item.button:ClearAllPoints()
+                item.button:SetPoint("LEFT", item.rowFrame, "LEFT", 0, 0)
+                item.button:Show()
+            end
         end
 
-        mainFrame:SetSize(FULL_WIDTH, mainFrame.fullHeight or 280)
+        local fullHeight = mainFrame.fullHeight or 280
+        if not autoTradeCheck and not announceBtn then
+            for i = #actionButtons, 1, -1 do
+                local item = actionButtons[i]
+                if item.visible ~= false then break end
+                fullHeight = fullHeight - (FULL_BUTTON_SIZE + 8)
+                if item.sectionHeader and (i == 1 or actionButtons[i - 1].sectionHeader ~= item.sectionHeader) then
+                    fullHeight = fullHeight - 16
+                    if i > 1 then fullHeight = fullHeight - 6 end
+                end
+            end
+        end
+        mainFrame:SetSize(FULL_WIDTH, fullHeight)
     end
 
     ApplyUITheme()
@@ -430,6 +468,7 @@ local function BuildModuleWidgets()
 
     local yOffset = -8
     local lastSection = nil
+    local currentSectionHeader = nil
 
     for i = 1, #descriptors do
         local desc = descriptors[i]
@@ -440,6 +479,8 @@ local function BuildModuleWidgets()
             lastSection = desc.section
 
             local secHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            secHeader.actionSection = true
+            currentSectionHeader = secHeader
             secHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
             secHeader:SetText(desc.sectionTitle or sectionTitles[desc.section] or desc.section)
             sectionHeaders[#sectionHeaders + 1] = secHeader
@@ -475,6 +516,8 @@ local function BuildModuleWidgets()
             titleFS = titleFS,
             statusFS = statusFS,
             section = desc.section,
+            sectionHeader = currentSectionHeader,
+            visible = desc.visible ~= false,
         }
 
         yOffset = yOffset - (FULL_BUTTON_SIZE + 8)
@@ -549,10 +592,20 @@ function UI.Refresh()
         byKey[descriptors[i].key] = descriptors[i]
     end
 
+    local visibilityChanged = false
     for i = 1, #actionButtons do
         local item = actionButtons[i]
         local desc = byKey[item.key]
         if desc then
+            local visible = desc.visible ~= false
+            if item.visible ~= visible then
+                if ns.IsInCombat() then
+                    ns.pendingCombatRefresh = true
+                else
+                    item.visible = visible
+                    visibilityChanged = true
+                end
+            end
             item.titleFS:SetText(desc.label or desc.key)
             item.statusFS:SetText(desc.statusText or "")
             if desc.statusColor then
@@ -583,6 +636,7 @@ function UI.Refresh()
             item.button.tooltipBuilder = desc.tooltipBuilder
         end
     end
+    if visibilityChanged then ApplyLayoutMode() end
 
     if autoTradeCheck and ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled then
         autoTradeCheck:SetChecked(ns.TradeManager.IsAutoTradeEnabled())

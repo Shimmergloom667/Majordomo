@@ -12,11 +12,13 @@ local timers = {}
 local clock = 100
 local inCombat = false
 local inRaid = false
+local inGroup = true
+local invisible = {}
 local inspectUnit
 
 function GetLocale() return "enUS" end
 function GetTime() return clock end
-function IsInGroup() return true end
+function IsInGroup() return inGroup end
 function IsInRaid() return inRaid end
 function GetNumSubgroupMembers() return 4 end
 function UnitExists(unit) return units[unit] ~= nil end
@@ -25,7 +27,7 @@ function UnitName(unit) return units[unit].name end
 function UnitGUID(unit) return units[unit].guid end
 function UnitIsUnit(first, second) return units[first].guid == units[second].guid end
 function UnitGroupRolesAssigned(unit) return units[unit].role or "NONE" end
-function UnitIsVisible() return true end
+function UnitIsVisible(unit) return not invisible[unit] end
 function UnitIsDeadOrGhost(unit) return units[unit].dead or false end
 function UnitIsConnected() return true end
 function IsSpellKnown(id) return known[id] or false end
@@ -211,5 +213,103 @@ assert(not action.spellID and action.statusText == ns.L.PALADIN_BLESSING_NO_TARG
     "no eligible members must not be reported as buffed")
 assert(paladin.GetSummaryStatus(ns).text == ns.L.PALADIN_BLESSING_NO_TARGET,
     "the summary must not report ready without eligible members")
+
+units.player.dead, units.party1.dead, units.party2.dead = false, false, false
+units.party1.class, units.party1.role = "WARRIOR", "TANK"
+units.party2.class, units.party2.role = "WARRIOR", "DAMAGER"
+local points = { 0, 0, 0 }
+C_ClassTalents = { GetActiveConfigID = function() return 1 end }
+C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 1 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+        return {
+            { displayName = "Holy", groupID = 1 },
+            { displayName = "Protection", groupID = 2 },
+            { displayName = "Retribution", groupID = 3 },
+        }
+    end,
+    GetGroupCurrencyInfo = function(_, groups)
+        local value = points[groups[1]]
+        if value == nil then return {} end
+        return { { currencyInfos = { { spent = value } } } }
+    end,
+}
+local function reminder()
+    paladin.RefreshState(ns)
+    for _, item in ipairs(paladin.GetActionDescriptors(ns)) do
+        if item.key == "righteousFury" then return item end
+    end
+    error("missing reminder")
+end
+known[25780], known[1328548] = true, true
+cfg.trackRighteousFury = true
+points = { 14, nil, 31 }
+assert(reminder().visible == false, "31 points identifies retribution despite an unreadable tree")
+points = { 15, 20, 10 }
+local r = reminder()
+assert(r.visible and r.label == ns.L.LABEL_RIGHTEOUS_FURY and r.borderState == "alert",
+    "protection warns about missing fury")
+points = { 31, 0, 0 }
+buffs.party1 = nil
+r = reminder()
+assert(r.label == ns.L.PALADIN_OATH_NAME and r.unit == "party1" and r.spellID == 1328548
+    and r.borderState == "alert", "holy warns about missing oath on the tank")
+buff("party1", 1328548)
+assert(reminder().borderState == "ok", "active oath removes warning")
+units.party2.role = "TANK"
+r = reminder()
+assert(not r.spellID and r.statusText == ns.L.PALADIN_OATH_TANK_UNKNOWN,
+    "multiple tanks require manual selection")
+units.target = units.party2
+assert(paladin.HandleSlashCommand(ns, "oath", "target"))
+assert(reminder().unit == "party2", "manual tank selection targets the selected member")
+assert(paladin.HandleSlashCommand(ns, "oath", "auto"))
+assert(not reminder().spellID, "auto clears the manual selection")
+points = { 20, nil, 5 }
+r = reminder()
+assert(r.statusText == ns.L.PALADIN_SPEC_UNKNOWN and not r.spellID,
+    "incomplete lower point totals do not guess a specialization")
+points = { 20, 20, 5 }
+assert(reminder().statusText == ns.L.PALADIN_SPEC_UNKNOWN, "tied trees do not guess a specialization")
+points = { 0, 0, 0 }
+assert(reminder().statusText == ns.L.PALADIN_SPEC_UNKNOWN, "zero points do not guess a specialization")
+points = { 0, 31, 0 }
+cfg.trackRighteousFury = false
+r = reminder()
+assert(r.borderState ~= "alert" and r.statusText == ns.L.LABEL_OPTIONAL_OFF,
+    "protection respects the fury tracking toggle")
+points = { 31, 0, 0 }
+units.party2.role = "DAMAGER"
+known[1328548] = nil
+buffs.party1 = nil
+r = reminder()
+assert(not r.spellID and r.statusText == ns.L.LABEL_NOT_LEARNED,
+    "an unlearned oath is not reported as missing")
+known[1328548] = true
+invisible.party1 = true
+r = reminder()
+assert(not r.spellID and r.statusText == ns.L.PALADIN_BLESSING_SCAN_FAILED,
+    "an invisible tank does not offer a blind cast")
+invisible.party1 = nil
+buffs.party1 = "error"
+r = reminder()
+assert(not r.spellID and r.statusText == ns.L.PALADIN_BLESSING_SCAN_FAILED,
+    "an unreadable tank buff does not offer a blind cast")
+buffs.party1 = nil
+inGroup = false
+r = reminder()
+assert(not r.spellID and r.statusText == ns.L.PALADIN_OATH_TANK_UNKNOWN,
+    "no group does not select a tank")
+inGroup = true
+units.target = units.party1
+assert(paladin.HandleSlashCommand(ns, "oath", "target"))
+units.party1.dead = true
+assert(not reminder().spellID, "a dead manually selected tank is not targeted")
+units.party1.dead = false
+local originalGuid = units.party1.guid
+units.party1.guid = "new-member-guid"
+units.party1.role = "DAMAGER"
+assert(not reminder().spellID, "a stored selection does not follow a reused party slot")
+units.party1.guid = originalGuid
 
 print("Paladin blessing tests passed")
