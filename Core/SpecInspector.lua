@@ -162,18 +162,21 @@ function SpecInspector.ReadTalentTree(classFile, isInspect)
     local spentByGroup = {}
     for i = 1, #grpInfos do
         local gi = grpInfos[i]
-        if type(gi) == "table" and not IsSecret(gi.traitNodeGroupID) and type(gi.traitNodeGroupID) == "number" then
-            local sum = 0
-            if type(gi.currencyInfos) == "table" then
-                for j = 1, #gi.currencyInfos do
-                    local ci = gi.currencyInfos[j]
-                    if type(ci) == "table" and not IsSecret(ci.spent) and type(ci.spent) == "number" then
-                        sum = sum + ci.spent
-                    end
-                end
-            end
-            spentByGroup[gi.traitNodeGroupID] = sum
+        if IsSecret(gi) or type(gi) ~= "table" or IsSecret(gi.traitNodeGroupID)
+            or type(gi.traitNodeGroupID) ~= "number" or IsSecret(gi.currencyInfos)
+            or type(gi.currencyInfos) ~= "table" then
+            return nil, nil
         end
+        local sum = 0
+        for j = 1, #gi.currencyInfos do
+            local ci = gi.currencyInfos[j]
+            if IsSecret(ci) or type(ci) ~= "table" or IsSecret(ci.spent)
+                or (ci.spent ~= nil and type(ci.spent) ~= "number") then
+                return nil, nil
+            end
+            sum = sum + (ci.spent or 0)
+        end
+        spentByGroup[gi.traitNodeGroupID] = sum
     end
 
     local bestSpec = nil
@@ -351,14 +354,17 @@ function SpecInspector.Init()
     frame:RegisterEvent("INSPECT_READY")
     frame:RegisterEvent("GROUP_ROSTER_UPDATE")
     frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
+    frame:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
+    frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
     frame:SetScript("OnEvent", function(_, event, arg1)
         if event == "GROUP_ROSTER_UPDATE" then
             cachedSpecs = {}
             nextInspectAt = {}
             pendingInspect = nil
-        elseif event == "TRAIT_CONFIG_UPDATED" then
+        elseif event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_COMBAT_CONFIG_CHANGED"
+            or event == "PLAYER_ROLES_ASSIGNED" then
             if type(ns.RequestRefresh) == "function" then
-                ns.RequestRefresh("TRAIT_CONFIG_UPDATED")
+                ns.RequestRefresh(event)
             end
         elseif event == "INSPECT_READY" then
             if pendingInspect and not IsSecret(arg1) and arg1 == pendingInspect.guid then

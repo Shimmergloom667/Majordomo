@@ -242,15 +242,20 @@ C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 1 } } end,
     GetGroupDisplayInfoByTreeID = function()
         return {
-            { displayName = "Holy", groupID = 1 },
-            { displayName = "Protection", groupID = 2 },
-            { displayName = "Retribution", groupID = 3 },
+            { displayName = "localized holy", groupID = 1, skillLineID = 594 },
+            { displayName = "localized protection", groupID = 2, skillLineID = 267 },
+            { displayName = "localized retribution", groupID = 3, skillLineID = 184 },
         }
     end,
     GetGroupCurrencyInfo = function(_, groups)
-        local value = points[groups[1]]
-        if value == nil then return {} end
-        return { { currencyInfos = { { spent = value } } } }
+        local result = {}
+        for _, group in ipairs(groups) do
+            local value = points[group]
+            if value ~= nil then
+                result[#result + 1] = { traitNodeGroupID = group, currencyInfos = { { spent = value } } }
+            end
+        end
+        return result
     end,
 }
 local function reminder()
@@ -286,8 +291,8 @@ assert(paladin.HandleSlashCommand(ns, "oath", "auto"))
 assert(not reminder().spellID, "auto clears the manual selection")
 points = { 20, nil, 5 }
 r = reminder()
-assert(r.statusText == ns.L.PALADIN_SPEC_UNKNOWN and not r.spellID,
-    "incomplete lower point totals do not guess a specialization")
+assert(r.label == ns.L.PALADIN_OATH_NAME and r.statusText == ns.L.PALADIN_OATH_TANK_UNKNOWN,
+    "an omitted zero-point tree is recognized below 31 points")
 points = { 20, 20, 5 }
 assert(reminder().statusText == ns.L.PALADIN_SPEC_UNKNOWN, "tied trees do not guess a specialization")
 points = { 0, 0, 0 }

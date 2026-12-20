@@ -72,7 +72,9 @@ Tank wird automatisch gewählt, bei mehreren Tanks muss das Ziel mit
 `/md oath auto` entfernt sie. Ohne zugewiesene Tankrolle kann der Tank ebenfalls
 manuell ausgewählt werden. Bei unbekannter Skillung oder nicht lesbarem Buff
 erscheint ein Hinweis statt einer Annahme. Der Zauber wird per Klick gewirkt.
-Die Talentbaum-Erkennung und Oath-Buffprüfung müssen noch im Spiel getestet werden.
+Die zugrunde liegenden Talentbaum-APIs wurden für eigene und inspizierte
+Charaktere live geprüft; ihre Einbindung in Majordomo und die Oath-Buffprüfung
+müssen noch im Spiel getestet werden.
 
 ## Mitentwickeln
 

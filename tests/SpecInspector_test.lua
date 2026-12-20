@@ -31,6 +31,17 @@ local palSpec, palPts = SI.ReadTalentTree("PALADIN", true)
 assert(palSpec == "retribution", "0-point nil Protection tree must be treated as 0, expected retribution, got " .. tostring(palSpec))
 assert(palPts.holy == 18 and palPts.protection == 0 and palPts.retribution == 33)
 
+env.activeTraitConfigID = 2696923
+env:SetTraitConfig(2696923, 1101, {
+    { groupID = 11486, skillLineID = 594, spent = 14 },
+    { groupID = 11541, skillLineID = 267, omitIfZero = false },
+    { groupID = 11559, skillLineID = 184, spent = 25 },
+})
+local ownPalSpec, ownPalPts = SI.ReadTalentTree("PALADIN", false)
+assert(ownPalSpec == "retribution" and ownPalPts.protection == 0,
+    "A nil spent value in a returned group must count as zero")
+env.activeTraitConfigID = 2696922
+
 -- 3. Invalid inspect data returns nil
 env.hasValidInspectData = false
 assert(SI.ReadTalentTree("PALADIN", true) == nil, "Must return nil when HasValidInspectData is false")
@@ -116,9 +127,14 @@ local secretVal = {}
 env.secretSet[secretVal] = true
 env:SetTraitConfig(-1, 1117, {
     { groupID = 11650, skillLineID = 26, spent = secretVal },
-    { groupID = 11657, skillLineID = 256, spent = 0, omitIfZero = true },
+    { groupID = 11657, skillLineID = 256, spent = 31 },
     { groupID = 11670, skillLineID = 257, spent = 0, omitIfZero = true },
 })
 assert(SI.ReadTalentTree("WARRIOR", true) == nil, "Secret spent value must not produce a valid spec")
+
+env:FireEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
+assert(env.refreshes[#env.refreshes] == "ACTIVE_COMBAT_CONFIG_CHANGED")
+env:FireEvent("PLAYER_ROLES_ASSIGNED")
+assert(env.refreshes[#env.refreshes] == "PLAYER_ROLES_ASSIGNED")
 
 print("SpecInspector tests passed")

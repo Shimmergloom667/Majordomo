@@ -78,44 +78,9 @@ do
     end
 
     function PaladinBlessings.Init(core)
-<<<<<<< HEAD
-        if initialized then return end
-        initialized = true
-        local frame = CreateFrame("Frame")
-        frame:RegisterEvent("INSPECT_READY")
-        frame:RegisterEvent("GROUP_ROSTER_UPDATE")
-        frame:RegisterEvent("TRAIT_CONFIG_UPDATED")
-        frame:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
-        frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
-        frame:SetScript("OnEvent", function(_, event, guid)
-            if event == "GROUP_ROSTER_UPDATE" then
-                cachedSpecs = {}
-                nextInspectAt = {}
-                pendingInspect = nil
-            elseif event ~= "INSPECT_READY" then
-                core.RequestRefresh(event)
-            elseif pendingInspect and not IsSecret(guid) and guid == pendingInspect.guid then
-                if core.IsInCombat() then
-                    pendingInspect = nil
-                    return
-                end
-                local unit = pendingInspect.unit
-                if GetGuid(unit) == guid then
-                    local _, classFile = UnitClass(unit)
-                    local spec = ReadTalentTree(unit, classFile, true)
-                    if spec and type(GetTime) == "function" then
-                        cachedSpecs[guid] = { spec = spec, expires = GetTime() + 60 }
-                    end
-                end
-                pendingInspect = nil
-                core.RequestRefresh("PALADIN_INSPECT_READY")
-            end
-        end)
-=======
         if core.SpecInspector and core.SpecInspector.Init then
             core.SpecInspector.Init()
         end
->>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
     end
 
     function PaladinBlessings.SetSpec(core, cfg, unit, spec)
@@ -151,51 +116,11 @@ do
         return true
     end
 
-    function PaladinBlessings.GetOwnSpec()
-            if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits
-                and C_Traits.GetConfigInfo and C_Traits.GetGroupDisplayInfoByTreeID
-                and C_Traits.GetGroupCurrencyInfo) then
-                return nil
-            end
-            local ok, spec = pcall(function()
-                local config = C_ClassTalents.GetActiveConfigID()
-                local info = config and C_Traits.GetConfigInfo(config)
-                if not info or not info.treeIDs then return nil end
-                local pointsBySpec, missing = {}, false
-                for _, treeID in ipairs(info.treeIDs) do
-                    local groups = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
-                    if type(groups) ~= "table" then return nil end
-                    for _, group in ipairs(groups) do
-                        local specKey = treeNames.PALADIN[group.displayName]
-                        if specKey then
-                            local currencies = C_Traits.GetGroupCurrencyInfo(config, { group.groupID })
-                            local currency = currencies and currencies[1]
-                            local value = currency and currency.currencyInfos and currency.currencyInfos[1]
-                            local points = value and value.spent
-                            if IsSecret(points) or type(points) ~= "number" then
-                                missing = true
-                            else
-                                pointsBySpec[specKey] = points
-                            end
-                        end
-                    end
-                end
-                local best, highest, tied = nil, 0, false
-                for _, key in ipairs({ "holy", "protection", "retribution" }) do
-                    local points = pointsBySpec[key]
-                    if points == nil then
-                        missing = true
-                    elseif points > highest then
-                        best, highest, tied = key, points, false
-                    elseif points > 0 and points == highest then
-                        tied = true
-                    end
-                end
-                if tied or not best or (highest < 31 and missing) then return nil end
-                return best
-            end)
-            if not ok then return nil end
-            return spec
+    function PaladinBlessings.GetOwnSpec(core)
+        if core.SpecInspector and core.SpecInspector.ReadTalentTree then
+            return core.SpecInspector.ReadTalentTree("PALADIN", false)
+        end
+        return nil
     end
 
     function PaladinBlessings.Scan(core, cfg, knownBlessings, blessingSets, threshold)
@@ -563,7 +488,7 @@ function paladinModule.RefreshState(core)
     end
 
     local furySpell = core.SpellUtil.GetHighestKnownSpell(paladinModule.spells.righteousFury)
-    local ownSpec = core.PaladinBlessings.GetOwnSpec()
+    local ownSpec = core.PaladinBlessings.GetOwnSpec(core)
     local oathSpell = core.SpellUtil.GetHighestKnownSpell(paladinModule.spells.oathOfLight)
     local oathTank = ownSpec == "holy" and FindOathTank(cfg) or nil
     local oathVisible = oathTank and (oathTank == "player" or (UnitIsVisible and UnitIsVisible(oathTank)))
@@ -588,17 +513,12 @@ function paladinModule.RefreshState(core)
     paladinModule.state.activeBlessingSpell = activeBlessingKey and knownBlessings[activeBlessingKey] or nil
     paladinModule.state.priorityBlessingMode = priorityMode
     paladinModule.state.furySpell = furySpell
-<<<<<<< HEAD
     paladinModule.state.ownSpec = ownSpec
     paladinModule.state.oathSpell = oathSpell
     paladinModule.state.oathTank = oathTank
     paladinModule.state.oathInfo = oathInfo
-    paladinModule.state.kingsSymbols = CountItemSafe(SYMBOL_OF_KINGS_ID)
-    paladinModule.state.divinitySymbols = CountItemSafe(SYMBOL_OF_DIVINITY_ID)
-=======
     paladinModule.state.kingsSymbols = core.SpellUtil.CountItemSafe(SYMBOL_OF_KINGS_ID)
     paladinModule.state.divinitySymbols = core.SpellUtil.CountItemSafe(SYMBOL_OF_DIVINITY_ID)
->>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
 
     if selfAura then
         paladinModule.state.selfAura = selfAura
@@ -729,44 +649,10 @@ function paladinModule.GetActionDescriptors(core)
 
     -- 3. Righteous Fury (optional tank reminder; right-click toggles alert on/off)
     local furySpell = st.furySpell
-<<<<<<< HEAD
-    local furyScan = st.selfFury
     local trackFury = st.ownSpec == "protection" and cfg and cfg.trackRighteousFury and true or false
-    local furyBorder = "disabled"
-    local furyColor = { 0.60, 0.62, 0.68 }
-    local furyStatus = L.LABEL_NOT_LEARNED
-    local furyBadge = ""
-
-    if furySpell then
-        if furyScan and furyScan.active then
-            local dur = core.FormatDuration(furyScan.remaining)
-            furyStatus = string.format("%s (%s)", L.LABEL_ACTIVE, dur)
-            furyBadge = dur
-            if furyScan.needsRefresh then
-                furyBorder = "warn"
-                furyColor = { 0.95, 0.78, 0.30 }
-            else
-                furyBorder = "ok"
-                furyColor = { 0.65, 0.90, 0.72 }
-            end
-
-        elseif trackFury then
-            furyStatus = L.LABEL_MISSING
-            furyBadge = "!"
-            furyBorder = "alert"
-            furyColor = { 0.95, 0.42, 0.42 }
-        else
-            furyStatus = L.LABEL_OPTIONAL_OFF
-            furyBorder = "normal"
-            furyColor = { 0.72, 0.76, 0.84 }
-        end
-    end
-=======
-    local trackFury = cfg and cfg.trackRighteousFury and true or false
     local furyState = AU.EvaluateSelfBuff(core, furySpell, st.selfFury, {
         optional = not trackFury,
     })
->>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
 
     local reminderLabel = L.LABEL_RIGHTEOUS_FURY
     local reminderSpell = furySpell
@@ -777,23 +663,24 @@ function paladinModule.GetActionDescriptors(core)
         reminderSpell = st.oathSpell
         reminderIcon = 1328548
         reminderUnit = st.oathTank
-        furyBadge = ""
+        furyState.badge = ""
         if not st.oathTank then
-            furyStatus, furyBorder, furyColor = L.PALADIN_OATH_TANK_UNKNOWN, "warn", { 0.95, 0.78, 0.30 }
+            furyState.statusText, furyState.borderState, furyState.statusColor = L.PALADIN_OATH_TANK_UNKNOWN, "warn", C.warn
         elseif not st.oathInfo then
-            furyStatus, furyBorder, furyColor = L.PALADIN_BLESSING_SCAN_FAILED, "warn", { 0.95, 0.78, 0.30 }
+            furyState.statusText, furyState.borderState, furyState.statusColor = L.PALADIN_BLESSING_SCAN_FAILED, "warn", C.warn
         elseif not st.oathSpell then
-            furyStatus, furyBorder, furyColor = L.LABEL_NOT_LEARNED, "warn", { 0.95, 0.78, 0.30 }
+            furyState.statusText, furyState.borderState, furyState.statusColor = L.LABEL_NOT_LEARNED, "warn", C.warn
         elseif not st.oathInfo.active then
-            furyStatus, furyBorder, furyColor = L.LABEL_MISSING, "alert", { 0.95, 0.42, 0.42 }
-            furyBadge = "!"
+            furyState.statusText, furyState.borderState, furyState.statusColor = L.LABEL_MISSING, "alert", C.alert
+            furyState.badge = "!"
         else
-            furyStatus, furyBorder, furyColor = L.LABEL_ACTIVE, "ok", { 0.65, 0.90, 0.72 }
+            furyState.statusText, furyState.borderState, furyState.statusColor = L.LABEL_ACTIVE, "ok", C.ok
         end
         if not st.oathTank or not st.oathInfo then reminderSpell = nil end
     elseif not st.ownSpec then
         reminderSpell = nil
-        furyStatus, furyBorder, furyColor = L.PALADIN_SPEC_UNKNOWN, "warn", { 0.95, 0.78, 0.30 }
+        furyState.statusText, furyState.borderState, furyState.statusColor = L.PALADIN_SPEC_UNKNOWN, "warn", C.warn
+        furyState.badge = ""
     end
 
     return {
@@ -875,20 +762,12 @@ function paladinModule.GetActionDescriptors(core)
             key = "righteousFury",
             globalName = "MajordomoBtnPaladinFury",
             section = "buffs",
-<<<<<<< HEAD
             label = reminderLabel,
             visible = st.ownSpec ~= "retribution",
             spellID = reminderSpell and reminderSpell.spellID or nil,
             iconSpellID = reminderIcon,
             unit = reminderUnit,
-            badge = furyBadge,
-=======
-            label = L.LABEL_RIGHTEOUS_FURY,
-            spellID = furySpell and furySpell.spellID or nil,
-            iconSpellID = 25780,
-            unit = nil,
             badge = furyState.badge,
->>>>>>> 13ac1e7918e1b2f603bcf40d1d98b2354ff66138
             topBadge = trackFury and "TANK" or "",
             statusText = furyState.statusText,
             statusColor = furyState.statusColor,

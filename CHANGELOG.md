@@ -43,6 +43,11 @@ Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH
 
 ## Unreleased
 
+- Paladin: Die eigene Talentverteilung über den gemeinsamen, sprachunabhängigen
+  `SpecInspector` auswerten. Nicht gelieferte Null-Punkte-Bäume gelten als 0;
+  ungültige oder geheime Werte bleiben unbekannt.
+- Eingecheckte Merge-Konfliktmarkierungen im Paladin-Modul bereinigt und die
+  gemeinsame Buff-Statusauswertung mit den skillungsabhängigen Hinweisen verbunden.
 - Paladin: Zorn der Gerechtigkeit nur bei Schutz-Skillung überwachen; bei Heilig
   stattdessen Oath of Light auf dem ausgewählten Tank prüfen. Vergeltung blendet
   den Erinnerungsbutton aus. Die Auswahl erfolgt anhand der Talentpunkte;
