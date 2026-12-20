@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.5.2] - 2026-12-20
+
+### Core & UX (alle Klassenmodule)
+- **Ampel-Logik für Gruppenbuffs:** Gelber `warn`-Rahmen (samt gelbem Badge, Status und Summary), wenn man selbst den Buff noch hat und nur andere Gruppenmitglieder fehlen oder der Buff bald abläuft; Rot (`alert`) nur noch, wenn der Buff einem selbst komplett fehlt.
+- **Dynamische Warnschwelle für Kurzzeit-Buffs (`Core/BuffScanner.lua`):** Liest `aura.duration` und deckelt die Warnschwelle auf höchstens 20 % der Gesamtdauer (z. B. max. 2 Min. bei 10-Min.-Dornen, max. 1 Min. bei 5-Min.-Segen), während 30–60-Min.-Buffs weiterhin die eingestellten 3m / 5m / 10m nutzen.
+- **Klare Trennung „Fehlend“ vs. „Läuft ab“ (`Core/ActionUtil.lua`, `Locale.lua`):** Ablaufende Gruppenbuffs werden im Status und Tooltip als `Expiring` / `Läuft ab` inklusive Restdauer je Spieler angezeigt statt fälschlich als `Missing`.
+- **Echte Zauberreichweite & Self-First-Priorität (`Core/BuffScanner.lua`):** Prüft per `C_Spell.IsSpellInRange` (mit Fallback `UnitInRange` → `UnitIsVisible`) die reale Reichweite (z. B. 30 yd für MdW, Dornen, AI, Segen, Rez), kennzeichnet entfernte Ziele direkt als `out of range` und priorisiert im Raid immer zuerst den eigenen Charakter, dann Ziele in Reichweite.
+
 ## [0.5.1] - 2026-12-20
 
 ### Core
