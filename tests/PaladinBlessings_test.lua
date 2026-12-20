@@ -65,6 +65,7 @@ local sep = string.sub(package.config, 1, 1)
 assert(loadfile("Locale.lua"))("Majordomo", ns)
 assert(loadfile("Core" .. sep .. "SpellUtil.lua"))("Majordomo", ns)
 assert(loadfile("Core" .. sep .. "BuffScanner.lua"))("Majordomo", ns)
+assert(loadfile("Core" .. sep .. "ActionUtil.lua"))("Majordomo", ns)
 assert(loadfile("Modules" .. sep .. "Paladin.lua"))("Majordomo", ns)
 
 local paladin = ns.activeModule

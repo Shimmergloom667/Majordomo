@@ -394,13 +394,18 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
     for i = 1, #options do
         local opt = options[i]
         local btn = EnsureOptionButton(i)
+        local isSelectOnly = (opt.selectOnly == true)
         local isLearned = (opt.learned ~= false) and (opt.spellID ~= nil)
+        local isActionable = isLearned or isSelectOnly
         btn:SetSpellAction(isLearned and opt.spellID or nil, opt.unit, opt.iconSpellID or opt.spellID)
+        if isSelectOnly and opt.desaturate ~= true then
+            btn.icon:SetDesaturated(false)
+        end
         btn:SetTopBadge(opt.shortLabel or "")
         btn:SetBadge(opt.badge or "")
         btn:SetHasMenu(false)
 
-        if not isLearned then
+        if not isActionable then
             btn:SetBorderState("disabled")
         elseif opt.selected then
             btn:SetBorderState("selected")
@@ -409,11 +414,11 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
         end
 
         btn.onLeftPostClick = function()
-            if not isLearned then
+            if not isActionable then
                 return
             end
             if type(onSelect) == "function" then
-                onSelect(opt, true)
+                onSelect(opt, not isSelectOnly)
             end
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.05, function()
@@ -427,7 +432,7 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
         end
 
         btn.onRightClick = function()
-            if not isLearned then
+            if not isActionable then
                 return
             end
             if type(onSelect) == "function" then
@@ -445,7 +450,9 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
             if opt.extraLine then
                 tooltip:AddLine(opt.extraLine, 0.78, 0.85, 0.95)
             end
-            if isLearned then
+            if isSelectOnly then
+                tooltip:AddLine(L.TIP_FLYOUT_SELECT_ONLY, 0.60, 0.90, 0.65)
+            elseif isLearned then
                 tooltip:AddLine(L.TIP_FLYOUT_ACTIONS, 0.60, 0.90, 0.65)
             else
                 tooltip:AddLine(L.LABEL_NOT_LEARNED, 0.90, 0.40, 0.40)

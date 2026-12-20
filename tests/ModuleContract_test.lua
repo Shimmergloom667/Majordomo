@@ -44,6 +44,7 @@ for idx = 1, #moduleFiles do
     env:LoadFile("Locale.lua")
     env:LoadFile("Core/SpellUtil.lua")
     env:LoadFile("Core/BuffScanner.lua")
+    env:LoadFile("Core/ActionUtil.lua")
     env:LoadFile(modFile)
 
     local mod = env.ns.activeModule

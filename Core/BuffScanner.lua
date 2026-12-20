@@ -8,11 +8,28 @@ function BuffScanner.Init()
 end
 
 local function IsSecret(val)
+    if type(ns.IsSecret) == "function" then
+        return ns.IsSecret(val)
+    end
     if type(issecretvalue) == "function" then
         local ok, secret = pcall(issecretvalue, val)
         if not ok or secret then
             return true
         end
+    end
+    return false
+end
+
+local function MatchesUnitFilter(eligibleFilter, unit, classFile)
+    if eligibleFilter == nil then
+        return true
+    end
+    if type(eligibleFilter) == "function" then
+        local ok, matched = pcall(eligibleFilter, unit, classFile)
+        return ok and matched and true or false
+    end
+    if type(eligibleFilter) == "table" then
+        return (classFile and eligibleFilter[classFile]) and true or false
     end
     return false
 end
@@ -129,7 +146,7 @@ local function CollectGroupUnits()
     return units
 end
 
-function BuffScanner.ScanGroup(validSpellIdSet, eligibleClassSet, thresholdSeconds)
+function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds)
     if ns.IsInCombat() then
         return nil
     end
@@ -150,7 +167,7 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleClassSet, thresholdSecon
             and (not UnitIsConnected or UnitIsConnected(unit))
         then
             local _, classFile = UnitClass(unit)
-            if not eligibleClassSet or (classFile and eligibleClassSet[classFile]) then
+            if MatchesUnitFilter(eligibleFilter, unit, classFile) then
                 totalEligible = totalEligible + 1
                 local buffInfo = BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet)
                 if buffInfo and buffInfo.active then
@@ -279,5 +296,61 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
         minRemaining = minRemaining,
+    }
+end
+
+-- Scans party/raid members for dead, connected players (excluding the player themselves).
+-- Prioritizes reachable corpses (not released as ghost) for out-of-combat resurrection helpers.
+-- Strictly returns nil during combat lockdown.
+function BuffScanner.ScanDeadGroupMembers()
+    if ns.IsInCombat() then
+        return nil
+    end
+
+    local units = CollectGroupUnits()
+    local deadUnits = {}
+    local nextVisibleDead = nil
+    local nextDead = nil
+    local nextFallback = nil
+
+    for i = 1, #units do
+        local unit = units[i]
+        local isSelf = (unit == "player") or (UnitIsUnit and UnitIsUnit(unit, "player"))
+        if not isSelf
+            and UnitExists and UnitExists(unit)
+            and (not UnitIsConnected or UnitIsConnected(unit))
+            and UnitIsDeadOrGhost and UnitIsDeadOrGhost(unit)
+        then
+            local _, classFile = UnitClass(unit)
+            local unitName = UnitName and UnitName(unit) or unit
+            local isVisible = (UnitIsVisible and UnitIsVisible(unit)) and true or false
+            local isGhost = (UnitIsGhost and UnitIsGhost(unit)) and true or false
+            local entry = {
+                unit = unit,
+                name = unitName,
+                classFile = classFile,
+                isVisible = isVisible,
+                isGhost = isGhost,
+            }
+            deadUnits[#deadUnits + 1] = entry
+            if (not isGhost) and isVisible and not nextVisibleDead then
+                nextVisibleDead = entry
+            elseif (not isGhost) and not nextDead then
+                nextDead = entry
+            elseif not nextFallback then
+                nextFallback = entry
+            end
+        end
+    end
+
+    local chosen = nextVisibleDead or nextDead or nextFallback
+
+    return {
+        deadCount = #deadUnits,
+        deadUnits = deadUnits,
+        nextUnit = chosen and chosen.unit or nil,
+        nextUnitName = chosen and chosen.name or nil,
+        nextUnitVisible = chosen and chosen.isVisible or false,
+        nextUnitIsGhost = chosen and chosen.isGhost or false,
     }
 end

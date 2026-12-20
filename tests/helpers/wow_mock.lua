@@ -113,6 +113,10 @@ function WowMock.New(opts)
         return env.inCombat and true or false
     end
 
+    function ns.IsSecret(val)
+        return env.secretSet[val] == true
+    end
+
     function ns.GetVersion()
         return env.version
     end
@@ -245,7 +249,11 @@ function WowMock.New(opts)
         end
         _G.UnitIsDeadOrGhost = function(unit)
             local u = env.units[unit]
-            return u and (u.dead == true) or false
+            return u and (u.dead == true or u.ghost == true) or false
+        end
+        _G.UnitIsGhost = function(unit)
+            local u = env.units[unit]
+            return u and (u.ghost == true) or false
         end
         _G.UnitInParty = function(unit)
             local u = env.units[unit]

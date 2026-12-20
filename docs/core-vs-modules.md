@@ -33,17 +33,19 @@ Um verfrühte Abstraktionen und unnötige Merge-Konflikte bei paralleler Arbeit 
 
 ---
 
-## 3. Offene Extraktions-Kandidaten (Stand nach `v0.4.2`)
+## 3. Extraktions-Status (Stand ab Druiden-Modul)
 
 Diese Liste wächst mit dem Projekt mit und wird bei Refactoring-Passes abgearbeitet.
 
-### Kleine Duplikate (geringes Risiko, jederzeit extrahierbar)
-- **`CountItemSafe(itemID)`:** Identisch vorhanden in `Modules/Mage.lua` und `Modules/Paladin.lua` → nach `Core/SpellUtil.lua` verschieben.
-- **`IsSecret(value)`:** Doppelt vorhanden in `Core/BuffScanner.lua` und `Modules/Paladin.lua` → einmal zentral als `core.IsSecret(value)` in `Core/Init.lua` bereitstellen.
-- **Status-Farbpalette & Gruppen-Buff-Formatierung/Tooltips:** Farbwerte (`ok`, `warn`, `alert`, `disabled`), „X fehlen / Alle gebufft (Dauer)“-Statusbildung und die `missingUnits`-Tooltip-Schleife sind in `Modules/Mage.lua` und `Modules/Paladin.lua` weitgehend deckungsgleich → als schlanke Helper im Core bündeln.
+### Bereits in `Core/` extrahiert
+- **`Core/Init.lua` → `core.IsSecret(value)`:** Zentraler Secret-Value-Guard (genutzt von `BuffScanner`, `Paladin`, `Druid`).
+- **`Core/SpellUtil.lua` → `SpellUtil.CountItemSafe(itemID)`:** Zentraler Reagenzien-/Item-Zähler (genutzt von `Mage`, `Paladin`, `Druid`).
+- **`Core/ActionUtil.lua`:** UI-frame-freie (headless testbare) Status-Farbpalette (`COLORS`), `EvaluateItemStock`, `EvaluateSelfBuff`, `EvaluateGroupBuff` und `AppendGroupMissingTooltip` (genutzt von `Mage`, `Paladin`, `Druid`).
+- **`Core/BuffScanner.lua`:** `ScanGroup` unterstützt jetzt neben Klassentabellen auch Prädikat-Filterfunktionen `function(unit, classFile)`; zusätzlich `ScanDeadGroupMembers()` für alle Rez-Klassen (Druide, Priester, Paladin, Schamane).
+- **`Core/FlyoutMenu.lua`:** Unterstützt reine Modus-Optionen (`selectOnly = true`) ohne Zaubercast (z. B. Dornen-Modus „Aus“).
 
-### Mittelfristige Kandidaten (nach Abschluss & In-Game-Verifikation)
+### Offene mittelfristige Kandidaten (nach In-Game-Verifikation)
 - **Gruppen-Rollen-, Talent- & Inspect-Erkennung (`Modules/Paladin.lua`):**
   - `roleSpecs`, `treeNames`, `ReadTalentTree`, gedrosseltes `RequestInspect` (inkl. `InspectFrame`-Guard, `INSPECT_READY`-/`GROUP_ROSTER_UPDATE`-Caching) und `GetGuid` sind im Kern klassenunabhängig.
-  - Nach Abschluss des Paladin-Feature-Sets und In-Game-Verifikation der Forever-Inspect-APIs als eigenes Core-Submodul (z. B. `Core/SpecInspector.lua`) auslagern.
-  - Nutzen für weitere Klassen: z. B. Magier-Handel (Heiler-/Caster- vs. Melee-/Tank-Specs bei Druide/Schamane/Paladin) sowie künftige Module (Priester, Druide, Schamane).
+  - Nach In-Game-Verifikation der Forever-Inspect-APIs (`C_SpecializationInfo.GetSpecializationInfo` im Inspect-Kontext) als eigenes Core-Submodul (z. B. `Core/SpecInspector.lua`) auslagern.
+  - Nutzen für weitere Klassen: z. B. Magier-Handel (Heiler-/Caster- vs. Melee-/Tank-Specs bei Druide/Schamane/Paladin) sowie künftige Module (Priester, Schamane).

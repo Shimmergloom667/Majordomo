@@ -6,6 +6,7 @@ local env = WowMock.New({ clock = 1000, playerClass = "MAGE", inGroup = true })
 env:LoadFile("Locale.lua")
 env:LoadFile("Core/SpellUtil.lua")
 env:LoadFile("Core/BuffScanner.lua")
+env:LoadFile("Core/ActionUtil.lua")
 env:LoadFile("Modules/Mage.lua")
 
 local mage = env.ns.activeModule

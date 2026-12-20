@@ -34,9 +34,12 @@ local set = SpellUtil.BuildSpellIdSet({ waterList, { { spellID = 1459 }, 1460 } 
 assert(set[5504] and set[5505] and set[5506] and set[1459] and set[1460])
 assert(not set[9999])
 
--- 4. CountConjuredItems (sums all ranks, reports highest available rank)
+-- 4. CountItemSafe & CountConjuredItems (sums all ranks, reports highest available rank)
 env.itemCounts[5350] = 12
 env.itemCounts[2136] = 20
+assert(SpellUtil.CountItemSafe(5350) == 12)
+assert(SpellUtil.CountItemSafe(99999) == 0)
+assert(SpellUtil.CountItemSafe("invalid") == 0)
 local total, highestCount, highestItemID = SpellUtil.CountConjuredItems(waterList)
 assert(total == 32, "Expected total 32, got " .. tostring(total))
 assert(highestItemID == 2136 and highestCount == 20, "Highest available item should be R3 (2136)")

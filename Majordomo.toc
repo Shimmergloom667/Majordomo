@@ -15,6 +15,7 @@ Core\VersionCheck.lua
 Core\Theme.lua
 Core\SpellUtil.lua
 Core\BuffScanner.lua
+Core\ActionUtil.lua
 Core\SecureButtons.lua
 Core\FlyoutMenu.lua
 Core\TradeManager.lua
@@ -23,3 +24,4 @@ Core\MinimapButton.lua
 Core\UI.lua
 Modules\Mage.lua
 Modules\Paladin.lua
+Modules\Druid.lua

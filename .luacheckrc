@@ -73,6 +73,7 @@ read_globals = {
     "UnitInRaid",
     "UnitIsConnected",
     "UnitIsDeadOrGhost",
+    "UnitIsGhost",
     "UnitIsPlayer",
     "UnitIsUnit",
     "UnitIsVisible",
