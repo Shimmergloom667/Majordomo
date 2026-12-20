@@ -314,7 +314,7 @@ function druidModule.GetActionDescriptors(core)
     local thornsSpell = st.thornsSpell
     local thornsMode = st.thornsMode or "SELF"
     local thornsState
-    local thornsUnit = "player"
+    local thornsUnit
     local thornsGroupScan = nil
     if thornsMode == "SELF" or thornsMode == "OFF" then
         thornsState = AU.EvaluateSelfBuff(core, thornsSpell, st.selfThorns, {
