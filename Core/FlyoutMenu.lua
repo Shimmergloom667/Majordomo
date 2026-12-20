@@ -13,7 +13,6 @@ local panelBgFrame = nil
 local titleText = nil
 local closeBtn = nil
 local optionButtons = {}
-local activeAnchor = nil
 local activeKey = nil
 
 local function GetMenuStyle()
@@ -136,7 +135,6 @@ end
 
 function FlyoutMenu.Hide()
     if not menuFrame or not menuFrame:IsShown() then
-        activeAnchor = nil
         activeKey = nil
         return
     end
@@ -147,7 +145,6 @@ function FlyoutMenu.Hide()
     for i = 1, #optionButtons do
         optionButtons[i]:Hide()
     end
-    activeAnchor = nil
     activeKey = nil
 end
 
@@ -168,7 +165,7 @@ local function GetMiniLayout()
     return true, orient, 1, 1
 end
 
-local function LayoutRadial(anchorButton, hostFrame, count)
+local function LayoutRadial(anchorButton, _, count)
     local frame = menuFrame
     titleText:Hide()
 
@@ -465,7 +462,6 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
         LayoutRadial(anchorButton, hostFrame, #options)
     end
 
-    activeAnchor = anchorButton
     activeKey = menuKey
     menuFrame:Show()
 end

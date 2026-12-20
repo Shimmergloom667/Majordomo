@@ -34,7 +34,7 @@ function CheckInteractDistance() return true end
 function NotifyInspect(unit) inspectUnit = unit end
 function CreateFrame()
     local frame = {}
-    function frame:RegisterEvent() end
+    function frame.RegisterEvent() end
     function frame:SetScript(_, handler) self.handler = handler end
     frames[#frames + 1] = frame
     return frame
@@ -137,7 +137,7 @@ C_SpecializationInfo = {
     end,
 }
 clock = 200
-action = blessing()
+blessing()
 assert(inspectUnit == "party1", "ambiguous player is inspected")
 frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
 action = blessing()

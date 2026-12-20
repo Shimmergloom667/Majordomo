@@ -186,7 +186,7 @@ do
         end)
     end
 
-    function PaladinBlessings.SetSpec(core, cfg, unit, spec)
+    function PaladinBlessings.SetSpec(_, cfg, unit, spec)
         if unit ~= "player" and unit ~= "target" and not string.match(unit, "^party[1-4]$") then
             return false
         end
