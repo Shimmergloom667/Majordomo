@@ -1,0 +1,55 @@
+name: CI (Lint & Tests)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1 and luacheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 lua-check
+          lua5.1 -v
+          luacheck --version
+
+      - name: Validate Majordomo.toc file entries
+        shell: bash
+        run: |
+          while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+            line=$(printf '%s' "$raw_line" | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+            [[ -z "$line" || "$line" == \#* ]] && continue
+            rel_path="${line//\\//}"
+            if [[ ! -f "$rel_path" ]]; then
+              echo "::error::Missing file listed in Majordomo.toc: $rel_path"
+              exit 1
+            fi
+          done < Majordomo.toc
+          echo "All Majordomo.toc entries exist."
+
+      - name: Lua 5.1 syntax check
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            luac5.1 -p "$file"
+          done < <(find . -name '*.lua' -not -path './.git/*' -print0)
+          echo "Lua 5.1 syntax check passed."
+
+      - name: Run luacheck
+        run: luacheck .
+
+      - name: Run Lua 5.1 test suite
+        run: lua5.1 tests/run_all.lua
