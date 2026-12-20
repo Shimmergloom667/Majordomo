@@ -1,0 +1,81 @@
+-- Unit tests for Core/BuffScanner.lua (combat safety, secret values, permanent buffs, group/class scans).
+
+local WowMock = require("tests.helpers.wow_mock")
+
+local env = WowMock.New({ clock = 1000, inGroup = true })
+env:LoadFile("Core/BuffScanner.lua")
+local BuffScanner = env.ns.BuffScanner
+
+local intSet = { [1459] = true, [1460] = true, [23028] = true }
+local mightSet = { [19740] = true }
+local wisdomSet = { [19742] = true }
+
+-- 1. Combat lockdown strictly returns nil and NEVER invokes C_UnitAuras
+env.inCombat = true
+env.auraApiCalls = 0
+assert(BuffScanner.GetUnitBuffInfo("player", intSet) == nil)
+assert(BuffScanner.ScanSelf(intSet, 300) == nil)
+assert(BuffScanner.ScanGroup(intSet, nil, 300) == nil)
+assert(BuffScanner.ScanGroupByClass({ MAGE = wisdomSet }, mightSet, 300) == nil)
+assert(env.auraApiCalls == 0, "BuffScanner must never call C_UnitAuras in combat")
+env.inCombat = false
+
+-- 2. ScanSelf: missing, active, expiring, permanent (expirationTime == 0 -> math.huge)
+local sMissing = BuffScanner.ScanSelf(intSet, 300)
+assert(sMissing.active == false and sMissing.needsRefresh == true)
+
+env:SetBuff("player", 1460, 120) -- 2 min remaining (< 300 threshold)
+local sExpiring = BuffScanner.ScanSelf(intSet, 300)
+assert(sExpiring.active == true and sExpiring.needsRefresh == true and sExpiring.remaining == 120 and sExpiring.spellId == 1460)
+
+env.buffs.player = {}
+env:SetBuff("player", 23028, 1800) -- 30 min remaining
+local sOk = BuffScanner.ScanSelf(intSet, 300)
+assert(sOk.active == true and sOk.needsRefresh == false and sOk.remaining == 1800)
+
+env.buffs.player = {}
+env:SetBuff("player", 1459, math.huge) -- permanent aura (expirationTime = 0)
+local sPerm = BuffScanner.ScanSelf(intSet, 300)
+assert(sPerm.active == true and sPerm.needsRefresh == false and sPerm.remaining == math.huge)
+
+-- 3. Secret values in strict vs non-strict mode
+local secretToken = {}
+env.secretSet[secretToken] = true
+env.buffs.player = { { spellId = secretToken, expirationTime = 1500 } }
+assert(BuffScanner.GetUnitBuffInfo("player", intSet, true) == nil, "strict mode must return nil on secret spellId")
+local nonStrict = BuffScanner.GetUnitBuffInfo("player", intSet, false)
+assert(nonStrict and nonStrict.active == false, "non-strict mode skips secret entry cleanly")
+
+-- 4. ScanGroup: respects eligibleClassSet, ignores dead/offline, prefers visible over out-of-range
+env.buffs = {}
+env.units = {
+    player = { class = "MAGE", name = "SelfMage", guid = "P-1", visible = true, connected = true },
+    party1 = { class = "WARRIOR", name = "Tank", guid = "P-2", visible = true, connected = true },
+    party2 = { class = "PRIEST", name = "FarPriest", guid = "P-3", visible = false, connected = true },
+    party3 = { class = "WARLOCK", name = "NearLock", guid = "P-4", visible = true, connected = true },
+    party4 = { class = "DRUID", name = "DeadDruid", guid = "P-5", visible = true, connected = true, dead = true },
+}
+env:SetBuff("player", 1460, 1800)
+local manaClasses = { MAGE = true, PRIEST = true, WARLOCK = true, DRUID = true }
+local grp = BuffScanner.ScanGroup(intSet, manaClasses, 300)
+assert(grp.totalEligible == 3, "Warrior (non-mana) and dead Druid must be excluded; expected 3, got " .. tostring(grp.totalEligible))
+assert(grp.missingCount == 2, "FarPriest and NearLock missing; got " .. tostring(grp.missingCount))
+assert(grp.nextUnit == "party3" and grp.nextUnitName == "NearLock" and grp.nextUnitVisible == true,
+    "Must prioritize visible unit over out-of-range unit")
+assert(grp.playerRemaining == 1800)
+
+-- 5. ScanGroupByClass: different expected buff sets per class
+env.buffs = {}
+env:SetBuff("party1", 19740, 600) -- Warrior has Might
+env:SetBuff("party2", 19740, 600) -- Priest has Might, but expects Wisdom!
+local byClass = BuffScanner.ScanGroupByClass(
+    { WARRIOR = mightSet, PRIEST = wisdomSet, MAGE = wisdomSet },
+    nil,
+    300
+)
+assert(byClass.totalEligible == 3, "Expected 3 matched classes (player, party1, party2)")
+assert(byClass.missingCount == 2, "player (MAGE) and party2 (PRIEST) missing Wisdom")
+assert(byClass.missingByClass.PRIEST and #byClass.missingByClass.PRIEST == 1)
+assert(byClass.missingByClass.WARRIOR == nil)
+
+print("BuffScanner tests passed")

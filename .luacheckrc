@@ -80,31 +80,8 @@ read_globals = {
     "wipe",
 }
 
--- Standalone Lua 5.1 unit tests define WoW API stubs as globals.
+-- Standalone Lua 5.1 unit tests and mock helpers may define WoW API stubs as globals.
 files["tests/*"] = {
-    globals = {
-        "C_SpecializationInfo",
-        "C_Timer",
-        "C_UnitAuras",
-        "CanInspect",
-        "CheckInteractDistance",
-        "CreateFrame",
-        "GetLocale",
-        "GetNumSubgroupMembers",
-        "GetTime",
-        "IsInGroup",
-        "IsInRaid",
-        "IsSpellKnown",
-        "NotifyInspect",
-        "UnitClass",
-        "UnitExists",
-        "UnitGroupRolesAssigned",
-        "UnitGUID",
-        "UnitIsConnected",
-        "UnitIsDeadOrGhost",
-        "UnitIsUnit",
-        "UnitIsVisible",
-        "UnitName",
-        "issecretvalue",
-    },
+    read_globals = { "arg" },
+    ignore = { "111", "112", "121", "122" },
 }

@@ -1,0 +1,494 @@
+-- Reusable WoW Forever (Interface 16001, Lua 5.1) API mock helper for standalone unit tests.
+-- Never shipped into the game AddOns directory.
+
+local WowMock = {}
+
+local SEP = string.sub(package.config, 1, 1)
+
+local function NormalizePath(relPath)
+    return (string.gsub(relPath, "[/\\]", SEP))
+end
+
+local function DeepCopy(src)
+    if type(src) ~= "table" then
+        return src
+    end
+    local copy = {}
+    for k, v in pairs(src) do
+        copy[k] = DeepCopy(v)
+    end
+    return copy
+end
+
+local function FormatDuration(seconds)
+    if type(seconds) ~= "number" then
+        return ""
+    end
+    if seconds == math.huge then
+        return "--"
+    end
+    if seconds <= 0 then
+        return "0s"
+    end
+    if seconds >= 3600 then
+        return string.format("%dh", math.floor(seconds / 3600))
+    end
+    if seconds >= 60 then
+        return string.format("%dm", math.floor(seconds / 60))
+    end
+    return string.format("%ds", math.floor(seconds))
+end
+
+function WowMock.New(opts)
+    opts = opts or {}
+
+    local env = {
+        locale = opts.locale or "enUS",
+        version = opts.version or "0.4.2",
+        clock = opts.clock or 1000,
+        inCombat = opts.inCombat or false,
+        inGroup = opts.inGroup or false,
+        inRaid = opts.inRaid or false,
+        inGuild = opts.inGuild or false,
+        chatLockdown = opts.chatLockdown or false,
+        units = opts.units or {
+            player = {
+                class = opts.playerClass or "MAGE",
+                name = "Testplayer",
+                guid = "Player-0001-00000001",
+                isPlayer = true,
+                visible = true,
+                connected = true,
+                dead = false,
+            },
+        },
+        buffs = {},
+        knownSpells = {},
+        spellMeta = {},
+        spellBook = {},
+        itemCounts = {},
+        bags = {}, -- bags[bag] = { numSlots = N, slots = { [slot] = { itemID=..., stackCount=..., isBound=..., isLocked=... } } }
+        tradeShown = false,
+        tradeSlots = {}, -- [1..6] = itemName or nil
+        cursor = nil,    -- { kind = "item", bag = ..., slot = ..., amount = ... }
+        tradeActions = {},
+        frames = {},
+        timers = {},
+        prints = {},
+        refreshes = {},
+        sentAddonMessages = {},
+        registeredPrefixes = {},
+        auraApiCalls = 0,
+        secretSet = {},
+    }
+
+    local ns = {
+        modules = {},
+        activeModule = nil,
+        db = {
+            schemaVersion = 5,
+            buffRefreshThreshold = 300,
+            enabledModules = {},
+            moduleConfig = {},
+            ui = {
+                shown = true,
+                minimized = false,
+                menuStyle = "radial",
+                theme = "modern",
+                miniOrientation = "horizontal",
+                miniMaxPerLine = 0,
+            },
+        },
+    }
+
+    function ns.CopyTable(src)
+        return DeepCopy(src)
+    end
+
+    function ns.FormatDuration(seconds)
+        return FormatDuration(seconds)
+    end
+
+    function ns.IsInCombat()
+        return env.inCombat and true or false
+    end
+
+    function ns.GetVersion()
+        return env.version
+    end
+
+    function ns.Print(text)
+        env.prints[#env.prints + 1] = tostring(text)
+    end
+
+    function ns.RequestRefresh(reason)
+        env.refreshes[#env.refreshes + 1] = tostring(reason or "")
+    end
+
+    function ns.RegisterModule(classFile, modDef)
+        ns.modules[classFile] = modDef
+        ns.activeModule = modDef
+    end
+
+    env.ns = ns
+
+    local function MakeMockFrame()
+        local f = {
+            shown = false,
+            events = {},
+            scripts = {},
+            attrs = {},
+            text = "",
+        }
+        function f:RegisterEvent(ev)
+            self.events[ev] = true
+        end
+        function f:UnregisterEvent(ev)
+            self.events[ev] = nil
+        end
+        function f:SetScript(name, fn)
+            self.scripts[name] = fn
+        end
+        function f:Show()
+            self.shown = true
+        end
+        function f:Hide()
+            self.shown = false
+        end
+        function f:IsShown()
+            return self.shown
+        end
+        function f.SetSize() end
+        function f.SetPoint() end
+        function f:SetText(t)
+            self.text = tostring(t or "")
+        end
+        function f:SetAttribute(k, v)
+            self.attrs[k] = v
+        end
+        function f:GetAttribute(k)
+            return self.attrs[k]
+        end
+        env.frames[#env.frames + 1] = f
+        return f
+    end
+
+    function env.InstallGlobals()
+        _G.GetLocale = function()
+            return env.locale
+        end
+        _G.GetTime = function()
+            return env.clock
+        end
+        _G.InCombatLockdown = function()
+            return env.inCombat
+        end
+        _G.IsInGroup = function()
+            return env.inGroup or env.inRaid
+        end
+        _G.IsInRaid = function()
+            return env.inRaid
+        end
+        _G.IsInGuild = function()
+            return env.inGuild
+        end
+        _G.GetNumGroupMembers = function()
+            if env.inRaid then
+                local n = 0
+                for k in pairs(env.units) do
+                    if string.match(k, "^raid%d+$") then
+                        n = n + 1
+                    end
+                end
+                return n
+            end
+            return env.inGroup and 5 or 0
+        end
+        _G.GetNumSubgroupMembers = function()
+            local n = 0
+            for k in pairs(env.units) do
+                if string.match(k, "^party%d+$") then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        _G.UnitExists = function(unit)
+            return env.units[unit] ~= nil
+        end
+        _G.UnitClass = function(unit)
+            local u = env.units[unit]
+            if not u then
+                return nil, nil
+            end
+            return u.localizedClass or u.class, u.class
+        end
+        _G.UnitName = function(unit)
+            local u = env.units[unit]
+            return u and u.name or nil
+        end
+        _G.UnitGUID = function(unit)
+            local u = env.units[unit]
+            return u and u.guid or nil
+        end
+        _G.UnitIsPlayer = function(unit)
+            local u = env.units[unit]
+            return u and (u.isPlayer ~= false) or false
+        end
+        _G.UnitIsVisible = function(unit)
+            local u = env.units[unit]
+            return u and (u.visible ~= false) or false
+        end
+        _G.UnitIsConnected = function(unit)
+            local u = env.units[unit]
+            return u and (u.connected ~= false) or false
+        end
+        _G.UnitIsDeadOrGhost = function(unit)
+            local u = env.units[unit]
+            return u and (u.dead == true) or false
+        end
+        _G.UnitInParty = function(unit)
+            local u = env.units[unit]
+            return u and (u.inParty == true) or false
+        end
+        _G.UnitInRaid = function(unit)
+            local u = env.units[unit]
+            return u and (u.inRaid == true) or false
+        end
+        _G.UnitIsUnit = function(a, b)
+            local ua, ub = env.units[a], env.units[b]
+            if not ua or not ub then
+                return false
+            end
+            return (ua == ub) or (ua.guid ~= nil and ua.guid == ub.guid)
+        end
+        _G.UnitGroupRolesAssigned = function(unit)
+            local u = env.units[unit]
+            return u and u.role or "NONE"
+        end
+        _G.IsSpellKnown = function(spellID)
+            return env.knownSpells[spellID] == true
+        end
+        _G.issecretvalue = function(val)
+            return env.secretSet[val] == true
+        end
+        _G.strtrim = function(s)
+            if type(s) ~= "string" then
+                return ""
+            end
+            return (string.match(s, "^%s*(.-)%s*$"))
+        end
+        _G.NUM_BAG_SLOTS = 4
+        _G.CreateFrame = function()
+            return MakeMockFrame()
+        end
+        _G.TradeFrame = {
+            IsShown = function()
+                return env.tradeShown
+            end,
+        }
+        _G.GetTradePlayerItemInfo = function(slot)
+            return env.tradeSlots[slot]
+        end
+        _G.ClearCursor = function()
+            env.cursor = nil
+        end
+        _G.GetCursorInfo = function()
+            if env.cursor then
+                return env.cursor.kind, env.cursor.itemID
+            end
+            return nil
+        end
+        _G.ClickTradeButton = function(tradeSlot)
+            if not env.cursor then
+                return
+            end
+            env.tradeSlots[tradeSlot] = "Item#" .. tostring(env.cursor.itemID)
+            env.tradeActions[#env.tradeActions + 1] = {
+                action = env.cursor.action,
+                bag = env.cursor.bag,
+                slot = env.cursor.slot,
+                itemID = env.cursor.itemID,
+                amount = env.cursor.amount,
+                tradeSlot = tradeSlot,
+            }
+            env.cursor = nil
+        end
+        _G.Enum = {
+            SpellBookSpellBank = { Player = 0 },
+        }
+        _G.C_Timer = {
+            After = function(delay, fn)
+                env.timers[#env.timers + 1] = { delay = delay, fn = fn }
+            end,
+        }
+        _G.C_Spell = {
+            GetSpellInfo = function(spellID)
+                local m = env.spellMeta[spellID]
+                if m then
+                    return m
+                end
+                return { name = "Spell#" .. tostring(spellID), iconID = 134400 }
+            end,
+        }
+        _G.C_SpellBook = {
+            GetNumSpellBookSkillLines = function()
+                return #env.spellBook > 0 and 1 or 0
+            end,
+            GetSpellBookSkillLineInfo = function(idx)
+                if idx == 1 then
+                    return { itemIndexOffset = 0, numSpellBookItems = #env.spellBook }
+                end
+                return nil
+            end,
+            GetSpellBookItemInfo = function(slot)
+                return env.spellBook[slot]
+            end,
+        }
+        _G.C_UnitAuras = {
+            GetBuffDataByIndex = function(unit, idx)
+                env.auraApiCalls = env.auraApiCalls + 1
+                if env.inCombat then
+                    error("GetBuffDataByIndex(): Auras cannot be accessed when secret")
+                end
+                local list = env.buffs[unit]
+                if list == "error" then
+                    error("simulated aura error")
+                end
+                return list and list[idx] or nil
+            end,
+        }
+        _G.C_Item = {
+            GetItemCount = function(itemID)
+                return env.itemCounts[itemID] or 0
+            end,
+        }
+        _G.C_Container = {
+            GetContainerNumSlots = function(bag)
+                local b = env.bags[bag]
+                return b and b.numSlots or 0
+            end,
+            GetContainerItemInfo = function(bag, slot)
+                local b = env.bags[bag]
+                return b and b.slots and b.slots[slot] or nil
+            end,
+            PickupContainerItem = function(bag, slot)
+                local b = env.bags[bag]
+                local info = b and b.slots and b.slots[slot]
+                if info then
+                    env.cursor = {
+                        kind = "item",
+                        action = "pickup",
+                        bag = bag,
+                        slot = slot,
+                        itemID = info.itemID,
+                        amount = info.stackCount or 1,
+                    }
+                end
+            end,
+            SplitContainerItem = function(bag, slot, amount)
+                local b = env.bags[bag]
+                local info = b and b.slots and b.slots[slot]
+                if info then
+                    env.cursor = {
+                        kind = "item",
+                        action = "split",
+                        bag = bag,
+                        slot = slot,
+                        itemID = info.itemID,
+                        amount = amount,
+                    }
+                end
+            end,
+        }
+        _G.C_ChatInfo = {
+            RegisterAddonMessagePrefix = function(prefix)
+                env.registeredPrefixes[prefix] = true
+                return true
+            end,
+            InChatMessagingLockdown = function()
+                return env.chatLockdown
+            end,
+            SendAddonMessage = function(prefix, msg, channel)
+                if env.chatLockdown then
+                    return 11
+                end
+                env.sentAddonMessages[#env.sentAddonMessages + 1] = {
+                    prefix = prefix,
+                    message = msg,
+                    channel = channel,
+                }
+                return 0
+            end,
+        }
+        _G.C_SpecializationInfo = nil
+        _G.CanInspect = function()
+            return false
+        end
+        _G.CheckInteractDistance = function()
+            return false
+        end
+        _G.NotifyInspect = function() end
+        _G.InspectFrame = nil
+        _G.GameTooltip = nil
+    end
+
+    function env.LoadFile(_, relPath)
+        local path = NormalizePath(relPath)
+        local chunk, err = loadfile(path)
+        assert(chunk, "Failed to load " .. path .. ": " .. tostring(err))
+        return chunk("Majordomo", env.ns)
+    end
+
+    function env.FireEvent(_, event, a1, a2, a3, a4)
+        for i = 1, #env.frames do
+            local f = env.frames[i]
+            if f.events[event] and type(f.scripts.OnEvent) == "function" then
+                f.scripts.OnEvent(f, event, a1, a2, a3, a4)
+            end
+        end
+    end
+
+    function env.FlushTimers()
+        local pending = env.timers
+        env.timers = {}
+        for i = 1, #pending do
+            pending[i].fn()
+        end
+    end
+
+    function env.SetBuff(_, unit, spellId, remainingSeconds)
+        if not env.buffs[unit] then
+            env.buffs[unit] = {}
+        end
+        local exp = 0
+        if remainingSeconds ~= nil and remainingSeconds ~= math.huge then
+            exp = env.clock + remainingSeconds
+        end
+        env.buffs[unit][#env.buffs[unit] + 1] = {
+            spellId = spellId,
+            expirationTime = exp,
+        }
+    end
+
+    function env.ReadTocFiles(_, pattern)
+        local f = assert(io.open("Majordomo.toc", "r"), "Could not open Majordomo.toc (run tests from Majordomo repo root)")
+        local result = {}
+        for line in f:lines() do
+            local clean = (string.match(line, "^%s*(.-)%s*$"))
+            if clean ~= "" and string.sub(clean, 1, 1) ~= "#" then
+                local normalized = string.gsub(clean, "\\", "/")
+                if (not pattern) or string.match(normalized, pattern) then
+                    result[#result + 1] = normalized
+                end
+            end
+        end
+        f:close()
+        return result
+    end
+
+    env:InstallGlobals()
+    return env
+end
+
+return WowMock

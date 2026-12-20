@@ -172,7 +172,12 @@ liefert, ist noch im Spiel zu prüfen. Die automatischen Inspect-Abfragen nutzen
 die [Forever-API-Referenz](https://github.com/Ketho/wow-ui-source-forever/tree/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated);
 Talentbaum-Zuordnungen, Inspect-Ergebnisse und Live-Casts sind weiterhin im Spiel zu verifizieren.
 
-Lokaler Funktionstest mit einem Lua-Interpreter: `lua tests/PaladinBlessings_test.lua`.
+Lokaler Funktionstest & Linter (Lua 5.1.5 + `luacheck`):
+```powershell
+luacheck .
+lua tests/run_all.lua
+```
+`tests/ModuleContract_test.lua` lädt automatisch jedes in `Majordomo.toc` eingetragene `Modules/*.lua`-Modul und prüft Pflichtschnittstelle, Combat-Lockdown-Sicherheit und Action-Descriptoren. Klassenspezifische Tests (`tests/<Class>_test.lua`) nutzen den gemeinsamen Mock in `tests/helpers/wow_mock.lua` und werden von `tests/run_all.lua` automatisch mit ausgeführt.
 
 ---
 
