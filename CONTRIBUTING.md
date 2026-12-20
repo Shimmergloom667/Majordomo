@@ -16,6 +16,7 @@ Für das generelle Workspace-Setup (die 3 Repos nebeneinander, VS Code + Copilot
   Der Schlüssel ist der englische `classFile`-Name aus `UnitClass("player")` (`"MAGE"`, `"PALADIN"`, `"PRIEST"`, `"WARLOCK"`, …).
 - Neue Moduldateien müssen in `Majordomo.toc` eingetragen werden.
 - **Faustregel:** Wenn ein Feature nur eine Klasse betrifft, gehört es nach `Modules/<Class>.lua`. Nur wenn mehrere Klassen es brauchen (z. B. `BuffScanner.ScanGroupByClass`), gehört es nach `Core/`. Vor Änderungen an `Core/` oder dem `MajordomoDB`-Schema bitte kurz abstimmen (PR / Absprache).
+- **Lebende Architektur-Notiz:** Konkrete Abgrenzung, Timing-Regel („im Modul reifen lassen → bei Stabilität oder 2. Klasse in `Core/` extrahieren“) und aktuelle Extraktions-Kandidaten stehen in [`docs/core-vs-modules.md`](docs/core-vs-modules.md).
 
 ---
 
