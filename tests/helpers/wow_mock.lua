@@ -44,7 +44,7 @@ function WowMock.New(opts)
 
     local env = {
         locale = opts.locale or "enUS",
-        version = opts.version or "0.5.2",
+        version = opts.version or "0.6.0",
         clock = opts.clock or 1000,
         inCombat = opts.inCombat or false,
         inGroup = opts.inGroup or false,
@@ -92,7 +92,7 @@ function WowMock.New(opts)
         modules = {},
         activeModule = nil,
         db = {
-            schemaVersion = 5,
+            schemaVersion = 8,
             buffRefreshThreshold = 300,
             enabledModules = {},
             moduleConfig = {},
@@ -100,9 +100,18 @@ function WowMock.New(opts)
                 shown = true,
                 minimized = false,
                 menuStyle = "radial",
+                menuDirFull = "left",
+                menuDirMiniH = "up",
+                menuDirMiniV = "left",
                 theme = "modern",
                 miniOrientation = "horizontal",
                 miniMaxPerLine = 0,
+                miniButtonSize = 32,
+                miniGap = 5,
+                miniPad = 7,
+                fullScale = 1.0,
+                fullPos = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
+                miniPos = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
             },
         },
     }

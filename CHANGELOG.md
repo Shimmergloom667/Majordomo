@@ -3,6 +3,23 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.6.0] - 2026-12-21
+
+### Core & UI (Skalierbarkeit, Layout & Auswahlmenüs)
+- **Skalierbare Mini-Leiste & Vollfenster (`Core/UI.lua`, `Core/SecureButtons.lua`):**
+  - Mini-Leiste jetzt pixelgenau konfigurierbar: Icon-Größe (`24–64 px`, Standard `32 px`), Icon-Abstand (`0–16 px`, Standard `5 px`) und Außenrand (`0–16 px`, Standard `7 px`) – perfekt bündig anpassbar an Blizzard-Standard (`45 px`) oder Custom-ActionBars (z. B. EllesmereUI `50 px`).
+  - Icon-Badges (`R2`, Restdauer), Menü-Indikator und Blizzard-Slot skalieren automatisch mit der Button-Größe mit.
+  - Vollfenster separat skalierbar (`70–150 %`, Standard `100 %`) ohne Verpixelung der Mini-Leiste.
+- **Neues Slider-Widget im EllesmereUI-Stil (`Core/Theme.lua`, `Core/Settings.lua`):**
+  - Wiederverwendbare `Theme.CreateThemedSlider`-Zeile mit Akzent-Füllbalken, Mausrad-Feinjustierung und direktem Zahlen-Eingabefeld für exakte Pixel/Prozent in allen drei Themes (`Modern`, `Blizzard`, `EllesmereUI`).
+  - Ersetzt auch den bisherigen `−/+`-Stepper für *Icons pro Reihe/Spalte* (`Auto` / `2–12`) und ergänzt einen separaten **„Standard“**-Reset-Button für Layout & Skalierung (Positionen bleiben erhalten).
+- **Überarbeitetes lineares `Flyout` & wählbare Menü-Richtungen (`Core/FlyoutMenu.lua`, `Core/Settings.lua`):**
+  - `Flyout` klappt jetzt klar getrennt von `Expand-Bar` als kompakte, titellose Icon-Linie direkt am geklickten Button aus (senkrecht zur Mini-Leiste bzw. direkt neben dem Icon im Vollfenster).
+  - Konfigurierbare Ausklapprichtungen für Vollfenster (`Links`/`Rechts`, Standard `Links`), horizontale Mini-Leiste (`Oben`/`Unten`, Standard `Oben`) und vertikale Mini-Leiste (`Links`/`Rechts`, Standard `Links`) mit automatischer Bildschirmrand-Überwachung; die Richtungs-Optionen blenden sich im Einstellungsfenster dynamisch nur bei gewähltem `Flyout` ein.
+- **Getrennte Positionen für Vollfenster & Mini-Leiste (`Core/UI.lua`, `Core/Init.lua`, Schema v8):**
+  - Vollfenster (`fullPos`) und Mini-Leiste (`miniPos`) speichern ihre Bildschirmposition ab sofort unabhängig voneinander (non-destruktive Migration bestehender Profile; `/md reset` setzt beide zurück).
+- **Slash-Befehle & Tests:** Neue Optionen `/md bar size|gap|pad|reset`, `/md scale <70-150|reset>`, `/md menu full|mini <direction>`, vollständige `enUS`/`deDE`-Texte und neue Unit-Test-Suite `tests/UILayout_test.lua`.
+
 ## [0.5.2] - 2026-12-20
 
 ### Core & UX (alle Klassenmodule)

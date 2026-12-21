@@ -5,9 +5,18 @@ local UI = {}
 ns.UI = UI
 
 local FULL_WIDTH = 256
-local MINI_BUTTON_SIZE = 32
-local MINI_PAD = 7
-local MINI_GAP = 5
+local MINI_BUTTON_SIZE_DEFAULT = 32
+local MINI_BUTTON_SIZE_MIN = 24
+local MINI_BUTTON_SIZE_MAX = 64
+local MINI_PAD_DEFAULT = 7
+local MINI_PAD_MIN = 0
+local MINI_PAD_MAX = 16
+local MINI_GAP_DEFAULT = 5
+local MINI_GAP_MIN = 0
+local MINI_GAP_MAX = 16
+local FULL_SCALE_DEFAULT = 1.0
+local FULL_SCALE_PCT_MIN = 70
+local FULL_SCALE_PCT_MAX = 150
 local MINI_GRIP_THICKNESS = 14
 local MINI_EXPAND_THICKNESS = 20
 local MINI_MAX_PER_LINE_LIMIT = 12
@@ -15,6 +24,22 @@ local FULL_BUTTON_SIZE = 34
 local HEADER_HEIGHT = 24
 local FOOTER_HEIGHT = 20
 local ANNOUNCE_COOLDOWN = 3
+
+UI.LIMITS = {
+    miniButtonSizeMin = MINI_BUTTON_SIZE_MIN,
+    miniButtonSizeMax = MINI_BUTTON_SIZE_MAX,
+    miniButtonSizeDefault = MINI_BUTTON_SIZE_DEFAULT,
+    miniGapMin = MINI_GAP_MIN,
+    miniGapMax = MINI_GAP_MAX,
+    miniGapDefault = MINI_GAP_DEFAULT,
+    miniPadMin = MINI_PAD_MIN,
+    miniPadMax = MINI_PAD_MAX,
+    miniPadDefault = MINI_PAD_DEFAULT,
+    fullScalePctMin = FULL_SCALE_PCT_MIN,
+    fullScalePctMax = FULL_SCALE_PCT_MAX,
+    fullScalePctDefault = 100,
+    miniMaxPerLineLimit = MINI_MAX_PER_LINE_LIMIT,
+}
 
 local mainFrame = nil
 local contentLayer = nil
@@ -59,16 +84,38 @@ local function CreateTinyHeaderButton(parent, label, tooltipText, onClick)
     return btn
 end
 
+local function GetActivePosTable(isMinimized)
+    if not (ns.db and ns.db.ui) then
+        return nil
+    end
+    local mini = (isMinimized ~= nil) and (isMinimized and true or false) or (ns.db.ui.minimized and true or false)
+    local key = mini and "miniPos" or "fullPos"
+    if type(ns.db.ui[key]) ~= "table" then
+        ns.db.ui[key] = {
+            point = (type(ns.db.ui.point) == "string") and ns.db.ui.point or "CENTER",
+            relativePoint = (type(ns.db.ui.relativePoint) == "string") and ns.db.ui.relativePoint or "CENTER",
+            x = (type(ns.db.ui.x) == "number") and ns.db.ui.x or 0,
+            y = (type(ns.db.ui.y) == "number") and ns.db.ui.y or 0,
+        }
+    end
+    return ns.db.ui[key]
+end
+
 local function SaveFramePosition()
     if not (mainFrame and ns.db and ns.db.ui) then
         return
     end
+    local pos = GetActivePosTable()
+    if not pos then
+        return
+    end
     local point, _, relativePoint, x, y = mainFrame:GetPoint(1)
     if point then
-        ns.db.ui.point = point
-        ns.db.ui.relativePoint = relativePoint or point
-        ns.db.ui.x = math.floor((x or 0) + 0.5)
-        ns.db.ui.y = math.floor((y or 0) + 0.5)
+        local scale = (mainFrame.GetScale and mainFrame:GetScale()) or 1
+        pos.point = point
+        pos.relativePoint = relativePoint or point
+        pos.x = math.floor(((x or 0) * scale) + 0.5)
+        pos.y = math.floor(((y or 0) * scale) + 0.5)
     end
 end
 
@@ -76,13 +123,21 @@ local function RestoreFramePosition()
     if not (mainFrame and ns.db and ns.db.ui) then
         return
     end
+    local pos = GetActivePosTable()
+    if not pos then
+        return
+    end
+    local scale = (mainFrame.GetScale and mainFrame:GetScale()) or 1
+    if scale <= 0 then
+        scale = 1
+    end
     mainFrame:ClearAllPoints()
     mainFrame:SetPoint(
-        ns.db.ui.point or "CENTER",
+        pos.point or "CENTER",
         UIParent,
-        ns.db.ui.relativePoint or "CENTER",
-        ns.db.ui.x or 0,
-        ns.db.ui.y or 0
+        pos.relativePoint or "CENTER",
+        (pos.x or 0) / scale,
+        (pos.y or 0) / scale
     )
 end
 
@@ -241,6 +296,48 @@ local function DoAnnounce()
     end
 end
 
+local function ClampInt(val, minVal, maxVal, defaultVal)
+    local n = tonumber(val)
+    if not n then
+        return defaultVal
+    end
+    n = math.floor(n + 0.5)
+    if n < minVal then
+        return minVal
+    elseif n > maxVal then
+        return maxVal
+    end
+    return n
+end
+
+function UI.GetMiniButtonSize()
+    local val = ns.db and ns.db.ui and ns.db.ui.miniButtonSize
+    return ClampInt(val, MINI_BUTTON_SIZE_MIN, MINI_BUTTON_SIZE_MAX, MINI_BUTTON_SIZE_DEFAULT)
+end
+
+function UI.GetMiniGap()
+    local val = ns.db and ns.db.ui and ns.db.ui.miniGap
+    return ClampInt(val, MINI_GAP_MIN, MINI_GAP_MAX, MINI_GAP_DEFAULT)
+end
+
+function UI.GetMiniPad()
+    local val = ns.db and ns.db.ui and ns.db.ui.miniPad
+    return ClampInt(val, MINI_PAD_MIN, MINI_PAD_MAX, MINI_PAD_DEFAULT)
+end
+
+function UI.GetFullScale()
+    local val = ns.db and ns.db.ui and ns.db.ui.fullScale
+    if type(val) ~= "number" then
+        return FULL_SCALE_DEFAULT
+    end
+    local pct = ClampInt(val * 100, FULL_SCALE_PCT_MIN, FULL_SCALE_PCT_MAX, 100)
+    return pct / 100
+end
+
+function UI.GetFullScalePercent()
+    return math.floor((UI.GetFullScale() * 100) + 0.5)
+end
+
 function UI.GetMiniOrientation()
     if ns.db and ns.db.ui and ns.db.ui.miniOrientation == "vertical" then
         return "vertical"
@@ -290,6 +387,10 @@ local function ApplyLayoutMode()
     end
 
     local minimized = ns.db.ui.minimized and true or false
+    local newMode = minimized and "mini" or "full"
+    local modeChanged = (mainFrame._mdLayoutMode ~= newMode)
+    mainFrame._mdLayoutMode = newMode
+
     local visibleButtons = {}
     for i = 1, #actionButtons do
         local item = actionButtons[i]
@@ -312,6 +413,15 @@ local function ApplyLayoutMode()
     end
 
     if minimized then
+        local scaleChanged = false
+        if mainFrame.SetScale and math.abs(((mainFrame.GetScale and mainFrame:GetScale()) or 1) - 1) > 0.0001 then
+            mainFrame:SetScale(1)
+            scaleChanged = true
+        end
+        if modeChanged or scaleChanged then
+            RestoreFramePosition()
+        end
+
         headerBar:Hide()
         fullContainer:Hide()
         footerBar:Hide()
@@ -319,11 +429,16 @@ local function ApplyLayoutMode()
 
         local orient, cols, rows = UI.GetMiniGridInfo()
         local count = #visibleButtons
+        local btnSize = UI.GetMiniButtonSize()
+        local gap = UI.GetMiniGap()
+        local pad = UI.GetMiniPad()
+        local gripGap = math.max(2, gap)
+        local expandGap = math.max(2, gap)
 
         if orient == "vertical" then
-            local gridW = (cols > 0) and (cols * MINI_BUTTON_SIZE + (cols - 1) * MINI_GAP) or MINI_BUTTON_SIZE
-            local gridH = (rows > 0) and (rows * MINI_BUTTON_SIZE + (rows - 1) * MINI_GAP) or 0
-            local y = MINI_PAD
+            local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or btnSize
+            local gridH = (rows > 0) and (rows * btnSize + (rows - 1) * gap) or 0
+            local y = pad
 
             if miniDragHandle then
                 if ns.db.ui.locked then
@@ -335,9 +450,9 @@ local function ApplyLayoutMode()
                         miniGripPips[idx]:SetPoint("CENTER", miniDragHandle, "CENTER", (idx - 2) * 6, 0)
                     end
                     miniDragHandle:ClearAllPoints()
-                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", MINI_PAD, -y)
+                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", pad, -y)
                     miniDragHandle:Show()
-                    y = y + MINI_GRIP_THICKNESS + MINI_GAP
+                    y = y + MINI_GRIP_THICKNESS + gripGap
                 end
             end
 
@@ -346,27 +461,31 @@ local function ApplyLayoutMode()
                 local item = visibleButtons[i]
                 local row = (i - 1) % rows
                 local col = math.floor((i - 1) / rows)
-                local bx = MINI_PAD + col * (MINI_BUTTON_SIZE + MINI_GAP)
-                local by = -(gridStartY + row * (MINI_BUTTON_SIZE + MINI_GAP))
+                local bx = pad + col * (btnSize + gap)
+                local by = -(gridStartY + row * (btnSize + gap))
                 item.button:SetParent(contentLayer)
-                item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
+                if item.button.SetButtonSize then
+                    item.button:SetButtonSize(btnSize)
+                else
+                    item.button:SetSize(btnSize, btnSize)
+                end
                 item.button:ClearAllPoints()
                 item.button:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", bx, by)
                 item.button:Show()
             end
 
-            local expandY = gridStartY + ((rows > 0) and (gridH + MINI_GAP) or 0)
-            miniExpandBtn:SetSize(MINI_BUTTON_SIZE, MINI_EXPAND_THICKNESS)
+            local expandY = gridStartY + ((rows > 0) and (gridH + expandGap) or 0)
+            miniExpandBtn:SetSize(btnSize, MINI_EXPAND_THICKNESS)
             miniExpandBtn:ClearAllPoints()
             miniExpandBtn:SetPoint("TOP", contentLayer, "TOP", 0, -expandY)
 
-            local totalWidth = gridW + (MINI_PAD * 2)
-            local totalHeight = expandY + MINI_EXPAND_THICKNESS + MINI_PAD
+            local totalWidth = gridW + (pad * 2)
+            local totalHeight = expandY + MINI_EXPAND_THICKNESS + pad
             mainFrame:SetSize(totalWidth, totalHeight)
         else
-            local gridW = (cols > 0) and (cols * MINI_BUTTON_SIZE + (cols - 1) * MINI_GAP) or 0
-            local gridH = (rows > 0) and (rows * MINI_BUTTON_SIZE + (rows - 1) * MINI_GAP) or MINI_BUTTON_SIZE
-            local x = MINI_PAD
+            local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or 0
+            local gridH = (rows > 0) and (rows * btnSize + (rows - 1) * gap) or btnSize
+            local x = pad
 
             if miniDragHandle then
                 if ns.db.ui.locked then
@@ -378,9 +497,9 @@ local function ApplyLayoutMode()
                         miniGripPips[idx]:SetPoint("CENTER", miniDragHandle, "CENTER", 0, (idx - 2) * 6)
                     end
                     miniDragHandle:ClearAllPoints()
-                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", x, -MINI_PAD)
+                    miniDragHandle:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", x, -pad)
                     miniDragHandle:Show()
-                    x = x + MINI_GRIP_THICKNESS + MINI_GAP
+                    x = x + MINI_GRIP_THICKNESS + gripGap
                 end
             end
 
@@ -389,25 +508,39 @@ local function ApplyLayoutMode()
                 local item = visibleButtons[i]
                 local col = (i - 1) % cols
                 local row = math.floor((i - 1) / cols)
-                local bx = gridStartX + col * (MINI_BUTTON_SIZE + MINI_GAP)
-                local by = -(MINI_PAD + row * (MINI_BUTTON_SIZE + MINI_GAP))
+                local bx = gridStartX + col * (btnSize + gap)
+                local by = -(pad + row * (btnSize + gap))
                 item.button:SetParent(contentLayer)
-                item.button:SetSize(MINI_BUTTON_SIZE, MINI_BUTTON_SIZE)
+                if item.button.SetButtonSize then
+                    item.button:SetButtonSize(btnSize)
+                else
+                    item.button:SetSize(btnSize, btnSize)
+                end
                 item.button:ClearAllPoints()
                 item.button:SetPoint("TOPLEFT", contentLayer, "TOPLEFT", bx, by)
                 item.button:Show()
             end
 
-            local expandX = gridStartX + ((cols > 0) and (gridW + MINI_GAP) or 0)
-            miniExpandBtn:SetSize(MINI_EXPAND_THICKNESS, MINI_BUTTON_SIZE)
+            local expandX = gridStartX + ((cols > 0) and (gridW + expandGap) or 0)
+            miniExpandBtn:SetSize(MINI_EXPAND_THICKNESS, btnSize)
             miniExpandBtn:ClearAllPoints()
             miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", expandX, 0)
 
-            local totalWidth = expandX + MINI_EXPAND_THICKNESS + MINI_PAD
-            local totalHeight = gridH + (MINI_PAD * 2)
+            local totalWidth = expandX + MINI_EXPAND_THICKNESS + pad
+            local totalHeight = gridH + (pad * 2)
             mainFrame:SetSize(totalWidth, totalHeight)
         end
     else
+        local fullScale = UI.GetFullScale()
+        local scaleChanged = false
+        if mainFrame.SetScale and math.abs(((mainFrame.GetScale and mainFrame:GetScale()) or 1) - fullScale) > 0.0001 then
+            mainFrame:SetScale(fullScale)
+            scaleChanged = true
+        end
+        if modeChanged or scaleChanged then
+            RestoreFramePosition()
+        end
+
         if miniDragHandle then
             miniDragHandle:Hide()
         end
@@ -421,7 +554,11 @@ local function ApplyLayoutMode()
             if item.visible ~= false then
                 item.rowFrame:Show()
                 item.button:SetParent(item.rowFrame)
-                item.button:SetSize(FULL_BUTTON_SIZE, FULL_BUTTON_SIZE)
+                if item.button.SetButtonSize then
+                    item.button:SetButtonSize(FULL_BUTTON_SIZE)
+                else
+                    item.button:SetSize(FULL_BUTTON_SIZE, FULL_BUTTON_SIZE)
+                end
                 item.button:ClearAllPoints()
                 item.button:SetPoint("LEFT", item.rowFrame, "LEFT", 0, 0)
                 item.button:Show()
@@ -734,6 +871,9 @@ function UI.SetMiniMaxPerLine(maxPerLine, announce)
     end
     if ns.db.ui.minimized and ns.IsInCombat() then
         ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
         return
     end
     ns.db.ui.miniMaxPerLine = val
@@ -743,6 +883,151 @@ function UI.SetMiniMaxPerLine(maxPerLine, announce)
     if announce then
         local label = (val >= 2) and tostring(val) or L.BAR_WRAP_AUTO
         ns.Print(string.format(L.BAR_WRAP_CHANGED, label))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetMiniButtonSize(size, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local n = tonumber(size)
+    if not n then
+        return
+    end
+    local clamped = ClampInt(n, MINI_BUTTON_SIZE_MIN, MINI_BUTTON_SIZE_MAX, MINI_BUTTON_SIZE_DEFAULT)
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.miniButtonSize = clamped
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        ns.Print(string.format(L.BAR_SIZE_CHANGED, clamped))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetMiniGap(gap, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local n = tonumber(gap)
+    if not n then
+        return
+    end
+    local clamped = ClampInt(n, MINI_GAP_MIN, MINI_GAP_MAX, MINI_GAP_DEFAULT)
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.miniGap = clamped
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        ns.Print(string.format(L.BAR_GAP_CHANGED, clamped))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetMiniPad(pad, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local n = tonumber(pad)
+    if not n then
+        return
+    end
+    local clamped = ClampInt(n, MINI_PAD_MIN, MINI_PAD_MAX, MINI_PAD_DEFAULT)
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.miniPad = clamped
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        ns.Print(string.format(L.BAR_PAD_CHANGED, clamped))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetFullScalePercent(pct, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local n = tonumber(pct)
+    if not n then
+        return
+    end
+    local clamped = ClampInt(n, FULL_SCALE_PCT_MIN, FULL_SCALE_PCT_MAX, 100)
+    if (not ns.db.ui.minimized) and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.fullScale = clamped / 100
+    if not ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if announce then
+        ns.Print(string.format(L.FULL_SCALE_CHANGED, clamped))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.ResetLayout(announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.miniOrientation = "horizontal"
+    ns.db.ui.miniMaxPerLine = 0
+    ns.db.ui.miniButtonSize = MINI_BUTTON_SIZE_DEFAULT
+    ns.db.ui.miniGap = MINI_GAP_DEFAULT
+    ns.db.ui.miniPad = MINI_PAD_DEFAULT
+    ns.db.ui.fullScale = FULL_SCALE_DEFAULT
+    if ns.FlyoutMenu and ns.FlyoutMenu.ResetDirections then
+        ns.FlyoutMenu.ResetDirections()
+    else
+        ns.db.ui.menuDirFull = "left"
+        ns.db.ui.menuDirMiniH = "up"
+        ns.db.ui.menuDirMiniV = "left"
+    end
+    ApplyLayoutMode()
+    if announce then
+        ns.Print(L.LAYOUT_RESET)
     end
     if ns.Settings and ns.Settings.Refresh then
         ns.Settings.Refresh()
@@ -762,7 +1047,7 @@ function UI.ToggleLocked()
 end
 
 function UI.ResetPosition()
-    if not (mainFrame and ns.db and ns.db.ui) then
+    if not (ns.db and ns.db.ui) then
         return
     end
     if ns.IsInCombat() then
@@ -773,9 +1058,13 @@ function UI.ResetPosition()
     ns.db.ui.relativePoint = "CENTER"
     ns.db.ui.x = 0
     ns.db.ui.y = 0
+    ns.db.ui.fullPos = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
+    ns.db.ui.miniPos = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
     ns.db.ui.shown = true
-    RestoreFramePosition()
-    ApplyLayoutMode()
+    if mainFrame then
+        RestoreFramePosition()
+        ApplyLayoutMode()
+    end
     ns.Print(L.WINDOW_RESET)
 end
 
@@ -880,7 +1169,7 @@ function UI.Init()
 
     -- Mini mode drag handle (left grip)
     miniDragHandle = CreateFrame("Frame", nil, contentLayer)
-    miniDragHandle:SetSize(14, MINI_BUTTON_SIZE)
+    miniDragHandle:SetSize(14, MINI_BUTTON_SIZE_DEFAULT)
     miniDragHandle:EnableMouse(true)
     miniDragHandle:RegisterForDrag("LeftButton")
 
@@ -939,14 +1228,14 @@ function UI.Init()
         end
     end)
     miniExpandBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    miniExpandBtn:SetSize(20, MINI_BUTTON_SIZE)
+    miniExpandBtn:SetSize(20, MINI_BUTTON_SIZE_DEFAULT)
     miniExpandBtn:Hide()
 
     mainFrame = frame
     BuildModuleWidgets()
     ApplyUITheme()
-    RestoreFramePosition()
     ApplyLayoutMode()
+    RestoreFramePosition()
 
     if ns.Theme and ns.Theme.RegisterListener then
         ns.Theme.RegisterListener(ApplyUITheme)

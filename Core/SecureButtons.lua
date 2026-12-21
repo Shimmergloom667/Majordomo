@@ -95,6 +95,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     btn.menuPip = menuPip
 
     btn.borders = CreateBorderEdges(btn)
+    btn.buttonSize = btnSize
     btn.currentSpellID = nil
     btn.displaySpellID = nil
     btn.tooltipBuilder = nil
@@ -233,10 +234,53 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         end
     end)
 
+    local function ApplyScaledMetrics(self, sz)
+        local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+        local fontOverride = (p and p.id == "ellesmere" and p.fontPath) or nil
+
+        local countSize = math.max(9, math.min(18, math.floor((sz * 0.34) + 0.5)))
+        if self.countText and self.countText.GetFont and self.countText.SetFont then
+            local curPath, _, curFlags = self.countText:GetFont()
+            local path = fontOverride or curPath
+            local flags = (curFlags and curFlags ~= "" and curFlags) or "OUTLINE"
+            if path then
+                pcall(self.countText.SetFont, self.countText, path, countSize, flags)
+            end
+        end
+
+        local topSize = math.max(8, math.min(15, math.floor((sz * 0.28) + 0.5)))
+        if self.topText and self.topText.GetFont and self.topText.SetFont then
+            local curPath, _, curFlags = self.topText:GetFont()
+            local path = fontOverride or curPath
+            local flags = (curFlags and curFlags ~= "" and curFlags) or "OUTLINE"
+            if path then
+                pcall(self.topText.SetFont, self.topText, path, topSize, flags)
+            end
+        end
+
+        if self.menuPip then
+            local pipSize = math.max(4, math.min(8, math.floor((sz * 0.14) + 0.5)))
+            self.menuPip:SetSize(pipSize, pipSize)
+        end
+    end
+
+    function btn:SetButtonSize(newSize)
+        local sz = tonumber(newSize) or self.buttonSize or btnSize
+        if sz < 16 then
+            sz = 16
+        end
+        self.buttonSize = sz
+        self:SetSize(sz, sz)
+        if self.blizzSlot then
+            self.blizzSlot:SetSize(sz * 1.66, sz * 1.66)
+        end
+        ApplyScaledMetrics(self, sz)
+    end
+
     function btn:ApplyTheme()
         local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
         local isBlizz = p and p.isBlizzard
-        local sz = self:GetWidth() or btnSize
+        local sz = self.buttonSize or (self.GetWidth and self:GetWidth()) or btnSize
         if isBlizz then
             self.icon:SetTexCoord(0, 1, 0, 1)
             self.blizzSlot:SetSize(sz * 1.66, sz * 1.66)
@@ -245,6 +289,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             self.blizzSlot:Hide()
         end
+        ApplyScaledMetrics(self, sz)
     end
 
     btn:SetBorderState("normal")

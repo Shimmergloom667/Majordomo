@@ -480,6 +480,283 @@ function Theme.PaintThemedCheckbox(chk)
     Theme.ApplyFont(chk.label, 11)
 end
 
+-- Themeable slider + numeric EditBox row (EllesmereUI-style):
+-- opts = { label, min, max, step, width, sliderWidth, editWidth, tooltip,
+--          formatValue, parseValue, toSlider, fromSlider, onChange }
+function Theme.CreateThemedSlider(parent, opts)
+    opts = opts or {}
+    local minVal = opts.min or 0
+    local maxVal = opts.max or 100
+    local step = opts.step or 1
+    local sliderW = opts.sliderWidth or 110
+    local editW = opts.editWidth or 44
+
+    local toSlider = opts.toSlider or function(v) return v end
+    local fromSlider = opts.fromSlider or function(v) return v end
+    local formatValue = opts.formatValue or function(v) return tostring(v) end
+    local parseValue = opts.parseValue or function(text)
+        local n = tonumber(text)
+        if not n then
+            return nil
+        end
+        return math.floor(n + 0.5)
+    end
+
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetHeight(24)
+    if opts.width then
+        row:SetWidth(opts.width)
+    end
+
+    local editBox = CreateFrame("EditBox", nil, row, "BackdropTemplate")
+    editBox:SetSize(editW, 20)
+    editBox:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    editBox:SetBackdrop(BACKDROP_FLAT)
+    editBox:SetAutoFocus(false)
+    editBox:SetJustifyH("CENTER")
+    editBox:SetMaxLetters(6)
+    editBox:SetTextInsets(2, 2, 0, 0)
+    editBox:SetFontObject("GameFontHighlightSmall")
+    row.editBox = editBox
+
+    local slider = CreateFrame("Slider", nil, row)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetSize(sliderW, 16)
+    slider:SetPoint("RIGHT", editBox, "LEFT", -8, 0)
+    slider:SetMinMaxValues(minVal, maxVal)
+    slider:SetValueStep(step)
+    if slider.SetObeyStepOnDrag then
+        slider:SetObeyStepOnDrag(true)
+    end
+    slider:EnableMouse(true)
+    slider:EnableMouseWheel(true)
+    row.slider = slider
+
+    local trackBg = slider:CreateTexture(nil, "BACKGROUND")
+    trackBg:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    trackBg:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+    trackBg:SetHeight(4)
+    trackBg:SetColorTexture(0.24, 0.27, 0.33, 0.90)
+    row.trackBg = trackBg
+
+    local trackFill = slider:CreateTexture(nil, "ARTWORK")
+    trackFill:SetPoint("LEFT", trackBg, "LEFT", 0, 0)
+    trackFill:SetHeight(4)
+    trackFill:SetWidth(1)
+    row.trackFill = trackFill
+
+    local thumb = slider:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(12, 12)
+    thumb:SetColorTexture(1, 1, 1, 1)
+    if slider.CreateMaskTexture and thumb.AddMaskTexture then
+        local okMask, mask = pcall(slider.CreateMaskTexture, slider)
+        if okMask and mask then
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(thumb)
+            pcall(thumb.AddMaskTexture, thumb, mask)
+        end
+    end
+    slider:SetThumbTexture(thumb)
+    row.thumb = thumb
+
+    local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", row, "LEFT", 0, 0)
+    label:SetPoint("RIGHT", slider, "LEFT", -8, 0)
+    label:SetJustifyH("LEFT")
+    label:SetText(opts.label or "")
+    row.label = label
+
+    row._mdMin = minVal
+    row._mdMax = maxVal
+    row._mdStep = step
+    row._mdSliderW = sliderW
+    row._mdValue = fromSlider(minVal)
+    row._mdSuppress = false
+
+    local function ClampSlider(sv)
+        if type(sv) ~= "number" then
+            return minVal
+        end
+        local snapped = minVal + math.floor(((sv - minVal) / step) + 0.5) * step
+        if snapped < minVal then
+            snapped = minVal
+        elseif snapped > maxVal then
+            snapped = maxVal
+        end
+        return snapped
+    end
+
+    local function UpdateTrackFill(sv)
+        local span = maxVal - minVal
+        local frac = (span > 0) and ((sv - minVal) / span) or 0
+        if frac <= 0.001 then
+            trackFill:Hide()
+        else
+            local w = math.max(1, math.floor((frac * sliderW) + 0.5))
+            trackFill:SetWidth(w)
+            trackFill:Show()
+        end
+    end
+
+    function row:SetLabel(text)
+        self.label:SetText(text or "")
+    end
+
+    function row:SetValue(logicalVal)
+        local sv = ClampSlider(toSlider(logicalVal))
+        local normLogical = fromSlider(sv)
+        self._mdValue = normLogical
+        self._mdSuppress = true
+        self.slider:SetValue(sv)
+        self._mdSuppress = false
+        UpdateTrackFill(sv)
+        if not self.editBox:HasFocus() then
+            self.editBox:SetText(formatValue(normLogical))
+        end
+    end
+
+    function row:GetValue()
+        return self._mdValue
+    end
+
+    local function CommitSliderValue(sv)
+        sv = ClampSlider(sv)
+        local logicalVal = fromSlider(sv)
+        if logicalVal == row._mdValue then
+            UpdateTrackFill(sv)
+            if not editBox:HasFocus() then
+                editBox:SetText(formatValue(logicalVal))
+            end
+            return
+        end
+        row._mdValue = logicalVal
+        row._mdSuppress = true
+        slider:SetValue(sv)
+        row._mdSuppress = false
+        UpdateTrackFill(sv)
+        if not editBox:HasFocus() then
+            editBox:SetText(formatValue(logicalVal))
+        end
+        if type(opts.onChange) == "function" then
+            opts.onChange(logicalVal, row)
+        end
+    end
+
+    slider:SetScript("OnValueChanged", function(_, value, userInput)
+        if row._mdSuppress then
+            return
+        end
+        if userInput == false then
+            return
+        end
+        CommitSliderValue(value)
+    end)
+
+    slider:SetScript("OnMouseWheel", function(_, delta)
+        local cur = slider:GetValue() or minVal
+        local nextSv = cur + (delta > 0 and step or -step)
+        CommitSliderValue(nextSv)
+    end)
+
+    local function CommitEditBox()
+        local raw = editBox:GetText() or ""
+        local parsed = parseValue(raw)
+        if parsed ~= nil then
+            CommitSliderValue(toSlider(parsed))
+        end
+        editBox:SetText(formatValue(row._mdValue))
+    end
+
+    editBox:SetScript("OnEditFocusGained", function(self)
+        self._mdEscaped = false
+        local p = Theme.GetPalette()
+        self:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        if self.HighlightText then
+            self:HighlightText()
+        end
+    end)
+    editBox:SetScript("OnEscapePressed", function(self)
+        self._mdEscaped = true
+        self:SetText(formatValue(row._mdValue))
+        self:ClearFocus()
+    end)
+    editBox:SetScript("OnEnterPressed", function(self)
+        self._mdEscaped = false
+        CommitEditBox()
+        self._mdEscaped = true
+        self:ClearFocus()
+    end)
+    editBox:SetScript("OnEditFocusLost", function(self)
+        if not self._mdEscaped then
+            CommitEditBox()
+        end
+        self._mdEscaped = false
+        local p = Theme.GetPalette()
+        self:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.95)
+    end)
+
+    if opts.tooltip then
+        local function ShowTip(self)
+            if GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText(opts.tooltip, nil, nil, nil, nil, true)
+                GameTooltip:Show()
+            end
+        end
+        local function HideTip()
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", ShowTip)
+        row:SetScript("OnLeave", HideTip)
+        slider:SetScript("OnEnter", ShowTip)
+        slider:SetScript("OnLeave", HideTip)
+        editBox:SetScript("OnEnter", ShowTip)
+        editBox:SetScript("OnLeave", HideTip)
+    end
+
+    Theme.PaintThemedSlider(row)
+    row:SetValue(opts.value ~= nil and opts.value or fromSlider(minVal))
+    return row
+end
+
+function Theme.PaintThemedSlider(row)
+    if not row or not row.slider then
+        return
+    end
+    local p = Theme.GetPalette()
+    if row.label then
+        row.label:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        Theme.ApplyFont(row.label, 11)
+    end
+    if row.trackBg then
+        if p.isBlizzard then
+            row.trackBg:SetColorTexture(0.28, 0.22, 0.14, 0.90)
+        else
+            row.trackBg:SetColorTexture(0.24, 0.27, 0.33, 0.88)
+        end
+    end
+    if row.trackFill then
+        row.trackFill:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 0.95)
+    end
+    if row.thumb then
+        row.thumb:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 1.0)
+    end
+    if row.editBox then
+        row.editBox:SetBackdrop(BACKDROP_FLAT)
+        row.editBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+        if row.editBox:HasFocus() then
+            row.editBox:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        else
+            row.editBox:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.95)
+        end
+        row.editBox:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        Theme.ApplyFont(row.editBox, 11)
+    end
+end
+
 function Theme.RegisterListener(fn)
     if type(fn) == "function" then
         listeners[#listeners + 1] = fn

@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 5
+local DB_SCHEMA_VERSION = 8
 
 ns.modules = {}
 ns.activeModule = nil
@@ -87,7 +87,7 @@ local function InitSavedVariables()
         db.moduleConfig = {}
     end
 
-    -- Schema v1 -> v2 -> v3 -> v4 -> v5 migration (non-destructive)
+    -- Schema v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 -> v8 migration (non-destructive)
     if type(db.ui) ~= "table" then
         db.ui = {}
     end
@@ -112,11 +112,46 @@ local function InitSavedVariables()
     if type(db.ui.y) ~= "number" then
         db.ui.y = 0
     end
+    local function NormalizePos(pos, fallback)
+        if type(pos) ~= "table" then
+            pos = {}
+        end
+        if type(pos.point) ~= "string" then
+            pos.point = fallback.point
+        end
+        if type(pos.relativePoint) ~= "string" then
+            pos.relativePoint = fallback.relativePoint
+        end
+        if type(pos.x) ~= "number" then
+            pos.x = fallback.x
+        end
+        if type(pos.y) ~= "number" then
+            pos.y = fallback.y
+        end
+        return pos
+    end
+    local legacyPos = {
+        point = db.ui.point,
+        relativePoint = db.ui.relativePoint,
+        x = db.ui.x,
+        y = db.ui.y,
+    }
+    db.ui.fullPos = NormalizePos(db.ui.fullPos, legacyPos)
+    db.ui.miniPos = NormalizePos(db.ui.miniPos, legacyPos)
     if db.ui.theme ~= "modern" and db.ui.theme ~= "blizzard" and db.ui.theme ~= "ellesmere" then
         db.ui.theme = (EllesmereUI and EllesmereUI.RegisterSkin) and "ellesmere" or "modern"
     end
     if db.ui.menuStyle ~= "radial" and db.ui.menuStyle ~= "flyout" and db.ui.menuStyle ~= "expand" then
         db.ui.menuStyle = "radial"
+    end
+    if db.ui.menuDirFull ~= "left" and db.ui.menuDirFull ~= "right" then
+        db.ui.menuDirFull = "left"
+    end
+    if db.ui.menuDirMiniH ~= "up" and db.ui.menuDirMiniH ~= "down" then
+        db.ui.menuDirMiniH = "up"
+    end
+    if db.ui.menuDirMiniV ~= "left" and db.ui.menuDirMiniV ~= "right" then
+        db.ui.menuDirMiniV = "left"
     end
     if db.ui.miniOrientation ~= "horizontal" and db.ui.miniOrientation ~= "vertical" then
         db.ui.miniOrientation = "horizontal"
@@ -130,6 +165,30 @@ local function InitSavedVariables()
         else
             db.ui.miniMaxPerLine = wrapVal
         end
+    end
+    if type(db.ui.miniButtonSize) ~= "number" then
+        db.ui.miniButtonSize = 32
+    else
+        local sz = math.floor(db.ui.miniButtonSize + 0.5)
+        db.ui.miniButtonSize = math.max(24, math.min(64, sz))
+    end
+    if type(db.ui.miniGap) ~= "number" then
+        db.ui.miniGap = 5
+    else
+        local g = math.floor(db.ui.miniGap + 0.5)
+        db.ui.miniGap = math.max(0, math.min(16, g))
+    end
+    if type(db.ui.miniPad) ~= "number" then
+        db.ui.miniPad = 7
+    else
+        local pad = math.floor(db.ui.miniPad + 0.5)
+        db.ui.miniPad = math.max(0, math.min(16, pad))
+    end
+    if type(db.ui.fullScale) ~= "number" then
+        db.ui.fullScale = 1.0
+    else
+        local pct = math.floor((db.ui.fullScale * 100) + 0.5)
+        db.ui.fullScale = math.max(70, math.min(150, pct)) / 100
     end
     if type(db.ui.minimap) ~= "table" then
         db.ui.minimap = {}
@@ -227,6 +286,7 @@ local function PrintHelp()
     ns.Print(L.HELP_THEME)
     ns.Print(L.HELP_MENU)
     ns.Print(L.HELP_BAR)
+    ns.Print(L.HELP_SCALE)
     ns.Print(L.HELP_MINIMAP)
     ns.Print(L.HELP_LOCK)
     ns.Print(L.HELP_RESET)
@@ -284,19 +344,50 @@ local function HandleSlashCommand(input)
     if cmd == "menu" then
         if ns.FlyoutMenu and ns.FlyoutMenu.SetStyle and (arg == "radial" or arg == "flyout" or arg == "expand") then
             ns.FlyoutMenu.SetStyle(arg, true)
-        else
-            ns.Print(L.HELP_MENU)
+            return
         end
+        local sub, dir = string.match(arg, "^(%S+)%s+(%S+)$")
+        if sub == "full" and (dir == "left" or dir == "right") and ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            ns.FlyoutMenu.SetDirection("full", dir, true)
+            return
+        end
+        if sub == "mini" and ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            if dir == "up" or dir == "down" then
+                ns.FlyoutMenu.SetDirection("miniH", dir, true)
+                return
+            elseif dir == "left" or dir == "right" then
+                ns.FlyoutMenu.SetDirection("miniV", dir, true)
+                return
+            end
+        end
+        ns.Print(L.HELP_MENU)
         return
     end
 
     if cmd == "bar" or cmd == "layout" then
+        local tokens = {}
+        for tok in string.gmatch(arg, "%S+") do
+            tokens[#tokens + 1] = tok
+        end
+
+        if #tokens == 1 and tokens[1] == "reset" then
+            if ns.UI and ns.UI.ResetLayout then
+                ns.UI.ResetLayout(true)
+            end
+            return
+        end
+
         local orientVal = nil
         local wrapVal = nil
+        local sizeVal = nil
+        local gapVal = nil
+        local padVal = nil
         local valid = false
         local invalid = false
 
-        for tok in string.gmatch(arg, "%S+") do
+        local i = 1
+        while i <= #tokens do
+            local tok = tokens[i]
             if tok == "horizontal" or tok == "hor" or tok == "h" then
                 orientVal = "horizontal"
                 valid = true
@@ -306,6 +397,33 @@ local function HandleSlashCommand(input)
             elseif tok == "auto" or tok == "0" then
                 wrapVal = 0
                 valid = true
+            elseif tok == "size" then
+                local n = tonumber(tokens[i + 1])
+                if n and n == math.floor(n) and n >= 24 and n <= 64 then
+                    sizeVal = n
+                    valid = true
+                    i = i + 1
+                else
+                    invalid = true
+                end
+            elseif tok == "gap" or tok == "spacing" then
+                local n = tonumber(tokens[i + 1])
+                if n and n == math.floor(n) and n >= 0 and n <= 16 then
+                    gapVal = n
+                    valid = true
+                    i = i + 1
+                else
+                    invalid = true
+                end
+            elseif tok == "pad" or tok == "padding" then
+                local n = tonumber(tokens[i + 1])
+                if n and n == math.floor(n) and n >= 0 and n <= 16 then
+                    padVal = n
+                    valid = true
+                    i = i + 1
+                else
+                    invalid = true
+                end
             else
                 local n = tonumber(tok)
                 if n and n == math.floor(n) and n >= 2 and n <= 12 then
@@ -315,6 +433,7 @@ local function HandleSlashCommand(input)
                     invalid = true
                 end
             end
+            i = i + 1
         end
 
         if (not valid) or invalid then
@@ -327,6 +446,34 @@ local function HandleSlashCommand(input)
         end
         if wrapVal ~= nil and ns.UI and ns.UI.SetMiniMaxPerLine then
             ns.UI.SetMiniMaxPerLine(wrapVal, true)
+        end
+        if sizeVal ~= nil and ns.UI and ns.UI.SetMiniButtonSize then
+            ns.UI.SetMiniButtonSize(sizeVal, true)
+        end
+        if gapVal ~= nil and ns.UI and ns.UI.SetMiniGap then
+            ns.UI.SetMiniGap(gapVal, true)
+        end
+        if padVal ~= nil and ns.UI and ns.UI.SetMiniPad then
+            ns.UI.SetMiniPad(padVal, true)
+        end
+        return
+    end
+
+    if cmd == "scale" then
+        if arg == "reset" or arg == "default" then
+            if ns.UI and ns.UI.SetFullScalePercent then
+                ns.UI.SetFullScalePercent(100, true)
+            end
+            return
+        end
+        local cleaned = string.gsub(arg, "%%$", "")
+        local n = tonumber(cleaned)
+        if n and n >= 70 and n <= 150 and n == math.floor(n) then
+            if ns.UI and ns.UI.SetFullScalePercent then
+                ns.UI.SetFullScalePercent(n, true)
+            end
+        else
+            ns.Print(L.HELP_SCALE)
         end
         return
     end
@@ -391,7 +538,10 @@ local function HandleSlashCommand(input)
         local menuStyle = (ns.db and ns.db.ui and ns.db.ui.menuStyle) or "radial"
         local barOrient = (ns.db and ns.db.ui and ns.db.ui.miniOrientation) or "horizontal"
         local barWrap = (ns.db and ns.db.ui and ns.db.ui.miniMaxPerLine) or 0
-        local barSummary = (barWrap >= 2) and string.format("%s/%d", barOrient, barWrap) or barOrient
+        local barSize = (ns.UI and ns.UI.GetMiniButtonSize and ns.UI.GetMiniButtonSize()) or 32
+        local barSummary = (barWrap >= 2)
+            and string.format("%s/%d %dpx", barOrient, barWrap, barSize)
+            or string.format("%s %dpx", barOrient, barSize)
         local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
         local autoTradeText = L.OFF
         if hasTrade and ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled then

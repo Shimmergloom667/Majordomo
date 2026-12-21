@@ -27,6 +27,60 @@ function FlyoutMenu.GetStyle()
     return GetMenuStyle()
 end
 
+function FlyoutMenu.GetDirection(slot)
+    local ui = ns.db and ns.db.ui
+    if slot == "full" then
+        return (ui and ui.menuDirFull == "right") and "right" or "left"
+    elseif slot == "miniH" then
+        return (ui and ui.menuDirMiniH == "down") and "down" or "up"
+    elseif slot == "miniV" then
+        return (ui and ui.menuDirMiniV == "right") and "right" or "left"
+    end
+    return "left"
+end
+
+function FlyoutMenu.SetDirection(slot, dir, announce)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local key, validA, validB
+    if slot == "full" then
+        key, validA, validB = "menuDirFull", "left", "right"
+    elseif slot == "miniH" then
+        key, validA, validB = "menuDirMiniH", "up", "down"
+    elseif slot == "miniV" then
+        key, validA, validB = "menuDirMiniV", "left", "right"
+    else
+        return
+    end
+    if dir ~= validA and dir ~= validB then
+        return
+    end
+    ns.db.ui[key] = dir
+    FlyoutMenu.Hide()
+
+    if announce then
+        local dirLabel = (dir == "up" and L.DIR_UP)
+            or (dir == "down" and L.DIR_DOWN)
+            or (dir == "right" and L.DIR_RIGHT)
+            or L.DIR_LEFT
+        ns.Print(string.format(L.MENU_DIR_CHANGED, dirLabel))
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function FlyoutMenu.ResetDirections()
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    ns.db.ui.menuDirFull = "left"
+    ns.db.ui.menuDirMiniH = "up"
+    ns.db.ui.menuDirMiniV = "left"
+    FlyoutMenu.Hide()
+end
+
 function FlyoutMenu.SetStyle(style, announce)
     if style ~= "radial" and style ~= "flyout" and style ~= "expand" then
         return
@@ -165,26 +219,61 @@ local function GetMiniLayout()
     return true, orient, 1, 1
 end
 
-local function LayoutRadial(anchorButton, _, count)
+local function GetMenuMetrics()
+    local isMini = ns.db and ns.db.ui and ns.db.ui.minimized and true or false
+    if isMini then
+        local btnSize = (ns.UI and ns.UI.GetMiniButtonSize and ns.UI.GetMiniButtonSize()) or OPTION_BTN_SIZE
+        return btnSize, 1.0
+    end
+    local fullScale = (ns.UI and ns.UI.GetFullScale and ns.UI.GetFullScale()) or 1.0
+    return OPTION_BTN_SIZE, fullScale
+end
+
+local function GetScaledViewport(frame)
+    local uiScale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    local frameScale = (frame and frame.GetEffectiveScale and frame:GetEffectiveScale()) or 1
+    if frameScale <= 0 then
+        frameScale = 1
+    end
+    local ratio = uiScale / frameScale
+    local uiW = ((UIParent and UIParent.GetWidth and UIParent:GetWidth()) or 1280) * ratio
+    local uiH = ((UIParent and UIParent.GetHeight and UIParent:GetHeight()) or 720) * ratio
+    return uiW, uiH
+end
+
+local function GetScaleToMenu(sourceFrame, menu)
+    local srcScale = (sourceFrame and sourceFrame.GetEffectiveScale and sourceFrame:GetEffectiveScale()) or 1
+    local dstScale = (menu and menu.GetEffectiveScale and menu:GetEffectiveScale()) or 1
+    if dstScale <= 0 then
+        return 1
+    end
+    return srcScale / dstScale
+end
+
+local function LayoutRadial(anchorButton, _, count, btnSize)
     local frame = menuFrame
     titleText:Hide()
 
     local isMini, miniOrient, miniCols = GetMiniLayout()
     local useSideFan = (not isMini) or (miniOrient == "vertical" and miniCols <= 1)
-    local uiW = UIParent:GetWidth() or 1280
-    local uiH = UIParent:GetHeight() or 720
+    local uiW, uiH = GetScaledViewport(frame)
+    local sizeScale = btnSize / OPTION_BTN_SIZE
 
-    local radius = 44
+    local baseRadius = 44
     if count >= 4 and count <= 6 then
-        radius = 54
+        baseRadius = 54
     elseif count >= 7 then
-        radius = 66
+        baseRadius = 66
     end
+    local radius = math.floor((baseRadius * sizeScale) + 0.5)
 
-    local diameter = (radius * 2) + OPTION_BTN_SIZE + 14
+    local diameter = (radius * 2) + btnSize + 14
     frame:SetSize(diameter, diameter)
 
     local ax, ay = anchorButton:GetCenter()
+    local a2m = GetScaleToMenu(anchorButton, frame)
+    ax = ax and (ax * a2m) or nil
+    ay = ay and (ay * a2m) or nil
     local cx, cy = ax or (uiW / 2), ay or (uiH / 2)
 
     if not useSideFan then
@@ -211,17 +300,26 @@ local function LayoutRadial(anchorButton, _, count)
     else
         -- Full vertical window: keep X centered right on the clicked icon and fan outward to the left
         -- (minimal mouse travel, zero overlap with neighbor icons or row text; flips right at left screen edge).
-        local arcRadius = 46
+        local baseArcRadius = 46
         if count >= 4 and count <= 6 then
-            arcRadius = 54
+            baseArcRadius = 54
         elseif count >= 7 then
-            arcRadius = 64
+            baseArcRadius = 64
         end
+        local arcRadius = math.floor((baseArcRadius * sizeScale) + 0.5)
 
-        local fanDiameter = (arcRadius * 2) + OPTION_BTN_SIZE + 14
+        local fanDiameter = (arcRadius * 2) + btnSize + 14
         frame:SetSize(fanDiameter, fanDiameter)
 
-        local openLeft = (ax - arcRadius - (OPTION_BTN_SIZE / 2) - 8) >= 0
+        local prefDir = isMini and FlyoutMenu.GetDirection("miniV") or FlyoutMenu.GetDirection("full")
+        local fitsLeft = (cx - arcRadius - (btnSize / 2) - 8) >= 0
+        local fitsRight = (cx + arcRadius + (btnSize / 2) + 8) <= uiW
+        local openLeft = (prefDir == "left")
+        if openLeft and (not fitsLeft) and fitsRight then
+            openLeft = false
+        elseif (not openLeft) and (not fitsRight) and fitsLeft then
+            openLeft = true
+        end
         local baseAngle = openLeft and math.pi or 0
 
         local halfH = fanDiameter / 2
@@ -257,68 +355,139 @@ local function LayoutRadial(anchorButton, _, count)
     end
 end
 
-local function LayoutFlyout(anchorButton, hostFrame, count, title)
+local function LayoutFlyout(anchorButton, hostFrame, count, _, btnSize)
     local frame = menuFrame
-    local maxPerRow = 6
-    local cols = math.min(count, maxPerRow)
-    local rows = math.ceil(count / maxPerRow)
-    local headerH = 24
-
-    local width = (PANEL_PAD * 2) + (cols * OPTION_BTN_SIZE) + ((cols - 1) * OPTION_GAP)
-    local height = headerH + PANEL_PAD + (rows * OPTION_BTN_SIZE) + ((rows - 1) * OPTION_GAP)
-    width = math.max(width, 118)
-
-    frame:SetSize(width, height)
-    titleText:SetText(title or "")
-    titleText:Show()
-    closeBtn:ClearAllPoints()
-    closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -5)
-    closeBtn:Show()
+    -- Compact linear flyout without title bar or close button (matches Blizzard ActionBar flyouts).
+    titleText:Hide()
+    closeBtn:Hide()
 
     local isMini, miniOrient = GetMiniLayout()
-    local uiW = UIParent:GetWidth() or 1280
+    local uiW, uiH = GetScaledViewport(frame)
+    local a2m = GetScaleToMenu(anchorButton, frame)
+    local h2m = GetScaleToMenu(hostFrame or anchorButton, frame)
+
+    local gap = isMini and ((ns.UI and ns.UI.GetMiniGap and ns.UI.GetMiniGap()) or OPTION_GAP) or 4
+    local pad = isMini and ((ns.UI and ns.UI.GetMiniPad and ns.UI.GetMiniPad()) or 4) or 4
+    local edgeGap = 3
+
+    local ax, ay = anchorButton:GetCenter()
+    ax = ax and (ax * a2m) or (uiW / 2)
+    ay = ay and (ay * a2m) or (uiH / 2)
 
     frame:ClearAllPoints()
+
     if isMini and miniOrient ~= "vertical" then
-        -- Horizontal mini-bar (single or multi-row): dock outside hostFrame's bottom/top edge aligned to the clicked icon.
-        local anchorLeft = anchorButton:GetLeft() or ((hostFrame and hostFrame:GetLeft()) or 0)
-        local x = math.max(6, math.min(uiW - width - 6, anchorLeft - PANEL_PAD))
-        local hostBottom = (hostFrame and hostFrame:GetBottom()) or (anchorButton:GetBottom() or 200)
-        local hostTop = (hostFrame and hostFrame:GetTop()) or (anchorButton:GetTop() or 200)
-        if (hostBottom - height - 6) >= 6 then
-            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, hostBottom - 4)
+        -- Horizontal mini-bar: expand vertically (straight column) out of the clicked icon.
+        local hostBottom = ((hostFrame and hostFrame:GetBottom()) or (anchorButton:GetBottom() or ay)) * h2m
+        local hostTop = ((hostFrame and hostFrame:GetTop()) or (anchorButton:GetTop() or ay)) * h2m
+        local spaceAbove = math.max(0, uiH - hostTop - edgeGap - 6)
+        local spaceBelow = math.max(0, hostBottom - edgeGap - 6)
+        local fullSpanH = (pad * 2) + (count * btnSize) + ((count - 1) * gap)
+
+        -- Prefer configured direction (default: up), flipping if clipped by the screen edge.
+        local preferUp = (FlyoutMenu.GetDirection("miniH") ~= "down")
+        local openUp = preferUp
+        if preferUp and spaceAbove < fullSpanH and spaceBelow > spaceAbove then
+            openUp = false
+        elseif (not preferUp) and spaceBelow < fullSpanH and spaceAbove > spaceBelow then
+            openUp = true
+        end
+
+        local availH = openUp and spaceAbove or spaceBelow
+        local maxRows = math.max(1, math.floor((availH - (pad * 2) + gap) / (btnSize + gap)))
+        local rows = math.min(count, maxRows)
+        local cols = math.ceil(count / rows)
+
+        local width = (pad * 2) + (cols * btnSize) + ((cols - 1) * gap)
+        local height = (pad * 2) + (rows * btnSize) + ((rows - 1) * gap)
+        frame:SetSize(width, height)
+
+        local x = math.max(6, math.min(uiW - width - 6, ax - (width / 2)))
+        if openUp then
+            frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, hostTop + edgeGap)
         else
-            frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, hostTop + 4)
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, hostBottom - edgeGap)
+        end
+
+        for i = 1, count do
+            local btn = optionButtons[i]
+            local row = (i - 1) % rows
+            local col = math.floor((i - 1) / rows)
+            local bx = pad + col * (btnSize + gap)
+            btn:ClearAllPoints()
+            if openUp then
+                -- Option 1 sits closest to the anchor button at the bottom and grows upward.
+                local by = pad + row * (btnSize + gap)
+                btn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", bx, by)
+            else
+                -- Option 1 sits closest to the anchor button at the top and grows downward.
+                local by = -(pad + row * (btnSize + gap))
+                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", bx, by)
+            end
+            btn:Show()
         end
     else
-        -- Full window or vertical mini-bar: dock outside the right (or left) edge at the button's vertical level.
-        local hostRight = (hostFrame and hostFrame:GetRight()) or (anchorButton:GetRight() or 0)
-        local _, anchorCenterY = anchorButton:GetCenter()
-        local hostTopY = hostFrame and hostFrame:GetTop() or nil
-        local yOff = 0
-        if anchorCenterY and hostTopY then
-            yOff = anchorCenterY - hostTopY + (height / 2)
-        end
-        if (hostRight + width + 10) <= uiW then
-            frame:SetPoint("TOPLEFT", hostFrame or anchorButton, "TOPRIGHT", 4, yOff)
+        -- Full window: dock directly against the clicked icon (default left; right may overlay window).
+        -- Vertical mini-bar: dock outside hostFrame's left/right edge (default left).
+        local edgeLeft, edgeRight, preferRight
+        if not isMini then
+            edgeLeft = (anchorButton:GetLeft() or (ax - (btnSize / 2))) * a2m
+            edgeRight = (anchorButton:GetRight() or (ax + (btnSize / 2))) * a2m
+            preferRight = (FlyoutMenu.GetDirection("full") == "right")
         else
-            frame:SetPoint("TOPRIGHT", hostFrame or anchorButton, "TOPLEFT", -4, yOff)
+            edgeLeft = ((hostFrame and hostFrame:GetLeft()) or (anchorButton:GetLeft() or ax)) * h2m
+            edgeRight = ((hostFrame and hostFrame:GetRight()) or (anchorButton:GetRight() or ax)) * h2m
+            preferRight = (FlyoutMenu.GetDirection("miniV") == "right")
         end
-    end
 
-    for i = 1, count do
-        local btn = optionButtons[i]
-        local col = (i - 1) % maxPerRow
-        local row = math.floor((i - 1) / maxPerRow)
-        local x = PANEL_PAD + col * (OPTION_BTN_SIZE + OPTION_GAP)
-        local y = -(headerH + row * (OPTION_BTN_SIZE + OPTION_GAP))
-        btn:ClearAllPoints()
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
-        btn:Show()
+        local spaceRight = math.max(0, uiW - edgeRight - edgeGap - 6)
+        local spaceLeft = math.max(0, edgeLeft - edgeGap - 6)
+        local fullSpanW = (pad * 2) + (count * btnSize) + ((count - 1) * gap)
+
+        local openRight = preferRight
+        if preferRight and spaceRight < fullSpanW and spaceLeft > spaceRight then
+            openRight = false
+        elseif (not preferRight) and spaceLeft < fullSpanW and spaceRight > spaceLeft then
+            openRight = true
+        end
+
+        local availW = openRight and spaceRight or spaceLeft
+        local maxCols = math.max(1, math.floor((availW - (pad * 2) + gap) / (btnSize + gap)))
+        local cols = math.min(count, maxCols)
+        local rows = math.ceil(count / cols)
+
+        local width = (pad * 2) + (cols * btnSize) + ((cols - 1) * gap)
+        local height = (pad * 2) + (rows * btnSize) + ((rows - 1) * gap)
+        frame:SetSize(width, height)
+
+        local y = math.max(6, math.min(uiH - height - 6, ay - (height / 2)))
+        if openRight then
+            frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", edgeRight + edgeGap, y)
+        else
+            frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", edgeLeft - edgeGap, y)
+        end
+
+        for i = 1, count do
+            local btn = optionButtons[i]
+            local col = (i - 1) % cols
+            local row = math.floor((i - 1) / cols)
+            local by = -(pad + row * (btnSize + gap))
+            btn:ClearAllPoints()
+            if openRight then
+                -- Option 1 sits closest to the anchor button on the left and grows rightward.
+                local bx = pad + col * (btnSize + gap)
+                btn:SetPoint("TOPLEFT", frame, "TOPLEFT", bx, by)
+            else
+                -- Option 1 sits closest to the anchor button on the right and grows leftward.
+                local bx = -(pad + col * (btnSize + gap))
+                btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", bx, by)
+            end
+            btn:Show()
+        end
     end
 end
 
-local function LayoutExpand(hostFrame, count, title)
+local function LayoutExpand(hostFrame, count, title, btnSize)
     local frame = menuFrame
     local maxPerRow = 6
     local cols = math.min(count, maxPerRow)
@@ -326,13 +495,14 @@ local function LayoutExpand(hostFrame, count, title)
     local headerH = 24
 
     local isMini, miniOrient = GetMiniLayout()
-    local uiW = UIParent:GetWidth() or 1280
-    local hostWidth = (hostFrame and hostFrame:GetWidth()) or 252
-    local neededWidth = (PANEL_PAD * 2) + (cols * OPTION_BTN_SIZE) + ((cols - 1) * OPTION_GAP)
+    local uiW, uiH = GetScaledViewport(frame)
+    local h2m = GetScaleToMenu(hostFrame, frame)
+    local hostWidth = ((hostFrame and hostFrame:GetWidth()) or 252) * h2m
+    local neededWidth = (PANEL_PAD * 2) + (cols * btnSize) + ((cols - 1) * OPTION_GAP)
     local width = (isMini and miniOrient == "vertical")
         and math.max(118, neededWidth)
         or math.max(hostWidth, neededWidth)
-    local height = headerH + PANEL_PAD + (rows * OPTION_BTN_SIZE) + ((rows - 1) * OPTION_GAP)
+    local height = headerH + PANEL_PAD + (rows * btnSize) + ((rows - 1) * OPTION_GAP)
 
     frame:SetSize(width, height)
     titleText:SetText(title or "")
@@ -343,18 +513,44 @@ local function LayoutExpand(hostFrame, count, title)
 
     frame:ClearAllPoints()
     if isMini and miniOrient == "vertical" then
-        local hostRight = (hostFrame and hostFrame:GetRight()) or 0
-        if (hostRight + width + 10) <= uiW then
+        local hostLeft = ((hostFrame and hostFrame:GetLeft()) or 0) * h2m
+        local hostRight = ((hostFrame and hostFrame:GetRight()) or 0) * h2m
+        local preferRight = (FlyoutMenu.GetDirection("miniV") == "right")
+        local fitsRight = (hostRight + width + 10) <= uiW
+        local fitsLeft = (hostLeft - width - 10) >= 0
+        local openRight = preferRight
+        if preferRight and (not fitsRight) and fitsLeft then
+            openRight = false
+        elseif (not preferRight) and (not fitsLeft) and fitsRight then
+            openRight = true
+        end
+        if openRight then
             frame:SetPoint("TOPLEFT", hostFrame, "TOPRIGHT", 4, 0)
         else
             frame:SetPoint("TOPRIGHT", hostFrame, "TOPLEFT", -4, 0)
         end
     else
-        local bottomEdge = (hostFrame and hostFrame:GetBottom()) or 200
-        if (bottomEdge - height - 8) >= 8 then
-            frame:SetPoint("TOPLEFT", hostFrame, "BOTTOMLEFT", 0, -4)
+        local bottomEdge = ((hostFrame and hostFrame:GetBottom()) or 200) * h2m
+        local topEdge = ((hostFrame and hostFrame:GetTop()) or (bottomEdge + 50)) * h2m
+        local preferUp
+        if isMini then
+            preferUp = (FlyoutMenu.GetDirection("miniH") ~= "down")
         else
+            local hostCenterY = (bottomEdge + topEdge) / 2
+            preferUp = hostCenterY < (uiH * 0.5)
+        end
+        local fitsUp = (topEdge + height + 8) <= uiH
+        local fitsDown = (bottomEdge - height - 8) >= 8
+        local openUp = preferUp
+        if preferUp and (not fitsUp) and fitsDown then
+            openUp = false
+        elseif (not preferUp) and (not fitsDown) and fitsUp then
+            openUp = true
+        end
+        if openUp then
             frame:SetPoint("BOTTOMLEFT", hostFrame, "TOPLEFT", 0, 4)
+        else
+            frame:SetPoint("TOPLEFT", hostFrame, "BOTTOMLEFT", 0, -4)
         end
     end
 
@@ -362,8 +558,8 @@ local function LayoutExpand(hostFrame, count, title)
         local btn = optionButtons[i]
         local col = (i - 1) % maxPerRow
         local row = math.floor((i - 1) / maxPerRow)
-        local x = PANEL_PAD + col * (OPTION_BTN_SIZE + OPTION_GAP)
-        local y = -(headerH + row * (OPTION_BTN_SIZE + OPTION_GAP))
+        local x = PANEL_PAD + col * (btnSize + OPTION_GAP)
+        local y = -(headerH + row * (btnSize + OPTION_GAP))
         btn:ClearAllPoints()
         btn:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
         btn:Show()
@@ -387,6 +583,11 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
     EnsureMenuFrame()
     ApplyMenuTheme()
 
+    local btnSize, menuScale = GetMenuMetrics()
+    if menuFrame.SetScale then
+        menuFrame:SetScale(menuScale)
+    end
+
     for i = 1, #optionButtons do
         optionButtons[i]:Hide()
     end
@@ -394,6 +595,11 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
     for i = 1, #options do
         local opt = options[i]
         local btn = EnsureOptionButton(i)
+        if btn.SetButtonSize then
+            btn:SetButtonSize(btnSize)
+        else
+            btn:SetSize(btnSize, btnSize)
+        end
         local isSelectOnly = (opt.selectOnly == true)
         local isLearned = (opt.learned ~= false) and (opt.spellID ~= nil)
         local isActionable = isLearned or isSelectOnly
@@ -462,11 +668,11 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
 
     local style = GetMenuStyle()
     if style == "flyout" then
-        LayoutFlyout(anchorButton, hostFrame, #options, title)
+        LayoutFlyout(anchorButton, hostFrame, #options, title, btnSize)
     elseif style == "expand" then
-        LayoutExpand(hostFrame or anchorButton, #options, title)
+        LayoutExpand(hostFrame or anchorButton, #options, title, btnSize)
     else
-        LayoutRadial(anchorButton, hostFrame, #options)
+        LayoutRadial(anchorButton, hostFrame, #options, btnSize)
     end
 
     activeKey = menuKey

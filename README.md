@@ -7,12 +7,12 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
 - Teleports & Portale über einen gemeinsamen Reise-Button (inkl. Runen-Zähler und dynamischem Spellbook-Scan für Forever-Städte)
-- **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, `Flyout`, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
+- **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, lineares `Flyout` mit wählbarer Ausklapprichtung & Randüberwachung, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
 - Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; automatische Talentbaum-Erkennung über `Core/SpecInspector` / `C_Traits`).
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
-- Flexibles UI: Vollfenster, minimierbar zur kompakten Mini-Leiste (horizontal, vertikal und mehrreihig konfigurierbar; mit Drag-Griff & Alt+Drag auf Icons), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
+- Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
 
@@ -20,8 +20,9 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md show` | `/md hide` | `/md mini` – Fenster anzeigen, ausblenden oder zur Mini-Leiste minimieren
 - `/md config` – Einstellungsfenster öffnen
 - `/md theme modern|blizzard|ellesmere` – UI-Look wechseln
-- `/md menu radial|flyout|expand` – Auswahlmenü-Stil wechseln
-- `/md bar horizontal|vertical|auto|2-12` – Mini-Leiste ausrichten oder Umbruch (Icons pro Reihe/Spalte) setzen
+- `/md menu radial|flyout|expand | full left|right | mini up|down|left|right` – Auswahlmenü-Stil & -Richtung wechseln
+- `/md bar horizontal|vertical|auto|2-12|size 24-64|gap 0-16|pad 0-16|reset` – Mini-Leiste ausrichten, Umbruch, Icon-Größe, Abstand oder Außenrand setzen
+- `/md scale 70-150|reset` – Skalierung des Vollfensters setzen (Prozent)
 - `/md minimap` – Minimap-Button ein-/ausblenden
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
@@ -35,7 +36,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v5), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v8), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner

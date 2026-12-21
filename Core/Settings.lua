@@ -4,14 +4,9 @@ local L = ns.L
 local Settings = {}
 ns.Settings = Settings
 
-local PANEL_WIDTH = 310
-local STEPPER_BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    tile = false,
-    edgeSize = 1,
-    insets = { left = 1, right = 1, top = 1, bottom = 1 },
-}
+local PANEL_WIDTH = 340
+local CONTENT_PAD = 14
+local CONTENT_WIDTH = PANEL_WIDTH - (CONTENT_PAD * 2)
 
 local settingsFrame = nil
 local headerBar = nil
@@ -22,13 +17,25 @@ local closeHeaderBtn = nil
 local sectionLabels = {}
 local themeButtons = {}
 local menuButtons = {}
+local menuDirContainer = nil
+local menuDirMiniLbl = nil
+local menuDirMiniBtnA = nil
+local menuDirMiniBtnB = nil
+local menuDirFullLbl = nil
+local menuDirFullBtnL = nil
+local menuDirFullBtnR = nil
+local lowerSection = nil
+local lowerSectionHeight = 0
+local menuDirStartY = 0
 local orientButtons = {}
 local thresholdButtons = {}
-local wrapLbl = nil
-local wrapMinusBtn = nil
-local wrapPlusBtn = nil
-local wrapValueBox = nil
-local wrapValueFS = nil
+local resetLayoutBtn = nil
+local wrapSlider = nil
+local sizeSlider = nil
+local gapSlider = nil
+local padSlider = nil
+local scaleSlider = nil
+local allSliders = {}
 local minimapBtnChk = nil
 local autoTradeChk = nil
 local autoTradeNonGroupChk = nil
@@ -79,18 +86,19 @@ local function ApplySettingsTheme()
         sectionLabels[i]:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
         ns.Theme.ApplyFont(sectionLabels[i], 11)
     end
-    if wrapLbl then
-        wrapLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(wrapLbl, 11)
+    if resetLayoutBtn then
+        ns.Theme.PaintThemedButton(resetLayoutBtn, false, false)
     end
-    if wrapValueBox then
-        wrapValueBox:SetBackdrop(STEPPER_BACKDROP)
-        wrapValueBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
-        wrapValueBox:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.95)
+    if menuDirMiniLbl then
+        menuDirMiniLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(menuDirMiniLbl, 11)
     end
-    if wrapValueFS then
-        wrapValueFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(wrapValueFS, 11)
+    if menuDirFullLbl then
+        menuDirFullLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(menuDirFullLbl, 11)
+    end
+    for i = 1, #allSliders do
+        ns.Theme.PaintThemedSlider(allSliders[i])
     end
     if threshLbl then
         threshLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
@@ -112,6 +120,22 @@ local function ApplySettingsTheme()
     Settings.Refresh()
 end
 
+local function UpdateDynamicLayout(showMenuDirs)
+    if not (settingsFrame and menuDirContainer and lowerSection) then
+        return
+    end
+    if showMenuDirs then
+        menuDirContainer:Show()
+    else
+        menuDirContainer:Hide()
+    end
+    local lowerY = showMenuDirs and (menuDirStartY - 54) or (menuDirStartY - 6)
+    lowerSection:ClearAllPoints()
+    lowerSection:SetPoint("TOPLEFT", lowerSection:GetParent(), "TOPLEFT", 0, lowerY)
+    lowerSection:SetPoint("TOPRIGHT", lowerSection:GetParent(), "TOPRIGHT", 0, lowerY)
+    settingsFrame:SetHeight(math.abs(lowerY) + lowerSectionHeight + 54)
+end
+
 function Settings.Refresh()
     if not settingsFrame then
         return
@@ -128,24 +152,50 @@ function Settings.Refresh()
     for id, btn in pairs(menuButtons) do
         ns.Theme.PaintThemedButton(btn, selectedMenu == id, false)
     end
+    UpdateDynamicLayout(selectedMenu == "flyout")
 
     local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
     for id, btn in pairs(orientButtons) do
         ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
     end
 
+    if menuDirMiniBtnA and menuDirMiniBtnB and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        if selectedOrient == "vertical" then
+            local dirV = ns.FlyoutMenu.GetDirection("miniV")
+            menuDirMiniBtnA:SetText(L.DIR_LEFT)
+            menuDirMiniBtnB:SetText(L.DIR_RIGHT)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirV == "left", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirV == "right", false)
+        else
+            local dirH = ns.FlyoutMenu.GetDirection("miniH")
+            menuDirMiniBtnA:SetText(L.DIR_UP)
+            menuDirMiniBtnB:SetText(L.DIR_DOWN)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirH == "up", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirH == "down", false)
+        end
+    end
+    if menuDirFullBtnL and menuDirFullBtnR and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        local dirF = ns.FlyoutMenu.GetDirection("full")
+        ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
+        ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
+    end
+
     local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
-    if wrapLbl then
-        wrapLbl:SetText((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
+    if wrapSlider then
+        wrapSlider:SetLabel((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
+        wrapSlider:SetValue(wrapVal)
     end
-    if wrapValueFS then
-        wrapValueFS:SetText((wrapVal >= 2) and tostring(wrapVal) or L.BAR_WRAP_AUTO)
+    if sizeSlider and ns.UI and ns.UI.GetMiniButtonSize then
+        sizeSlider:SetValue(ns.UI.GetMiniButtonSize())
     end
-    if wrapMinusBtn then
-        ns.Theme.PaintThemedButton(wrapMinusBtn, false, wrapVal <= 0)
+    if gapSlider and ns.UI and ns.UI.GetMiniGap then
+        gapSlider:SetValue(ns.UI.GetMiniGap())
     end
-    if wrapPlusBtn then
-        ns.Theme.PaintThemedButton(wrapPlusBtn, false, wrapVal >= 12)
+    if padSlider and ns.UI and ns.UI.GetMiniPad then
+        padSlider:SetValue(ns.UI.GetMiniPad())
+    end
+    if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
+        scaleSlider:SetValue(ns.UI.GetFullScalePercent())
     end
     if minimapBtnChk and ns.MinimapButton and ns.MinimapButton.IsShown then
         minimapBtnChk:SetChecked(ns.MinimapButton.IsShown())
@@ -230,20 +280,21 @@ local function EnsureSettingsFrame()
         { id = "blizzard", label = L.THEME_BLIZZARD },
         { id = "ellesmere", label = L.THEME_ELLESMERE },
     }
-    local btnW = 88
+    local btnW = 98
+    local btnGap = 9
     for i = 1, #themeSpecs do
         local spec = themeSpecs[i]
         local b = ns.Theme.CreateThemedButton(content, btnW, 24, spec.label, function()
             ns.Theme.SetTheme(spec.id, true)
         end)
-        b:SetPoint("TOPLEFT", content, "TOPLEFT", 14 + (i - 1) * (btnW + 8), y)
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", CONTENT_PAD + (i - 1) * (btnW + btnGap), y)
         themeButtons[spec.id] = b
     end
-    y = y - 38
+    y = y - 36
 
     -- Section 2: Menu style
     local menuLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    menuLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+    menuLbl:SetPoint("TOPLEFT", content, "TOPLEFT", CONTENT_PAD, y)
     menuLbl:SetText(L.SETTINGS_SECTION_MENU)
     sectionLabels[#sectionLabels + 1] = menuLbl
     y = y - 18
@@ -258,121 +309,282 @@ local function EnsureSettingsFrame()
         local b = ns.Theme.CreateThemedButton(content, btnW, 24, spec.label, function()
             ns.FlyoutMenu.SetStyle(spec.id, true)
         end)
-        b:SetPoint("TOPLEFT", content, "TOPLEFT", 14 + (i - 1) * (btnW + 8), y)
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", CONTENT_PAD + (i - 1) * (btnW + btnGap), y)
         menuButtons[spec.id] = b
     end
-    y = y - 38
+    y = y - 30
+    menuDirStartY = y
 
-    -- Section 3: Mini-Bar layout (orientation + icons per row/column stepper)
-    local barLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    barLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+    -- Flyout direction sub-panel (dynamically shown only when Flyout style is selected)
+    menuDirContainer = CreateFrame("Frame", nil, content)
+    menuDirContainer:SetPoint("TOPLEFT", content, "TOPLEFT", 0, menuDirStartY)
+    menuDirContainer:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, menuDirStartY)
+    menuDirContainer:SetHeight(48)
+
+    local dirBtnW = 76
+    local dirBtnGap = 6
+
+    menuDirMiniLbl = menuDirContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    menuDirMiniLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", CONTENT_PAD, -4)
+    menuDirMiniLbl:SetText(L.SETTINGS_MENU_DIR_MINI)
+
+    menuDirMiniBtnB = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_DOWN, function()
+        local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            if orient == "vertical" then
+                ns.FlyoutMenu.SetDirection("miniV", "right", false)
+            else
+                ns.FlyoutMenu.SetDirection("miniH", "down", false)
+            end
+        end
+    end)
+    menuDirMiniBtnB:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", -CONTENT_PAD, 0)
+
+    menuDirMiniBtnA = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_UP, function()
+        local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            if orient == "vertical" then
+                ns.FlyoutMenu.SetDirection("miniV", "left", false)
+            else
+                ns.FlyoutMenu.SetDirection("miniH", "up", false)
+            end
+        end
+    end)
+    menuDirMiniBtnA:SetPoint("RIGHT", menuDirMiniBtnB, "LEFT", -dirBtnGap, 0)
+
+    menuDirFullLbl = menuDirContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    menuDirFullLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", CONTENT_PAD, -28)
+    menuDirFullLbl:SetText(L.SETTINGS_MENU_DIR_FULL)
+
+    menuDirFullBtnR = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_RIGHT, function()
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            ns.FlyoutMenu.SetDirection("full", "right", false)
+        end
+    end)
+    menuDirFullBtnR:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", -CONTENT_PAD, -24)
+
+    menuDirFullBtnL = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_LEFT, function()
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
+            ns.FlyoutMenu.SetDirection("full", "left", false)
+        end
+    end)
+    menuDirFullBtnL:SetPoint("RIGHT", menuDirFullBtnR, "LEFT", -dirBtnGap, 0)
+
+    -- Lower container shifts smoothly when Flyout direction options are shown/hidden
+    lowerSection = CreateFrame("Frame", nil, content)
+    lowerSection:SetPoint("TOPLEFT", content, "TOPLEFT", 0, menuDirStartY - 54)
+    lowerSection:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, menuDirStartY - 54)
+
+    local ly = 0
+
+    -- Section 3: Mini-Bar & Scaling (orientation + Ellesmere-style sliders + Reset button)
+    local barLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    barLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
     barLbl:SetText(L.SETTINGS_SECTION_MINIBAR)
     sectionLabels[#sectionLabels + 1] = barLbl
-    y = y - 18
+
+    resetLayoutBtn = ns.Theme.CreateThemedButton(lowerSection, 88, 18, L.BTN_RESET_LAYOUT, function()
+        if ns.UI and ns.UI.ResetLayout then
+            ns.UI.ResetLayout(true)
+        end
+    end)
+    resetLayoutBtn:SetPoint("TOPRIGHT", lowerSection, "TOPRIGHT", -CONTENT_PAD, ly + 3)
+    resetLayoutBtn:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.TIP_RESET_LAYOUT, nil, nil, nil, nil, true)
+            GameTooltip:Show()
+        end
+    end)
+    resetLayoutBtn:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+    ly = ly - 20
 
     local orientSpecs = {
         { id = "horizontal", label = L.BAR_ORIENT_HORIZONTAL },
         { id = "vertical", label = L.BAR_ORIENT_VERTICAL },
     }
-    local orientBtnW = 136
+    local orientBtnW = 152
     for i = 1, #orientSpecs do
         local spec = orientSpecs[i]
-        local b = ns.Theme.CreateThemedButton(content, orientBtnW, 24, spec.label, function()
+        local b = ns.Theme.CreateThemedButton(lowerSection, orientBtnW, 24, spec.label, function()
             if ns.UI and ns.UI.SetMiniOrientation then
                 ns.UI.SetMiniOrientation(spec.id, false)
             end
         end)
-        b:SetPoint("TOPLEFT", content, "TOPLEFT", 14 + (i - 1) * (orientBtnW + 8), y)
+        b:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD + (i - 1) * (orientBtnW + 8), ly)
         orientButtons[spec.id] = b
     end
-    y = y - 32
+    ly = ly - 30
 
-    wrapLbl = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    wrapLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y - 4)
-    wrapLbl:SetText(L.BAR_MAX_PER_ROW)
+    local limits = (ns.UI and ns.UI.LIMITS) or {}
 
-    wrapPlusBtn = ns.Theme.CreateThemedButton(content, 24, 20, "+", function()
-        local cur = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
-        if cur >= 12 then
-            return
-        end
-        local nextVal = (cur < 2) and 2 or (cur + 1)
-        if ns.UI and ns.UI.SetMiniMaxPerLine then
-            ns.UI.SetMiniMaxPerLine(nextVal, false)
-        end
-    end)
-    wrapPlusBtn:SetPoint("TOPRIGHT", content, "TOPRIGHT", -14, y)
+    wrapSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+        label = L.BAR_MAX_PER_ROW,
+        min = 1,
+        max = limits.miniMaxPerLineLimit or 12,
+        step = 1,
+        width = CONTENT_WIDTH,
+        sliderWidth = 108,
+        editWidth = 46,
+        tooltip = L.TIP_BAR_WRAP,
+        toSlider = function(val)
+            return (type(val) == "number" and val >= 2) and val or 1
+        end,
+        fromSlider = function(sv)
+            return (type(sv) == "number" and sv >= 2) and sv or 0
+        end,
+        formatValue = function(val)
+            return (type(val) == "number" and val >= 2) and tostring(val) or L.BAR_WRAP_AUTO
+        end,
+        parseValue = function(raw)
+            local trimmed = string.lower(strtrim and strtrim(raw or "") or (raw or ""))
+            if trimmed == "" then
+                return nil
+            end
+            if trimmed == "auto" or trimmed == string.lower(L.BAR_WRAP_AUTO) then
+                return 0
+            end
+            local n = tonumber(trimmed)
+            if not n then
+                return nil
+            end
+            n = math.floor(n + 0.5)
+            return (n >= 2) and n or 0
+        end,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetMiniMaxPerLine then
+                ns.UI.SetMiniMaxPerLine(val, false)
+            end
+        end,
+    })
+    wrapSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    allSliders[#allSliders + 1] = wrapSlider
+    ly = ly - 28
 
-    wrapValueBox = CreateFrame("Frame", nil, content, "BackdropTemplate")
-    wrapValueBox:SetSize(52, 20)
-    wrapValueBox:SetPoint("RIGHT", wrapPlusBtn, "LEFT", -4, 0)
-    wrapValueBox:EnableMouse(true)
-    wrapValueBox:SetScript("OnEnter", function(self)
-        if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(L.TIP_BAR_WRAP, nil, nil, nil, nil, true)
-            GameTooltip:Show()
-        end
-    end)
-    wrapValueBox:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
+    sizeSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+        label = L.SETTINGS_BAR_SIZE,
+        min = limits.miniButtonSizeMin or 24,
+        max = limits.miniButtonSizeMax or 64,
+        step = 1,
+        width = CONTENT_WIDTH,
+        sliderWidth = 108,
+        editWidth = 46,
+        tooltip = L.TIP_BAR_SIZE,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetMiniButtonSize then
+                ns.UI.SetMiniButtonSize(val, false)
+            end
+        end,
+    })
+    sizeSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    allSliders[#allSliders + 1] = sizeSlider
+    ly = ly - 28
 
-    wrapValueFS = wrapValueBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    wrapValueFS:SetPoint("CENTER", wrapValueBox, "CENTER", 0, 0)
-    wrapValueFS:SetText(L.BAR_WRAP_AUTO)
+    gapSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+        label = L.SETTINGS_BAR_GAP,
+        min = limits.miniGapMin or 0,
+        max = limits.miniGapMax or 16,
+        step = 1,
+        width = CONTENT_WIDTH,
+        sliderWidth = 108,
+        editWidth = 46,
+        tooltip = L.TIP_BAR_GAP,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetMiniGap then
+                ns.UI.SetMiniGap(val, false)
+            end
+        end,
+    })
+    gapSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    allSliders[#allSliders + 1] = gapSlider
+    ly = ly - 28
 
-    wrapMinusBtn = ns.Theme.CreateThemedButton(content, 24, 20, "-", function()
-        local cur = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
-        if cur <= 0 then
-            return
-        end
-        local nextVal = (cur <= 2) and 0 or (cur - 1)
-        if ns.UI and ns.UI.SetMiniMaxPerLine then
-            ns.UI.SetMiniMaxPerLine(nextVal, false)
-        end
-    end)
-    wrapMinusBtn:SetPoint("RIGHT", wrapValueBox, "LEFT", -4, 0)
-    y = y - 28
+    padSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+        label = L.SETTINGS_BAR_PAD,
+        min = limits.miniPadMin or 0,
+        max = limits.miniPadMax or 16,
+        step = 1,
+        width = CONTENT_WIDTH,
+        sliderWidth = 108,
+        editWidth = 46,
+        tooltip = L.TIP_BAR_PAD,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetMiniPad then
+                ns.UI.SetMiniPad(val, false)
+            end
+        end,
+    })
+    padSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    allSliders[#allSliders + 1] = padSlider
+    ly = ly - 28
 
-    minimapBtnChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_MINIMAP_BTN, function(_, checked)
+    scaleSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+        label = L.SETTINGS_FULL_SCALE,
+        min = limits.fullScalePctMin or 70,
+        max = limits.fullScalePctMax or 150,
+        step = 1,
+        width = CONTENT_WIDTH,
+        sliderWidth = 108,
+        editWidth = 46,
+        tooltip = L.TIP_FULL_SCALE,
+        parseValue = function(raw)
+            local cleaned = string.gsub(strtrim and strtrim(raw or "") or (raw or ""), "%%$", "")
+            local n = tonumber(cleaned)
+            if not n then
+                return nil
+            end
+            return math.floor(n + 0.5)
+        end,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetFullScalePercent then
+                ns.UI.SetFullScalePercent(val, false)
+            end
+        end,
+    })
+    scaleSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    allSliders[#allSliders + 1] = scaleSlider
+    ly = ly - 28
+
+    minimapBtnChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_MINIMAP_BTN, function(_, checked)
         if ns.MinimapButton and ns.MinimapButton.SetShown then
             ns.MinimapButton.SetShown(checked, false)
         end
     end)
-    minimapBtnChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-    y = y - 30
+    minimapBtnChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    ly = ly - 28
 
     -- Section 4: Trade & Buffs (trade checkboxes shown only for modules that support trading)
-    local tradeLbl = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    tradeLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
+    local tradeLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    tradeLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
     tradeLbl:SetText(hasTrade and L.SETTINGS_SECTION_TRADE or L.SETTINGS_SECTION_BUFFS)
     sectionLabels[#sectionLabels + 1] = tradeLbl
-    y = y - 20
+    ly = ly - 20
 
     if hasTrade then
-        autoTradeChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE, function(_, checked)
+        autoTradeChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_AUTOTRADE, function(_, checked)
             if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
                 ns.TradeManager.SetAutoTradeEnabled(checked)
             end
         end)
-        autoTradeChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-        y = y - 24
+        autoTradeChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+        ly = ly - 24
 
-        autoTradeNonGroupChk = ns.Theme.CreateThemedCheckbox(content, L.CHK_AUTOTRADE_NONGROUP, function(_, checked)
+        autoTradeNonGroupChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_AUTOTRADE_NONGROUP, function(_, checked)
             local cfg = ns.activeModule and ns.activeModule.GetTradeConfig and ns.activeModule.GetTradeConfig(ns)
             if cfg then
                 cfg.allowNonGroupTrade = checked and true or false
             end
         end)
-        autoTradeNonGroupChk:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y)
-        y = y - 28
+        autoTradeNonGroupChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+        ly = ly - 28
     end
 
-    threshLbl = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    threshLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 14, y - 4)
+    threshLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    threshLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly - 4)
     threshLbl:SetText(L.SETTINGS_BUFF_THRESHOLD)
 
     local thresholds = {
@@ -382,18 +594,20 @@ local function EnsureSettingsFrame()
     }
     for i = 1, #thresholds do
         local t = thresholds[i]
-        local b = ns.Theme.CreateThemedButton(content, 42, 20, t.label, function()
+        local b = ns.Theme.CreateThemedButton(lowerSection, 42, 20, t.label, function()
             if ns.db then
                 ns.db.buffRefreshThreshold = t.secs
                 ns.RequestRefresh("THRESHOLD_CHANGE")
             end
         end)
-        b:SetPoint("TOPRIGHT", content, "TOPRIGHT", -14 - ((#thresholds - i) * 48), y)
+        b:SetPoint("TOPRIGHT", lowerSection, "TOPRIGHT", -CONTENT_PAD - ((#thresholds - i) * 48), ly)
         thresholdButtons[t.secs] = b
     end
-    y = y - 20
+    ly = ly - 20
 
-    frame:SetHeight(math.abs(y) + 54)
+    lowerSectionHeight = math.abs(ly)
+    lowerSection:SetHeight(lowerSectionHeight)
+    frame:SetHeight(math.abs(menuDirStartY - 54) + lowerSectionHeight + 54)
 
     -- Bottom action buttons
     resetBtn = ns.Theme.CreateThemedButton(content, 130, 22, L.BTN_RESET_POS, function()
