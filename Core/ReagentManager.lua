@@ -515,7 +515,7 @@ end
 function ReagentManager.ShowTestNotification()
     local specs = ReagentManager.GetActiveSpecs()
     local itemName = L.REAGENT_NAME_PORTAL_RUNE
-    local iconID = FALLBACK_ICON_ID
+    local iconID
     if #specs > 0 then
         local meta = ReagentManager.GetItemMeta(specs[1].itemID, specs[1].label, specs[1].stackSize)
         itemName = meta.name

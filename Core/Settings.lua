@@ -274,7 +274,7 @@ local function RefreshReagentsTab()
         alert = { 0.95, 0.42, 0.42 },
     }
 
-    local listHeight = 0
+    local listHeight
     if #specs == 0 then
         if reagentEmptyFS then
             reagentEmptyFS:Show()
