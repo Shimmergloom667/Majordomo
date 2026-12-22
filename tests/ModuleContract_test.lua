@@ -127,6 +127,17 @@ for idx = 1, #moduleFiles do
         local help = mod.GetHelpLines(env.ns)
         assert(type(help) == "table", mod.id .. " GetHelpLines must return a table")
     end
+    if type(mod.GetReagentSpecs) == "function" then
+        local specs = mod.GetReagentSpecs(env.ns)
+        assert(type(specs) == "table", mod.id .. " GetReagentSpecs must return a table")
+        for r = 1, #specs do
+            local sp = specs[r]
+            assert(type(sp.itemID) == "number", mod.id .. " reagent spec missing numeric itemID")
+            assert(type(sp.stackSize) == "number" and sp.stackSize > 0, mod.id .. " reagent spec missing positive stackSize")
+            assert(type(sp.defaultLow) == "number" and sp.defaultLow >= 0, mod.id .. " reagent spec missing defaultLow")
+            assert(type(sp.defaultTarget) == "number" and sp.defaultTarget >= 0, mod.id .. " reagent spec missing defaultTarget")
+        end
+    end
     if type(mod.GetTradePlan) == "function" then
         for c = 1, #ALL_CLASSES do
             local plan = mod.GetTradePlan(env.ns, ALL_CLASSES[c])

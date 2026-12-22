@@ -776,7 +776,17 @@ function paladinModule.GetActionDescriptors(core)
             end,
             tooltipBuilder = function(_, tooltip)
                 tooltip:AddLine(" ")
-                tooltip:AddLine(string.format(L.LABEL_PALADIN_SYMBOLS, st.kingsSymbols or 0, st.divinitySymbols or 0), 0.85, 0.92, 1.0)
+                local kingsVis = core.ReagentManager and core.ReagentManager.GetVisualState
+                    and core.ReagentManager.GetVisualState(SYMBOL_OF_KINGS_ID, 20) or nil
+                local divVis = core.ReagentManager and core.ReagentManager.GetVisualState
+                    and core.ReagentManager.GetVisualState(SYMBOL_OF_DIVINITY_ID, 2) or nil
+                local sr, sg, sb = 0.85, 0.92, 1.0
+                if (kingsVis and kingsVis.state == "empty") or (divVis and divVis.state == "empty") then
+                    sr, sg, sb = C.alert[1], C.alert[2], C.alert[3]
+                elseif (kingsVis and kingsVis.state == "low") or (divVis and divVis.state == "low") then
+                    sr, sg, sb = C.warn[1], C.warn[2], C.warn[3]
+                end
+                tooltip:AddLine(string.format(L.LABEL_PALADIN_SYMBOLS, st.kingsSymbols or 0, st.divinitySymbols or 0), sr, sg, sb)
                 local showAll = (not st.priorityBlessingMode) or (groupScan and #groupScan.problems == 0 and groupScan.totalEligible > 0)
                 AU.AppendGroupMissingTooltip(tooltip, groupScan, {
                     showAllBuffed = showAll,
@@ -886,9 +896,48 @@ function paladinModule.GetSummaryStatus(core)
             color = { 0.95, 0.78, 0.30 } }
     end
 
+    local reagentAlert = core.ReagentManager and core.ReagentManager.GetSummaryAlert
+        and core.ReagentManager.GetSummaryAlert()
+    if reagentAlert then
+        return reagentAlert
+    end
+
     return {
         text = L.LABEL_READY,
         color = C.summaryReady,
+    }
+end
+
+function paladinModule.GetReagentSpecs(core)
+    local greaterBlessingIds = { 25782, 25916, 25894, 25918, 25898 }
+    local hasGreater = false
+    for i = 1, #greaterBlessingIds do
+        if core.SpellUtil.IsSpellKnownSafe(greaterBlessingIds[i]) then
+            hasGreater = true
+            break
+        end
+    end
+    local hasDivineIntervention = core.SpellUtil.IsSpellKnownSafe(19752)
+
+    return {
+        {
+            itemID = SYMBOL_OF_KINGS_ID,
+            label = L.REAGENT_NAME_SYMBOL_KINGS,
+            stackSize = 100,
+            defaultLow = 20,
+            defaultTarget = 100,
+            learned = hasGreater,
+            spellIDs = greaterBlessingIds,
+        },
+        {
+            itemID = SYMBOL_OF_DIVINITY_ID,
+            label = L.REAGENT_NAME_SYMBOL_DIVINITY,
+            stackSize = 5,
+            defaultLow = 2,
+            defaultTarget = 5,
+            learned = hasDivineIntervention,
+            spellIDs = { 19752 },
+        },
     }
 end
 

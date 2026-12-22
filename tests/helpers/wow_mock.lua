@@ -67,7 +67,19 @@ function WowMock.New(opts)
         spellMeta = {},
         spellBook = {},
         itemCounts = {},
+        itemMeta = {},
         bags = {}, -- bags[bag] = { numSlots = N, slots = { [slot] = { itemID=..., stackCount=..., isBound=..., isLocked=... } } }
+        freeBagSlots = 20,
+        money = 100000,
+        shiftDown = false,
+        resting = false,
+        mapID = 1412, -- Mulgore (non-capital default)
+        mapInfos = {},
+        serverChannels = {},
+        merchantItems = {},
+        buyCalls = {},
+        uiErrors = {},
+        raidWarnings = {},
         tradeShown = false,
         tradeSlots = {}, -- [1..6] = itemName or nil
         cursor = nil,    -- { kind = "item", bag = ..., slot = ..., amount = ... }
@@ -92,10 +104,22 @@ function WowMock.New(opts)
         modules = {},
         activeModule = nil,
         db = {
-            schemaVersion = 8,
+            schemaVersion = 9,
             buffRefreshThreshold = 300,
             enabledModules = {},
             moduleConfig = {},
+            reagents = {
+                autoBuy = false,
+                showVendorButton = true,
+                warnVisual = true,
+                warnOnThresholdCross = true,
+                warnOnCapitalEnter = true,
+                warnOnLowCast = true,
+                notifyChat = true,
+                notifyScreen = "toast",
+                toastPos = { point = "TOP", relativePoint = "TOP", x = 0, y = -180 },
+                items = {},
+            },
             ui = {
                 shown = true,
                 minimized = false,
@@ -399,8 +423,22 @@ function WowMock.New(opts)
             GetItemCount = function(itemID)
                 return env.itemCounts[itemID] or 0
             end,
+            GetItemInfo = function(itemID)
+                local m = env.itemMeta[itemID]
+                if not m then
+                    return nil
+                end
+                return m.name, nil, nil, nil, nil, nil, nil, m.stackSize or 20, nil, m.iconID or 134400
+            end,
+            GetItemInfoInstant = function(itemID)
+                local m = env.itemMeta[itemID]
+                return itemID, nil, nil, nil, (m and m.iconID) or 134400, 0, 0
+            end,
         }
         _G.C_Container = {
+            CalculateTotalNumberOfFreeBagSlots = function()
+                return env.freeBagSlots
+            end,
             GetContainerNumSlots = function(bag)
                 local b = env.bags[bag]
                 return b and b.numSlots or 0
@@ -535,6 +573,77 @@ function WowMock.New(opts)
         end
         _G.InspectFrame = nil
         _G.GameTooltip = nil
+        _G.MerchantFrame = nil
+        _G.UIParent = nil
+        _G.GetMoney = function()
+            return env.money
+        end
+        _G.IsShiftKeyDown = function()
+            return env.shiftDown and true or false
+        end
+        _G.IsResting = function()
+            return env.resting and true or false
+        end
+        _G.C_Map = {
+            GetBestMapForUnit = function()
+                return env.mapID
+            end,
+            GetMapInfo = function(id)
+                return env.mapInfos[id]
+            end,
+        }
+        _G.EnumerateServerChannels = function()
+            return unpack(env.serverChannels)
+        end
+        _G.GetMerchantNumItems = function()
+            return #env.merchantItems
+        end
+        _G.GetMerchantItemID = function(idx)
+            local it = env.merchantItems[idx]
+            return it and it.itemID or nil
+        end
+        _G.GetMerchantItemMaxStack = function(idx)
+            local it = env.merchantItems[idx]
+            return it and (it.maxStack or it.stackCount or 20) or 1
+        end
+        _G.C_MerchantFrame = {
+            GetItemInfo = function(idx)
+                local it = env.merchantItems[idx]
+                if not it then
+                    return nil
+                end
+                return {
+                    name = it.name or ("Item#" .. tostring(it.itemID)),
+                    texture = it.iconID or 134400,
+                    price = it.price or 0,
+                    stackCount = it.stackCount or 1,
+                    numAvailable = (it.numAvailable ~= nil) and it.numAvailable or -1,
+                    isPurchasable = (it.isPurchasable ~= false),
+                    isUsable = true,
+                    hasExtendedCost = (it.hasExtendedCost == true),
+                }
+            end,
+        }
+        _G.BuyMerchantItem = function(idx, qty)
+            local it = env.merchantItems[idx]
+            env.buyCalls[#env.buyCalls + 1] = { index = idx, itemID = it and it.itemID or nil, qty = qty }
+            if it and it.itemID then
+                local pack = it.stackCount or 1
+                local units = qty or pack
+                env.itemCounts[it.itemID] = (env.itemCounts[it.itemID] or 0) + units
+                env.money = math.max(0, env.money - math.floor((units / pack) * (it.price or 0) + 0.5))
+            end
+        end
+        _G.UIErrorsFrame = {
+            AddMessage = function(_, msg, r, g, b)
+                env.uiErrors[#env.uiErrors + 1] = { msg = msg, r = r, g = g, b = b }
+            end,
+        }
+        _G.RaidWarningUtil = {
+            AddMessage = function(msg, color, dur)
+                env.raidWarnings[#env.raidWarnings + 1] = { msg = msg, color = color, dur = dur }
+            end,
+        }
     end
 
     function env.LoadFile(_, relPath)

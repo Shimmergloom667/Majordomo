@@ -384,10 +384,16 @@ function druidModule.GetActionDescriptors(core)
             end
         elseif st.rebirthSpell then
             rezBadge = tostring(seedCount)
-            if seedCount == 0 then
+            local seedVis = st.rebirthSeedID and core.ReagentManager and core.ReagentManager.GetVisualState
+                and core.ReagentManager.GetVisualState(st.rebirthSeedID, 3) or nil
+            if seedCount == 0 and ((not seedVis) or seedVis.state ~= "ok") then
                 rezBorder = "warn"
                 rezColor = C.warn
                 rezStatus = L.DRUID_NO_SEEDS
+            elseif seedVis and (seedVis.state == "low" or seedVis.state == "empty") then
+                rezBorder = "warn"
+                rezColor = C.warn
+                rezStatus = (st.effectiveRezMode == "REBIRTH") and L.DRUID_REZ_REBIRTH or L.DRUID_REZ_REVIVE
             else
                 rezBorder = "normal"
                 rezColor = C.normal
@@ -459,7 +465,11 @@ function druidModule.GetActionDescriptors(core)
                 tooltip:AddLine(" ")
                 if giftReagentLine then
                     local r, g, b = 0.85, 0.92, 1.0
-                    if (st.giftReagentCount or 0) == 0 then
+                    local giftVis = st.giftReagentID and core.ReagentManager and core.ReagentManager.GetVisualState
+                        and core.ReagentManager.GetVisualState(st.giftReagentID, 5) or nil
+                    if giftVis and (giftVis.state == "empty" or giftVis.state == "low") then
+                        r, g, b = giftVis.color[1], giftVis.color[2], giftVis.color[3]
+                    elseif (not giftVis) and (st.giftReagentCount or 0) == 0 then
                         r, g, b = C.warn[1], C.warn[2], C.warn[3]
                     end
                     tooltip:AddLine(giftReagentLine, r, g, b)
@@ -532,7 +542,11 @@ function druidModule.GetActionDescriptors(core)
                 tooltip:AddLine(" ")
                 if st.rebirthSpell then
                     local r, g, b = 0.85, 0.92, 1.0
-                    if seedCount == 0 then
+                    local seedVis = st.rebirthSeedID and core.ReagentManager and core.ReagentManager.GetVisualState
+                        and core.ReagentManager.GetVisualState(st.rebirthSeedID, 3) or nil
+                    if seedVis and (seedVis.state == "empty" or seedVis.state == "low") then
+                        r, g, b = seedVis.color[1], seedVis.color[2], seedVis.color[3]
+                    elseif (not seedVis) and seedCount == 0 then
                         r, g, b = C.warn[1], C.warn[2], C.warn[3]
                     end
                     tooltip:AddLine(string.format(L.DRUID_SEEDS_COUNT, seedCount), r, g, b)
@@ -633,7 +647,12 @@ function druidModule.GetSummaryStatus(core)
         end
     end
 
-    if st.rebirthSpell and (st.rebirthSeedCount or 0) == 0 then
+    local reagentAlert = core.ReagentManager and core.ReagentManager.GetSummaryAlert
+        and core.ReagentManager.GetSummaryAlert()
+    if reagentAlert then
+        return reagentAlert
+    end
+    if st.rebirthSpell and (st.rebirthSeedCount or 0) == 0 and not core.ReagentManager then
         return {
             text = L.DRUID_NO_SEEDS,
             color = C.warn,
@@ -644,6 +663,39 @@ function druidModule.GetSummaryStatus(core)
         text = L.LABEL_READY,
         color = C.summaryReady,
     }
+end
+
+function druidModule.GetReagentSpecs(core)
+    local st = druidModule.state
+    local giftSpell = st.giftSpell or core.SpellUtil.GetHighestKnownSpell(druidModule.spells.gift)
+    local rebirthSpell = st.rebirthSpell or core.SpellUtil.GetHighestKnownSpell(druidModule.spells.rebirth)
+    local specs = {}
+
+    if giftSpell and giftSpell.reagentID then
+        local isThornroot = (giftSpell.reagentID == WILD_THORNROOT_ID)
+        specs[#specs + 1] = {
+            itemID = giftSpell.reagentID,
+            label = isThornroot and L.REAGENT_NAME_WILD_THORNROOT or L.REAGENT_NAME_WILD_BERRIES,
+            stackSize = 20,
+            defaultLow = 5,
+            defaultTarget = 20,
+            learned = true,
+            spellIDs = { giftSpell.spellID },
+        }
+    end
+    if rebirthSpell and rebirthSpell.reagentID then
+        specs[#specs + 1] = {
+            itemID = rebirthSpell.reagentID,
+            label = L.REAGENT_NAME_REBIRTH_SEED,
+            stackSize = 20,
+            defaultLow = 3,
+            defaultTarget = 10,
+            learned = true,
+            spellIDs = { 20484, 20739, 20742, 20747, 20748 },
+        }
+    end
+
+    return specs
 end
 
 function druidModule.GetHelpLines()

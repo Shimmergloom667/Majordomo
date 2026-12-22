@@ -3,6 +3,7 @@ local L = ns.L
 
 local RUNE_OF_TELEPORTATION_ID = 17031 -- Verified in Forever DB2 (1.60.1.71542)
 local RUNE_OF_PORTALS_ID = 17032       -- Verified in Forever DB2 (1.60.1.71542)
+local ARCANE_POWDER_ID = 17020         -- Verified in Forever DB2 + Merchant Probe (1.60.1.71542)
 
 local mageModule = {
     id = "MAGE",
@@ -266,6 +267,7 @@ function mageModule.RefreshState(core)
     local foodTotal = core.SpellUtil.CountConjuredItems(mageModule.spells.food)
     local tpRunes = core.SpellUtil.CountItemSafe(RUNE_OF_TELEPORTATION_ID)
     local portalRunes = core.SpellUtil.CountItemSafe(RUNE_OF_PORTALS_ID)
+    local arcanePowder = core.SpellUtil.CountItemSafe(ARCANE_POWDER_ID)
 
     local threshold = core.db.buffRefreshThreshold or 300
     local selfArmor = core.BuffScanner.ScanSelf(armorValidSet, threshold)
@@ -286,6 +288,7 @@ function mageModule.RefreshState(core)
     mageModule.state.selectedTravel = selectedTravel
     mageModule.state.tpRunes = tpRunes
     mageModule.state.portalRunes = portalRunes
+    mageModule.state.arcanePowder = arcanePowder
     mageModule.state.waterTotal = waterTotal
     mageModule.state.foodTotal = foodTotal
     if selfArmor then
@@ -360,11 +363,13 @@ function mageModule.GetActionDescriptors(core)
             key = "GROUP",
             label = L.INT_MODE_GROUP,
             shortLabel = "AB",
+            badge = st.brillianceSpell and tostring(st.arcanePowder or 0) or "",
             spellID = st.brillianceSpell and st.brillianceSpell.spellID or nil,
             iconSpellID = 23028,
             unit = "player",
             learned = st.brillianceSpell ~= nil,
             selected = (st.effectiveIntMode == "GROUP"),
+            extraLine = st.brillianceSpell and string.format(L.LABEL_ARCANE_POWDER_COUNT, st.arcanePowder or 0) or nil,
         },
     }
 
@@ -395,11 +400,22 @@ function mageModule.GetActionDescriptors(core)
     local travelColor = C.disabled
     local travelStatus = L.LABEL_NOT_LEARNED
     local travelBadge = ""
+    local tpVis = core.ReagentManager and core.ReagentManager.GetVisualState
+        and core.ReagentManager.GetVisualState(RUNE_OF_TELEPORTATION_ID, 3) or nil
+    local portalVis = core.ReagentManager and core.ReagentManager.GetVisualState
+        and core.ReagentManager.GetVisualState(RUNE_OF_PORTALS_ID, 3) or nil
+    local powderVis = core.ReagentManager and core.ReagentManager.GetVisualState
+        and core.ReagentManager.GetVisualState(ARCANE_POWDER_ID, 5) or nil
+
     if selectedTravel then
         local activeRunes = (selectedTravel.kind == "portal") and portalRunes or tpRunes
+        local activeVis = (selectedTravel.kind == "portal") and portalVis or tpVis
         travelBadge = tostring(activeRunes)
         travelStatus = selectedTravel.name or selectedTravel.short
-        if activeRunes == 0 then
+        if activeVis then
+            travelBorder = activeVis.borderState
+            travelColor = activeVis.color
+        elseif activeRunes == 0 then
             travelBorder = "warn"
             travelColor = C.warn
         else
@@ -510,6 +526,13 @@ function mageModule.GetActionDescriptors(core)
                     return
                 end
                 tooltip:AddLine(" ")
+                if st.brillianceSpell then
+                    local pr, pg, pb = 0.85, 0.92, 1.0
+                    if powderVis and (powderVis.state == "empty" or powderVis.state == "low") then
+                        pr, pg, pb = powderVis.color[1], powderVis.color[2], powderVis.color[3]
+                    end
+                    tooltip:AddLine(string.format(L.LABEL_ARCANE_POWDER_COUNT, st.arcanePowder or 0), pr, pg, pb)
+                end
                 AU.AppendGroupMissingTooltip(tooltip, groupScan)
                 tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.75, 0.78, 0.85, true)
             end,
@@ -539,7 +562,13 @@ function mageModule.GetActionDescriptors(core)
             end,
             tooltipBuilder = function(_, tooltip)
                 tooltip:AddLine(" ")
-                tooltip:AddLine(string.format(L.LABEL_RUNES_COUNT, tpRunes, portalRunes), 0.85, 0.92, 1.0)
+                local rr, rg, rb = 0.85, 0.92, 1.0
+                if (tpVis and tpVis.state == "empty") or (portalVis and portalVis.state == "empty") then
+                    rr, rg, rb = C.alert[1], C.alert[2], C.alert[3]
+                elseif (tpVis and tpVis.state == "low") or (portalVis and portalVis.state == "low") then
+                    rr, rg, rb = C.warn[1], C.warn[2], C.warn[3]
+                end
+                tooltip:AddLine(string.format(L.LABEL_RUNES_COUNT, tpRunes, portalRunes), rr, rg, rb)
                 if selectedTravel then
                     tooltip:AddLine(L.TIP_CLICK_TO_CAST, 0.6, 0.9, 0.6)
                     tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.75, 0.78, 0.85, true)
@@ -577,9 +606,61 @@ function mageModule.GetSummaryStatus(core)
             color = C.summaryAlert,
         }
     end
+    local reagentAlert = core.ReagentManager and core.ReagentManager.GetSummaryAlert
+        and core.ReagentManager.GetSummaryAlert()
+    if reagentAlert then
+        return reagentAlert
+    end
     return {
         text = L.LABEL_READY,
         color = C.summaryReady,
+    }
+end
+
+function mageModule.GetReagentSpecs(core)
+    local st = mageModule.state
+    local knownTravel = st.knownTravel or CollectKnownTravelSpells(core)
+    local tpSpellIDs = {}
+    local portalSpellIDs = {}
+    for i = 1, #knownTravel do
+        local tr = knownTravel[i]
+        if tr.kind == "portal" then
+            portalSpellIDs[#portalSpellIDs + 1] = tr.spellID
+        else
+            tpSpellIDs[#tpSpellIDs + 1] = tr.spellID
+        end
+    end
+    local hasBrilliance = (st.brillianceSpell ~= nil)
+        or (core.SpellUtil.GetHighestKnownSpell(mageModule.spells.brilliance) ~= nil)
+
+    return {
+        {
+            itemID = RUNE_OF_TELEPORTATION_ID,
+            label = L.REAGENT_NAME_TP_RUNE,
+            stackSize = 10,
+            defaultLow = 3,
+            defaultTarget = 10,
+            learned = #tpSpellIDs > 0,
+            spellIDs = tpSpellIDs,
+        },
+        {
+            itemID = RUNE_OF_PORTALS_ID,
+            label = L.REAGENT_NAME_PORTAL_RUNE,
+            stackSize = 10,
+            defaultLow = 3,
+            defaultTarget = 10,
+            learned = #portalSpellIDs > 0,
+            spellIDs = portalSpellIDs,
+        },
+        {
+            itemID = ARCANE_POWDER_ID,
+            label = L.REAGENT_NAME_ARCANE_POWDER,
+            stackSize = 20,
+            defaultLow = 5,
+            defaultTarget = 20,
+            learned = hasBrilliance,
+            spellIDs = { 23028 },
+        },
     }
 end
 

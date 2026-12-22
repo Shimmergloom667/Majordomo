@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 8
+local DB_SCHEMA_VERSION = 9
 
 ns.modules = {}
 ns.activeModule = nil
@@ -202,6 +202,43 @@ local function InitSavedVariables()
     if type(db.buffRefreshThreshold) ~= "number" or db.buffRefreshThreshold < 0 then
         db.buffRefreshThreshold = 300
     end
+    if type(db.reagents) ~= "table" then
+        db.reagents = {}
+    end
+    local rdb = db.reagents
+    if rdb.autoBuy == nil then
+        rdb.autoBuy = false
+    end
+    if rdb.showVendorButton == nil then
+        rdb.showVendorButton = true
+    end
+    if rdb.warnVisual == nil then
+        rdb.warnVisual = true
+    end
+    if rdb.warnOnThresholdCross == nil then
+        rdb.warnOnThresholdCross = true
+    end
+    if rdb.warnOnCapitalEnter == nil then
+        rdb.warnOnCapitalEnter = true
+    end
+    if rdb.warnOnLowCast == nil then
+        rdb.warnOnLowCast = true
+    end
+    if rdb.notifyChat == nil then
+        rdb.notifyChat = true
+    end
+    if rdb.notifyScreen ~= "off" and rdb.notifyScreen ~= "toast" and rdb.notifyScreen ~= "banner" and rdb.notifyScreen ~= "errors" then
+        rdb.notifyScreen = "toast"
+    end
+    rdb.toastPos = NormalizePos(rdb.toastPos, {
+        point = "TOP",
+        relativePoint = "TOP",
+        x = 0,
+        y = -180,
+    })
+    if type(rdb.items) ~= "table" then
+        rdb.items = {}
+    end
     if db.onboardingCompleted == nil then
         db.onboardingCompleted = false
     end
@@ -251,6 +288,9 @@ function ns.RequestRefresh(reason)
     if type(ns.activeModule.RefreshState) == "function" then
         ns.activeModule.RefreshState(ns, reason)
     end
+    if ns.ReagentManager and ns.ReagentManager.Refresh then
+        ns.ReagentManager.Refresh(reason)
+    end
     if ns.UI and ns.UI.Refresh then
         ns.UI.Refresh(reason)
     end
@@ -293,6 +333,7 @@ local function PrintHelp()
     if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function" then
         ns.Print(L.HELP_AUTOTRADE)
     end
+    ns.Print(L.HELP_REAGENTS)
     if ns.activeModule and type(ns.activeModule.GetHelpLines) == "function" then
         local lines = ns.activeModule.GetHelpLines(ns)
         if type(lines) == "table" then
@@ -531,6 +572,15 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "reagents" or cmd == "restock" or cmd == "supplies" then
+        if ns.ReagentManager and ns.ReagentManager.HandleSlashCommand then
+            ns.ReagentManager.HandleSlashCommand(arg)
+        else
+            ns.Print(L.UNKNOWN_COMMAND)
+        end
+        return
+    end
+
     if cmd == "status" then
         local schema = (ns.db and ns.db.schemaVersion) or DB_SCHEMA_VERSION
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
@@ -611,6 +661,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         if ns.TradeManager and ns.TradeManager.Init then
             ns.TradeManager.Init()
+        end
+        if ns.ReagentManager and ns.ReagentManager.Init then
+            ns.ReagentManager.Init()
         end
         if ns.Settings and ns.Settings.Init then
             ns.Settings.Init()

@@ -44,6 +44,7 @@ Diese Liste wächst mit dem Projekt mit und wird bei Refactoring-Passes abgearbe
 - **`Core/BuffScanner.lua`:** `ScanGroup` unterstützt jetzt neben Klassentabellen auch Prädikat-Filterfunktionen `function(unit, classFile)`; zusätzlich `ScanDeadGroupMembers()` für alle Rez-Klassen (Druide, Priester, Paladin, Schamane).
 - **`Core/FlyoutMenu.lua`:** Unterstützt reine Modus-Optionen (`selectOnly = true`) ohne Zaubercast (z. B. Dornen-Modus „Aus“).
 - **`Core/SpecInspector.lua`:** Sprachunabhängige Gruppen-Rollen- & Talentbaum-Erkennung über WoW Forevers live verifizierte **`C_Traits`**-API (`skillLineID`-basiert inkl. `spent == nil -> 0`-Handling, gedrosseltem `NotifyInspect`, `InspectFrame`-Guard, 60s-Cache, `IsTank`-Helfer). Genutzt von `Modules/Paladin.lua` (Segen-Prioritäten inkl. Krieger ohne Gruppenrolle) und `Modules/Druid.lua` (Dornen-Tank-Modus); künftig auch für Magier-Handel (Hybrid-Specs) und weitere Klassen nutzbar.
+- **`Core/ReagentManager.lua`:** Klassenübergreifende Reagenzien-Überwachung, individuell schaltbare Warn-Trigger (visuell, Unterschreiten, Hauptstadt, Post-Cast), thematisierter verschiebbarer Warn-Toast sowie Händler-Top-Up (Auto Top-Up + 1-Klick-Button am `MerchantFrame`). Angebunden über die optionale Modul-Methode `GetReagentSpecs(core)` in `Modules/Mage.lua`, `Modules/Paladin.lua` und `Modules/Druid.lua`.
 
 ### Offene mittelfristige Kandidaten
 - *(aktuell keine offenen Duplikate; neue Kandidaten bei Bedarf hier ergänzen)*

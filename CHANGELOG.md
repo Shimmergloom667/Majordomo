@@ -3,6 +3,24 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.7.0] - 2026-12-22
+
+### Core & UI (Reagenzien-Vorräte, Warnungen & Händler-Top-Up)
+- **Neues klassenübergreifendes Kernmodul `Core/ReagentManager.lua`:**
+  - **Händler-Nachkauf (Top-Up):** Füllt beim Öffnen eines passenden Händlers fehlende Reagenzien bis zum konfigurierten Zielbestand auf – wahlweise vollautomatisch (**Auto Top-Up**, standardmäßig *aus*, Shift beim Ansprechen überspringt einmalig) und/oder über einen **1-Klick-Nachkauf-Button** direkt am `MerchantFrame` (inkl. Kosten-/Mengen-Tooltip).
+  - Empirisch gegen WoW Forever `1.60.1.71542` abgesichert: kauft strikt nur reine Gold-Items (`not hasExtendedCost`), rechnet Bezahlbarkeit selbst gegen `GetMoney()`, berücksichtigt Verkaufspackungen (`pack > 1`, z. B. 20er-Packs bei *Symbol of Kings*), stückelt über `GetMerchantItemMaxStack` und prüft freie Taschenplätze inkl. angefangener Teilstacks.
+  - **Individuell schaltbare Vorrats-Warnungen:** Visuelle Hervorhebung (Button-Rand, Tooltip, Footer), einmalige Warnung beim Unterschreiten der Schwelle, gebündelte Erinnerung beim Betreten einer Hauptstadt (`uiMapID` + Forever-Fallback über `IsResting()` + Trade-Channel) sowie Warnung nach jedem Reagenz-Cast unterhalb der Schwelle (`UNIT_SPELLCAST_SUCCEEDED`, auch im Kampf aktiv).
+  - **Flexible Ausgabekanäle & Majordomo-Toast:** Chat-Ausgabe und Bildschirm-Meldung getrennt konfigurierbar (`Aus` | `Toast` | `Banner` via `RaidWarningUtil` | `Info-Text` via `UIErrorsFrame`). Der eigene Majordomo-Toast nutzt das aktive Theme (`Modern` / `Blizzard` / `EllesmereUI`), zeigt Item-Icon und farbigen Akzentrand, lässt sich frei verschieben und direkt aus den Einstellungen testen.
+- **Settings-Fenster mit Tabs (`Core/Settings.lua`, `Core/Init.lua`, Schema v9):**
+  - Aufgeräumte Tab-Navigation **`Allgemein`** | **`Vorräte`** im Einstellungsfenster (nicht-destruktive `MajordomoDB`-Migration auf Schema v9).
+  - Im Tab `Vorräte` lassen sich alle Händler- & Warn-Elemente einzeln schalten sowie pro gelerntem Reagenz Warnschwelle und Zielbestand (frei oder per Schnellbutton `Aus` / `1x` / `2x` Stack) einstellen; zusätzlich `/md reagents [autobuy|test|reset]`.
+
+### Klassenmodule & Tests
+- **Mage (`Modules/Mage.lua`):** Überwacht & kauft Teleportrunen (`17031`), Portalrunen (`17032`) sowie neu **Arcane Powder (`17020`)** für *Arcane Brilliance*.
+- **Paladin (`Modules/Paladin.lua`):** Überwacht & kauft *Symbol of Kings* (`21177`, 20er-Pack / 100er-Stack) und *Symbol of Divinity* (`17033`), sobald die jeweiligen Zauber gelernt sind.
+- **Druid (`Modules/Druid.lua`):** Überwacht & kauft das aktive *Gift of the Wild*-Reagenz (`17021`/`17026`) und den aktuellen *Rebirth*-Samen (`17034`–`17038`).
+- **Tests & i18n:** Vollständige `enUS`/`deDE`-Übersetzung (273 Keys), neue Unit-Test-Suite `tests/ReagentManager_test.lua` und erweiterter Modul-Vertragstest (`GetReagentSpecs`) in `tests/ModuleContract_test.lua`.
+
 ## [0.6.0] - 2026-12-21
 
 ### Core & UI (Skalierbarkeit, Layout & Auswahlmenüs)

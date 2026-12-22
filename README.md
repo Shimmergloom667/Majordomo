@@ -12,7 +12,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
 - Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; automatische Talentbaum-Erkennung über `Core/SpecInspector` / `C_Traits`).
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
-- Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
+- **Vorrats-Warnungen & Händler-Nachkauf (klassenübergreifend):** Individuell schaltbare Warnungen bei niedrigen Reagenzien (visuell, beim Unterschreiten, beim Betreten einer Hauptstadt, nach Casts unter Schwelle) über Chat sowie eigenen verschiebbaren Majordomo-Toast / Banner / Info-Text; Top-Up am Händler per 1-Klick-Button oder optionalem Auto Top-Up (Standard aus, Shift überspringt; Mage-Runen & Arcane Powder, Paladin-Symbole, Druiden-Beeren/Wurzeln/Samen)
+- Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
 
@@ -26,6 +27,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md minimap` – Minimap-Button ein-/ausblenden
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
+- `/md reagents [autobuy|test|reset]` – Reagenzien-Status anzeigen, Händler-Auto-Top-Up umschalten, Warn-Toast testen oder Toast-Position zurücksetzen
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
@@ -36,7 +38,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v8), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v9), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
@@ -46,7 +48,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/SecureButtons.lua` – `SecureActionButtonTemplate`-Fabrik (`AnyDown`/`AnyUp`, numerische Spell-IDs, Alt+Drag)
 - `Core/FlyoutMenu.lua` – Generische Auswahlmenüs (`radial`, `flyout`, `expand`) mit echten Secure-Buttons
 - `Core/TradeManager.lua` – `TRADE_SHOW`-Automatik, Whisper-Trigger-Tracking und manueller TradeFrame-Button
-- `Core/Settings.lua` – Einstellungsfenster für Look, Menü-Stil, Mini-Leisten-Layout, Minimap-Button, Handel und Buff-Schwelle
+- `Core/ReagentManager.lua` – Klassenübergreifende Vorrats-Überwachung, Warn-Trigger (Unterschreiten, Hauptstadt, Cast), verschiebbarer Warn-Toast, Händler-Top-Up (`MERCHANT_SHOW`) und 1-Klick-Button am `MerchantFrame`
+- `Core/Settings.lua` – Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`) für Look, Menü-Stil, Mini-Leisten-Layout, Minimap-Button, Handel, Buff-Schwelle und Reagenzien-Verwaltung
 - `Core/MinimapButton.lua` – Minimap-Button (nutzt `LibDBIcon-1.0`/`LibDataBroker-1.1` falls vorhanden, sonst eigener Minimap-Button + Blizzard Addon Compartment)
 - `Media/Icon.tga` – Eigenes 128×128-Icon für Minimap-Button und In-Game-AddOn-Liste (`## IconTexture`)
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
