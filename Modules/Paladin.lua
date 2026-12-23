@@ -190,6 +190,7 @@ do
                                 isVisible = true,
                                 isExpiring = isExpiring,
                                 remaining = info.remaining or 0,
+                                expirationTime = info.expirationTime or 0,
                                 blessingKey = key,
                             }
                             result.missingUnits[#result.missingUnits + 1] = entry
@@ -702,6 +703,7 @@ function paladinModule.GetActionDescriptors(core)
         reminderIcon = 1328548
         reminderUnit = st.oathTank
         furyState.badge = ""
+        furyState.timer = nil
         if not st.oathTank then
             furyState.statusText, furyState.borderState, furyState.statusColor = L.PALADIN_OATH_TANK_UNKNOWN, "warn", C.warn
         elseif not st.oathInfo then
@@ -719,6 +721,7 @@ function paladinModule.GetActionDescriptors(core)
         reminderSpell = nil
         furyState.statusText, furyState.borderState, furyState.statusColor = L.PALADIN_SPEC_UNKNOWN, "warn", C.warn
         furyState.badge = ""
+        furyState.timer = nil
     end
 
     return {
@@ -765,6 +768,7 @@ function paladinModule.GetActionDescriptors(core)
             statusText = blessingState.statusText,
             statusColor = blessingState.statusColor,
             borderState = blessingState.borderState,
+            timer = blessingState.timer,
             options = blessingOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and opt.key and paladinModule.spells.blessings[opt.key] then
@@ -820,6 +824,7 @@ function paladinModule.GetActionDescriptors(core)
             statusText = furyState.statusText,
             statusColor = furyState.statusColor,
             borderState = furyState.borderState,
+            timer = furyState.timer,
             onRightClick = function()
                 if st.ownSpec == "protection" then
                     paladinModule.ToggleRighteousFuryTracking(core)

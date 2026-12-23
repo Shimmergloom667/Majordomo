@@ -32,11 +32,16 @@ assert(sbMissing.borderState == "alert" and sbMissing.badge == "!" and sbMissing
 local sbOptional = AU.EvaluateSelfBuff(env.ns, { spellID = 467 }, { active = false, needsRefresh = true }, { optional = true })
 assert(sbOptional.borderState == "normal" and sbOptional.badge == "" and sbOptional.statusText == L.LABEL_OPTIONAL_OFF)
 
-local sbWarn = AU.EvaluateSelfBuff(env.ns, { spellID = 467 }, { active = true, needsRefresh = true, remaining = 120 })
+local sbWarn = AU.EvaluateSelfBuff(env.ns, { spellID = 467 }, { active = true, needsRefresh = true, remaining = 120, expirationTime = 1120 })
 assert(sbWarn.borderState == "warn" and sbWarn.badge == "2m")
+assert(sbWarn.timer and sbWarn.timer.expirationTime == 1120 and sbWarn.timer.statusBase == L.LABEL_ACTIVE)
 
-local sbOk = AU.EvaluateSelfBuff(env.ns, { spellID = 467 }, { active = true, needsRefresh = false, remaining = 600 })
+local sbOk = AU.EvaluateSelfBuff(env.ns, { spellID = 467 }, { active = true, needsRefresh = false, remaining = 600, expirationTime = 1600 })
 assert(sbOk.borderState == "ok" and sbOk.badge == "10m")
+assert(sbOk.timer and sbOk.timer.expirationTime == 1600 and sbOk.timer.statusBase == L.LABEL_ACTIVE)
+
+local sbPerm = AU.EvaluateSelfBuff(env.ns, { spellID = 465 }, { active = true, needsRefresh = false, remaining = math.huge, expirationTime = 0 })
+assert(sbPerm.borderState == "ok" and sbPerm.badge == "" and sbPerm.timer == nil, "Permanent buffs must not attach a countdown timer")
 
 -- 3. EvaluateGroupBuff
 local gbUnlearned = AU.EvaluateGroupBuff(env.ns, nil, nil)
@@ -89,10 +94,14 @@ local buffedScan = {
     missingCount = 0,
     missingUnits = {},
     playerRemaining = 1800,
+    playerExpirationTime = 2800,
     minRemaining = 1200,
+    minExpirationTime = 2200,
 }
 local gbOk = AU.EvaluateGroupBuff(env.ns, { spellID = 1126 }, buffedScan)
 assert(gbOk.borderState == "ok" and gbOk.badge == "30m" and string.find(gbOk.statusText, L.LABEL_ALL_BUFFED, 1, true))
+assert(gbOk.timer and gbOk.timer.expirationTime == 2800 and gbOk.timer.statusBase == L.LABEL_ALL_BUFFED)
+assert(gbOthersOnly.timer == nil, "Group buff with missing units must not attach a countdown timer")
 
 -- 4. AppendGroupMissingTooltip
 local lines = {}
@@ -134,5 +143,24 @@ lines = {}
 AU.AppendGroupMissingTooltip(mockTip, expiringOnlyScan)
 assert(string.find(lines[1], "Expiring", 1, true), "Tooltip header must say Expiring")
 assert(string.find(lines[2], "(1m)", 1, true), "Tooltip entry must show remaining duration")
+
+-- 6. Tooltip uses live expirationTime - GetTime() when available
+env.clock = 1000
+local liveExpiringScan = {
+    totalEligible = 1,
+    missingCount = 1,
+    actuallyMissingCount = 0,
+    expiringCount = 1,
+    missingUnits = {
+        { unit = "player", name = "Testplayer", isVisible = true, isExpiring = true, remaining = 55, expirationTime = 1055 },
+    },
+    nextUnit = "player",
+    nextUnitName = "Testplayer",
+    nextUnitVisible = true,
+}
+env.clock = 1012 -- 43s remaining live
+lines = {}
+AU.AppendGroupMissingTooltip(mockTip, liveExpiringScan)
+assert(string.find(lines[2], "(43s)", 1, true), "Tooltip should compute live remaining seconds from expirationTime, got: " .. tostring(lines[2]))
 
 print("ActionUtil tests passed")
