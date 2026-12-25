@@ -71,6 +71,40 @@ function BuffScanner.GetEffectiveThreshold(thresholdSeconds, durationSeconds)
     return threshold
 end
 
+-- Returns every matching aura, including its caster token, or nil for an incomplete scan.
+function BuffScanner.GetUnitBuffsWithSource(unit, validSpellIdSet)
+    if ns.IsInCombat() or type(unit) ~= "string" or type(validSpellIdSet) ~= "table"
+        or not UnitExists or not UnitExists(unit)
+        or not (C_UnitAuras and type(C_UnitAuras.GetBuffDataByIndex) == "function") then
+        return nil
+    end
+    local result = {}
+    local now = GetTime and GetTime() or 0
+    for idx = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, unit, idx)
+        if not ok or IsSecret(aura) then return nil end
+        if not aura then return result end
+        local okFields, spellId, source, expiration, duration = pcall(function()
+            return aura.spellId, aura.sourceUnit, aura.expirationTime, aura.duration
+        end)
+        if not okFields or IsSecret(spellId) or type(spellId) ~= "number" then return nil end
+        if validSpellIdSet[spellId] then
+            if IsSecret(source) or type(source) ~= "string" or source == ""
+                or IsSecret(expiration) or type(expiration) ~= "number"
+                or IsSecret(duration) or (duration ~= nil and type(duration) ~= "number") then
+                return nil
+            end
+            result[#result + 1] = {
+                spellId = spellId,
+                sourceUnit = source,
+                remaining = expiration == 0 and math.huge or math.max(0, expiration - now),
+                duration = duration or 0,
+            }
+        end
+    end
+    return nil
+end
+
 -- Checks if unit has any buff matching validSpellIdSet.
 -- Strictly returns nil when in combat lockdown (C_UnitAuras throws in combat in Forever 16001).
 function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)

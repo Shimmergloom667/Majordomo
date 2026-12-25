@@ -15,17 +15,19 @@ local inRaid = false
 local inGroup = true
 local invisible = {}
 local inspectUnit
+local raidCount = 0
 
 function GetLocale() return "enUS" end
 function GetTime() return clock end
 function IsInGroup() return inGroup end
 function IsInRaid() return inRaid end
 function GetNumSubgroupMembers() return 4 end
+function GetNumGroupMembers() return raidCount end
 function UnitExists(unit) return units[unit] ~= nil end
 function UnitClass(unit) return units[unit].class, units[unit].class end
 function UnitName(unit) return units[unit].name end
 function UnitGUID(unit) return units[unit].guid end
-function UnitIsUnit(first, second) return units[first].guid == units[second].guid end
+function UnitIsUnit(first, second) return units[first] ~= nil and units[second] ~= nil and units[first].guid == units[second].guid end
 function UnitGroupRolesAssigned(unit) return units[unit].role or "NONE" end
 function UnitIsVisible(unit) return not invisible[unit] end
 function UnitIsDeadOrGhost(unit) return units[unit].dead or false end
@@ -75,8 +77,8 @@ local paladin = ns.activeModule
 paladin.OnInitialize(ns)
 local cfg = ns.db.moduleConfig.PALADIN
 
-local function buff(unit, id, remaining)
-    buffs[unit] = { { spellId = id, expirationTime = clock + (remaining or 600) } }
+local function buff(unit, id, remaining, source)
+    buffs[unit] = { { spellId = id, expirationTime = clock + (remaining or 600), sourceUnit = source or "player" } }
 end
 
 local function blessing()
@@ -94,7 +96,7 @@ action = blessing()
 assert(action.unit == "party1" and action.spellID == 19740, "rogue needs Might")
 buff("party1", 20217)
 action = blessing()
-assert(action.unit == "party1" and action.spellID == 19740, "wrong blessing is not sufficient")
+assert(action.unit == "party2" and action.spellID == 20217, "own unexpired blessing is kept")
 buff("party1", 19740)
 action = blessing()
 assert(action.unit == "party2" and action.spellID == 20217, "warrior tank needs Kings")
@@ -187,10 +189,12 @@ inCombat = true
 assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) == nil, "combat scan is blocked")
 inCombat = false
 inRaid = true
-assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) == nil, "raid keeps existing behavior")
+units.raid1, units.raid2 = units.player, units.party1
+raidCount = 2
+assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) ~= nil, "raid uses priority blessing logic")
 inRaid = false
 units.party4.class = "PALADIN"
-assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) == nil, "multiple paladins keep existing behavior")
+assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) ~= nil, "multiple paladins use priority blessing logic")
 units.party4.class = "MAGE"
 
 local cases = {
@@ -335,5 +339,104 @@ units.party1.guid = "new-member-guid"
 units.party1.role = "DAMAGER"
 assert(not reminder().spellID, "a stored selection does not follow a reused party slot")
 units.party1.guid = originalGuid
+
+units.player.dead, units.party2.dead, units.party3.dead, units.party4.dead = true, true, true, true
+units.party1.class, units.party1.role, units.party1.dead = "ROGUE", "DAMAGER", false
+units.party2.class = "PALADIN"
+local sets = {
+    MIGHT = { [19740] = true, [25782] = true },
+    WISDOM = { [19742] = true, [25894] = true },
+    KINGS = { [20217] = true, [25898] = true },
+}
+local learned = { MIGHT = { spellID = 19740 }, WISDOM = { spellID = 19742 }, KINGS = { spellID = 20217 } }
+local function scan()
+    return assert(ns.PaladinBlessings.Scan(ns, cfg, learned, sets, 300))
+end
+buff("party1", 19740, 600, "party2")
+local result = scan()
+assert(result.nextBlessingKey == "KINGS", "foreign preferred blessing selects the next free blessing")
+buffs.party1[2] = { spellId = 25898, expirationTime = clock + 600, sourceUnit = "party2" }
+result = scan()
+assert(result.nextBlessingKey == "WISDOM", "foreign greater blessing occupies its family")
+buffs.party1[3] = { spellId = 19742, expirationTime = clock + 600, sourceUnit = "party2" }
+result = scan()
+assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSING_ALL_COVERED,
+    "all foreign blessings produce a warning instead of a cast")
+buff("party1", 20217, 600)
+result = scan()
+assert(not result.nextUnit and #result.problems == 0, "fresh own lower-priority blessing is preserved")
+buff("party1", 20217, 10)
+result = scan()
+assert(result.nextBlessingKey == "MIGHT" and result.expiringCount == 1,
+    "expiring own blessing permits the best free blessing")
+buffs.party1[2] = { spellId = 19740, expirationTime = clock + 600, sourceUnit = "party2" }
+result = scan()
+assert(result.nextBlessingKey == "KINGS", "expiring own blessing is refreshed when the better blessing is foreign")
+buff("party1", 19740, 600)
+buffs.party1[1].sourceUnit = nil
+result = scan()
+assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSING_SCAN_FAILED,
+    "an unknown caster never triggers a guessed blessing")
+buffs.party1[1].sourceUnit = "not-a-unit"
+assert(not scan().nextUnit, "an unavailable caster never triggers a guessed blessing")
+buff("party1", 19740, 600, "party3")
+assert(not scan().nextUnit, "a non-paladin caster must not be mistaken for another paladin")
+buff("party1", 19740, 600, "party2")
+learned.KINGS = nil
+result = scan()
+assert(not result.nextUnit and string.find(result.problems[1].reason, "not learned", 1, true),
+    "an unlearned next priority does not silently fall back")
+learned.KINGS = { spellID = 20217 }
+inRaid, raidCount = true, 2
+units.raid1, units.raid2 = units.player, units.party1
+buffs.raid2 = buffs.party1
+result = scan()
+assert(result.nextUnit == "raid2" and result.nextBlessingKey == "KINGS",
+    "raid uses the same caster-aware priorities with the raid unit as target")
+units.target = units.party1
+units.party1.class = "WARRIOR"
+assert(ns.PaladinBlessings.SetSpec(ns, cfg, "target", "tank"), "raid target can receive a manual specialization")
+assert(ns.PaladinBlessings.SetSpec(ns, cfg, "raid2", "damage"), "raid unit can receive a manual specialization")
+assert(not ns.PaladinBlessings.SetSpec(ns, cfg, "raid3", "damage"), "raid unit outside the roster is rejected")
+
+inRaid = false
+local spellIds = { MIGHT = 19740, WISDOM = 19742, KINGS = 20217 }
+local priorityCases = {
+    { "WARRIOR", "tank", "KINGS", "MIGHT", "WISDOM" },
+    { "WARRIOR", "damage", "MIGHT", "KINGS", "WISDOM" },
+    { "PALADIN", "holy", "WISDOM", "KINGS", "MIGHT" },
+    { "PALADIN", "protection", "KINGS", "WISDOM", "MIGHT" },
+    { "PALADIN", "retribution", "KINGS", "MIGHT", "WISDOM" },
+    { "HUNTER", nil, "KINGS", "MIGHT", "WISDOM" },
+    { "ROGUE", nil, "MIGHT", "KINGS", "WISDOM" },
+    { "PRIEST", nil, "WISDOM", "KINGS", "MIGHT" },
+    { "MAGE", nil, "WISDOM", "KINGS", "MIGHT" },
+    { "WARLOCK", nil, "KINGS", "WISDOM", "MIGHT" },
+    { "SHAMAN", "restoration", "WISDOM", "KINGS", "MIGHT" },
+    { "SHAMAN", "elemental", "WISDOM", "KINGS", "MIGHT" },
+    { "SHAMAN", "enhancement", "MIGHT", "KINGS", "WISDOM" },
+    { "DRUID", "restoration", "WISDOM", "KINGS", "MIGHT" },
+    { "DRUID", "balance", "WISDOM", "KINGS", "MIGHT" },
+    { "DRUID", "feral", "KINGS", "MIGHT", "WISDOM" },
+}
+for _, case in ipairs(priorityCases) do
+    units.party1.class, units.party1.role = case[1], "NONE"
+    cfg.blessingSpecializations["party1-guid"] = case[2]
+    buff("party1", spellIds[case[3]], 600, "party2")
+    assert(scan().nextBlessingKey == case[4], "incorrect second priority for " .. case[1])
+    buffs.party1[2] = { spellId = spellIds[case[4]], expirationTime = clock + 600, sourceUnit = "party2" }
+    assert(scan().nextBlessingKey == case[5], "incorrect third priority for " .. case[1])
+end
+
+units.party1.class, units.party1.role = "ROGUE", "DAMAGER"
+cfg.blessingSpecializations["party1-guid"] = nil
+buff("party1", 19740, 600, "party2")
+action = blessing()
+assert(action.unit == "party1" and action.spellID == 20217,
+    "main button offers Kings when another paladin supplies Might")
+buffs.party1[1].sourceUnit = nil
+action = blessing()
+assert(not action.spellID and string.find(action.statusText, "buff scan unavailable", 1, true),
+    "main button does not cast when the caster cannot be read")
 
 print("Paladin blessing tests passed")

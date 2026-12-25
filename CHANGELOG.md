@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## Unreleased
+
+- Paladin: Segen in Gruppen und Raids anhand der bestätigten Klassen-/Skillungs-
+  Prioritäten auswählen; fremde normale und große Segen belegen ihre Familie.
+  Eigene Segen bleiben bis zur Auffrischungsschwelle erhalten. Bei unlesbarem
+  Urheber oder vollständig belegten Familien wird nicht geraten.
+- Manuelle Skillungszuordnung unterstützt Raidmitglieder. Buff-Urhebererkennung
+  über `sourceUnit` und Gruppen-/Raidverhalten müssen noch live geprüft werden.
+
 ## [0.7.0] - 2026-12-22
 
 ### Core & UI (Reagenzien-Vorräte, Warnungen & Händler-Top-Up)

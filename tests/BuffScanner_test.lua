@@ -14,6 +14,7 @@ local wisdomSet = { [19742] = true }
 env.inCombat = true
 env.auraApiCalls = 0
 assert(BuffScanner.GetUnitBuffInfo("player", intSet) == nil)
+assert(BuffScanner.GetUnitBuffsWithSource("player", intSet) == nil)
 assert(BuffScanner.ScanSelf(intSet, 300) == nil)
 assert(BuffScanner.ScanGroup(intSet, nil, 300) == nil)
 assert(BuffScanner.ScanGroupByClass({ MAGE = wisdomSet }, mightSet, 300) == nil)
@@ -45,6 +46,19 @@ env.buffs.player = { { spellId = secretToken, expirationTime = 1500 } }
 assert(BuffScanner.GetUnitBuffInfo("player", intSet, true) == nil, "strict mode must return nil on secret spellId")
 local nonStrict = BuffScanner.GetUnitBuffInfo("player", intSet, false)
 assert(nonStrict and nonStrict.active == false, "non-strict mode skips secret entry cleanly")
+
+env.buffs.player = {
+    { spellId = 1459, expirationTime = 1500, duration = 600, sourceUnit = "player" },
+    { spellId = 1460, expirationTime = 0, duration = 0, sourceUnit = "party1" },
+}
+local sourced = BuffScanner.GetUnitBuffsWithSource("player", intSet)
+assert(#sourced == 2 and sourced[1].sourceUnit == "player" and sourced[1].remaining == 500
+    and sourced[2].sourceUnit == "party1" and sourced[2].remaining == math.huge,
+    "source scan returns all matching casters and durations")
+env.buffs.player[2].sourceUnit = secretToken
+assert(BuffScanner.GetUnitBuffsWithSource("player", intSet) == nil, "secret caster invalidates source scan")
+env.buffs.player[2].sourceUnit = nil
+assert(BuffScanner.GetUnitBuffsWithSource("player", intSet) == nil, "missing caster invalidates source scan")
 
 -- 4. ScanGroup: respects eligibleClassSet, ignores dead/offline, prefers visible over out-of-range
 env.buffs = {}

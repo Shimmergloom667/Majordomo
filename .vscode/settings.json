@@ -15,7 +15,11 @@
         "NUM_BAG_SLOTS",
         "GameFontHighlight",
         "TradeFrame",
-        "InspectFrame"
+j        "InspectFrame",
+        "MerchantFrame",
+        "RaidWarningFrame",
+        "UIErrorsFrame",
+        "RaidNotice_AddMessage"
     ],
     "files.encoding": "utf8",
     "files.eol": "\n",

@@ -160,7 +160,7 @@ local enUS = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Toggle Righteous Fury reminder (tank mode)",
-    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
+    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|raid1-40|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
     HELP_PALADIN_OATH = "/md oath target|auto - Select a group tank or restore automatic selection",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Blessing",
@@ -185,6 +185,7 @@ local enUS = {
     PALADIN_BLESSING_UNKNOWN_SPEC = "unknown specialization; use /md blessing",
     PALADIN_BLESSING_UNLEARNED = "%s not learned",
     PALADIN_BLESSING_SCAN_FAILED = "buff scan unavailable",
+    PALADIN_BLESSING_ALL_COVERED = "all supported blessings are supplied by others",
     PALADIN_BLESSING_NO_TARGET = "No eligible group members",
     PALADIN_BLESSING_PROBLEM = "%s: %s",
     PALADIN_BLESSING_SPEC_SET = "Blessing specialization for %s set to %s.",
@@ -454,7 +455,7 @@ local deDE = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Zorn-der-Gerechtigkeit-Hinweis (Tank-Modus) umschalten",
-    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
+    HELP_PALADIN_BLESSING_SPEC = "/md blessing player|party1-4|raid1-40|target tank|damage|holy|protection|retribution|elemental|enhancement|restoration|balance|feral|auto",
     HELP_PALADIN_OATH = "/md oath target|auto - Gruppentank auswählen oder automatische Auswahl nutzen",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Segen",
@@ -479,6 +480,7 @@ local deDE = {
     PALADIN_BLESSING_UNKNOWN_SPEC = "Spezialisierung unklar; nutze /md blessing",
     PALADIN_BLESSING_UNLEARNED = "%s nicht gelernt",
     PALADIN_BLESSING_SCAN_FAILED = "Buff-Scan nicht verfügbar",
+    PALADIN_BLESSING_ALL_COVERED = "alle unterstützten Segen sind von anderen vergeben",
     PALADIN_BLESSING_NO_TARGET = "Keine verfügbaren Gruppenmitglieder",
     PALADIN_BLESSING_PROBLEM = "%s: %s",
     PALADIN_BLESSING_SPEC_SET = "Segen-Spezialisierung für %s auf %s gesetzt.",

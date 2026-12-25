@@ -26,15 +26,18 @@ do
     ns.PaladinBlessings = PaladinBlessings
 
     local priorities = {
-        WARRIOR = { tank = "KINGS", damage = "MIGHT" },
-        PALADIN = { holy = "WISDOM", protection = "KINGS", retribution = "KINGS" },
-        HUNTER = { default = "KINGS" },
-        ROGUE = { default = "MIGHT" },
-        PRIEST = { default = "WISDOM" },
-        SHAMAN = { restoration = "WISDOM", elemental = "WISDOM", enhancement = "MIGHT" },
-        MAGE = { default = "WISDOM" },
-        WARLOCK = { default = "KINGS" },
-        DRUID = { restoration = "WISDOM", balance = "WISDOM", feral = "KINGS" },
+        WARRIOR = { tank = { "KINGS", "MIGHT", "WISDOM" }, damage = { "MIGHT", "KINGS", "WISDOM" } },
+        PALADIN = { holy = { "WISDOM", "KINGS", "MIGHT" }, protection = { "KINGS", "WISDOM", "MIGHT" },
+            retribution = { "KINGS", "MIGHT", "WISDOM" } },
+        HUNTER = { default = { "KINGS", "MIGHT", "WISDOM" } },
+        ROGUE = { default = { "MIGHT", "KINGS", "WISDOM" } },
+        PRIEST = { default = { "WISDOM", "KINGS", "MIGHT" } },
+        SHAMAN = { restoration = { "WISDOM", "KINGS", "MIGHT" }, elemental = { "WISDOM", "KINGS", "MIGHT" },
+            enhancement = { "MIGHT", "KINGS", "WISDOM" } },
+        MAGE = { default = { "WISDOM", "KINGS", "MIGHT" } },
+        WARLOCK = { default = { "KINGS", "WISDOM", "MIGHT" } },
+        DRUID = { restoration = { "WISDOM", "KINGS", "MIGHT" }, balance = { "WISDOM", "KINGS", "MIGHT" },
+            feral = { "KINGS", "MIGHT", "WISDOM" } },
     }
 
     local roleSpecs = {
@@ -84,7 +87,10 @@ do
     end
 
     function PaladinBlessings.SetSpec(core, cfg, unit, spec)
-        if unit ~= "player" and unit ~= "target" and not string.match(unit, "^party[1-4]$") then
+        local raidIndex = tonumber(string.match(unit, "^raid(%d+)$"))
+        local raidCount = IsInRaid and IsInRaid() and GetNumGroupMembers and GetNumGroupMembers()
+        if unit ~= "player" and unit ~= "target" and not string.match(unit, "^party[1-4]$")
+            and not (raidIndex and type(raidCount) == "number" and raidIndex >= 1 and raidIndex <= raidCount) then
             return false
         end
         if not UnitExists or not UnitExists(unit) or not UnitClass then return false end
@@ -95,6 +101,12 @@ do
                     if UnitExists(member) and UnitIsUnit(unit, member) then
                         inParty = true
                         break
+                    end
+                    if not inParty and type(raidCount) == "number" then
+                        for i = 1, raidCount do
+                            local member = "raid" .. i
+                            if UnitExists(member) and UnitIsUnit(unit, member) then inParty = true; break end
+                        end
                     end
                 end
             end
@@ -124,24 +136,7 @@ do
     end
 
     function PaladinBlessings.Scan(core, cfg, knownBlessings, blessingSets, threshold)
-        if core.IsInCombat() or not (IsInGroup and IsInGroup())
-            or (IsInRaid and IsInRaid()) or not GetNumSubgroupMembers then
-            return nil
-        end
-        local count = GetNumSubgroupMembers()
-        if type(count) ~= "number" or count < 1 or count > 4 then return nil end
-
-        local units = { "player" }
-        for i = 1, count do units[#units + 1] = "party" .. i end
-        local paladins = 0
-        for i = 1, #units do
-            if not UnitExists(units[i]) then return nil end
-            local _, classFile = UnitClass(units[i])
-            if not classFile then return nil end
-            if classFile == "PALADIN" then paladins = paladins + 1 end
-        end
-        if paladins ~= 1 then return nil end
-
+        if core.IsInCombat() or not (IsInGroup and IsInGroup()) then return nil end
         local result = {
             totalEligible = 0,
             missingCount = 0,
@@ -153,43 +148,117 @@ do
             playerActuallyMissing = false,
             playerExpiring = false,
         }
+        local units = {}
+        if IsInRaid and IsInRaid() then
+            local count = GetNumGroupMembers and GetNumGroupMembers()
+            if type(count) ~= "number" or count < 1 then
+                result.problems[1] = { name = "raid", reason = ns.L.PALADIN_BLESSING_SCAN_FAILED }
+                return result
+            end
+            units[1] = "player"
+            for i = 1, count do
+                local unit = "raid" .. i
+                if not (UnitIsUnit and UnitIsUnit(unit, "player")) then
+                    units[#units + 1] = unit
+                end
+            end
+        else
+            local count = GetNumSubgroupMembers and GetNumSubgroupMembers()
+            if type(count) ~= "number" or count < 1 or count > 4 then
+                result.problems[1] = { name = "party", reason = ns.L.PALADIN_BLESSING_SCAN_FAILED }
+                return result
+            end
+            units[1] = "player"
+            for i = 1, count do units[#units + 1] = "party" .. i end
+        end
+        local spellKeys = {}
+        for key, set in pairs(blessingSets) do
+            for spellID in pairs(set) do spellKeys[spellID] = key end
+        end
+
         for i = 1, #units do
             local unit = units[i]
-            if (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
+            if UnitExists(unit) and (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
                 and (not UnitIsConnected or UnitIsConnected(unit)) then
                 local _, classFile = UnitClass(unit)
                 local classPriorities = priorities[classFile]
                 local name = (UnitName and UnitName(unit)) or unit
                 local spec = classPriorities and not classPriorities.default and GetSpec(core, cfg, unit, classFile)
-                local key = classPriorities and (classPriorities.default or (spec and classPriorities[spec]))
-                local inRange
-                if key and knownBlessings[key] then
-                    inRange = core.BuffScanner.IsUnitInRange(unit, knownBlessings[key].spellID, unit == "player")
-                else
-                    inRange = unit == "player" or (UnitIsVisible and UnitIsVisible(unit))
-                end
+                local order = classPriorities and (classPriorities.default or (spec and classPriorities[spec]))
                 local problem
-                if not key then
+                local key, ownAura, foreign = nil, nil, {}
+                if not order then
                     problem = ns.L.PALADIN_BLESSING_UNKNOWN_SPEC
-                elseif not knownBlessings[key] then
-                    problem = string.format(ns.L.PALADIN_BLESSING_UNLEARNED, ns.L[ns.activeModule.spells.blessings[key].labelKey])
-                elseif not inRange then
+                elseif unit ~= "player" and not (UnitIsVisible and UnitIsVisible(unit)) then
                     problem = ns.L.LABEL_OUT_OF_RANGE
                 else
-                    local info = core.BuffScanner.GetUnitBuffInfo(unit, blessingSets[key], true)
-                    if not info then
+                    local auras = core.BuffScanner.GetUnitBuffsWithSource(unit, spellKeys)
+                    if not auras then
                         problem = ns.L.PALADIN_BLESSING_SCAN_FAILED
                     else
+                        for _, aura in ipairs(auras) do
+                            local ok, isOwn = false, nil
+                            if type(UnitIsUnit) == "function" and UnitExists(aura.sourceUnit) then
+                                ok, isOwn = pcall(UnitIsUnit, aura.sourceUnit, "player")
+                            end
+                            local isSecret = core.IsSecret and core.IsSecret(isOwn)
+                            if not core.IsSecret and type(issecretvalue) == "function" then
+                                local checked, secret = pcall(issecretvalue, isOwn)
+                                isSecret = not checked or secret
+                            end
+                            if not ok or isSecret or type(isOwn) ~= "boolean" then
+                                problem = ns.L.PALADIN_BLESSING_SCAN_FAILED
+                                break
+                            elseif isOwn then
+                                local fresh = aura.remaining == math.huge
+                                    or aura.remaining >= core.BuffScanner.GetEffectiveThreshold(threshold, aura.duration)
+                                local previousFresh = ownAura and (ownAura.remaining == math.huge
+                                    or ownAura.remaining >= core.BuffScanner.GetEffectiveThreshold(threshold, ownAura.duration))
+                                if not ownAura or (fresh and not previousFresh)
+                                    or (fresh == previousFresh and aura.remaining > ownAura.remaining) then
+                                    ownAura = aura
+                                end
+                            else
+                                local classOK, _, sourceClass = pcall(UnitClass, aura.sourceUnit)
+                                local secretClass = core.IsSecret and core.IsSecret(sourceClass)
+                                if not core.IsSecret and type(issecretvalue) == "function" then
+                                    local checked, secret = pcall(issecretvalue, sourceClass)
+                                    secretClass = not checked or secret
+                                end
+                                if not classOK or secretClass or sourceClass ~= "PALADIN" then
+                                    problem = ns.L.PALADIN_BLESSING_SCAN_FAILED
+                                    break
+                                end
+                                foreign[spellKeys[aura.spellId]] = true
+                            end
+                        end
+                    end
+                    if not problem then
+                        local ownFresh = ownAura and (ownAura.remaining == math.huge
+                            or ownAura.remaining >= core.BuffScanner.GetEffectiveThreshold(threshold, ownAura.duration))
+                        if not ownFresh then
+                            for _, candidate in ipairs(order) do
+                                if not foreign[candidate] then key = candidate; break end
+                            end
+                        end
+                        if not ownFresh and not key then
+                            problem = ns.L.PALADIN_BLESSING_ALL_COVERED
+                        elseif key and not knownBlessings[key] then
+                            problem = string.format(ns.L.PALADIN_BLESSING_UNLEARNED, ns.L[ns.activeModule.spells.blessings[key].labelKey])
+                        elseif key and not core.BuffScanner.IsUnitInRange(unit, knownBlessings[key].spellID, unit == "player") then
+                            problem = ns.L.LABEL_OUT_OF_RANGE
+                        end
+                    end
+                    if not problem then
                         result.totalEligible = result.totalEligible + 1
-                        local effThreshold = core.BuffScanner.GetEffectiveThreshold(threshold, info.duration)
-                        local isExpiring = info.active and true or false
-                        if not info.active or (info.remaining ~= math.huge and info.remaining < effThreshold) then
+                        if key then
+                            local isExpiring = ownAura ~= nil
                             local entry = {
                                 unit = unit,
                                 name = name,
                                 isVisible = true,
                                 isExpiring = isExpiring,
-                                remaining = info.remaining or 0,
+                                remaining = ownAura and ownAura.remaining or 0,
                                 blessingKey = key,
                             }
                             result.missingUnits[#result.missingUnits + 1] = entry
@@ -217,6 +286,8 @@ do
                 if problem then
                     result.problems[#result.problems + 1] = { name = name, reason = problem }
                 end
+            elseif not UnitExists(unit) then
+                result.problems[#result.problems + 1] = { name = unit, reason = ns.L.PALADIN_BLESSING_SCAN_FAILED }
             end
         end
         return result
@@ -411,6 +482,9 @@ function paladinModule.OnInitialize(core)
         blessingLists[#blessingLists + 1] = ranks
         blessingSetByKey[key] = core.SpellUtil.BuildSpellIdSet({ ranks })
     end
+    for _, spellID in ipairs({ 25782, 25916 }) do blessingSetByKey.MIGHT[spellID] = true end
+    for _, spellID in ipairs({ 25894, 25918 }) do blessingSetByKey.WISDOM[spellID] = true end
+    blessingSetByKey.KINGS[25898] = true
     allBlessingsSet = core.SpellUtil.BuildSpellIdSet(blessingLists)
 
     furyValidSet = core.SpellUtil.BuildSpellIdSet({ paladinModule.spells.righteousFury })

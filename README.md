@@ -10,7 +10,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Auswahlmenüs per Rechtsklick** in 3 wählbaren Stilen (`Radial`, lineares `Flyout` mit wählbarer Ausklapprichtung & Randüberwachung, `Expand-Bar`): Linksklick zaubert & wählt aus, Rechtsklick wählt nur als Standard
 - **3 wählbare Looks:** `Modern`, `Blizzard` (klassischer Puristen-Look) und `EllesmereUI` (über die offizielle `EllesmereUI.RegisterSkin`-API)
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
-- Paladin: Für Gruppen mit einem Paladin wird pro Gruppenmitglied der Segen der höchsten Priorität vorgeschlagen; gewirkt wird per Klick (Spell-IDs gegen Forever-DB2 1.60.1.71542 geprüft; automatische Talentbaum-Erkennung über `Core/SpecInspector` / `C_Traits`).
+- Paladin: Für Gruppen- und Raidmitglieder wird ein Segen anhand von Klasse, Skillung und vorhandenen Segen vorgeschlagen; gewirkt wird per Klick.
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
 - **Vorrats-Warnungen & Händler-Nachkauf (klassenübergreifend):** Individuell schaltbare Warnungen bei niedrigen Reagenzien (visuell, beim Unterschreiten, beim Betreten einer Hauptstadt, nach Casts unter Schwelle) über Chat sowie eigenen verschiebbaren Majordomo-Toast / Banner / Info-Text; Top-Up am Händler per 1-Klick-Button oder optionalem Auto Top-Up (Standard aus, Shift überspringt; Mage-Runen & Arcane Powder, Paladin-Symbole, Druiden-Beeren/Wurzeln/Samen)
 - Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
@@ -31,7 +31,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
-- `/md blessing <player|party1-4|target> <Spezialisierung|auto>` – Paladin-Segen-Zuordnung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
+- `/md blessing <player|party1-4|raid1-40|target> <Spezialisierung|auto>` – Paladin-Spezialisierung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
 - `/md thorns [self|tank|all|off]` – Zielmodus für Dornen wechseln oder zyklisch durchschalten (Druid)
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
@@ -54,7 +54,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Media/Icon.tga` – Eigenes 128×128-Icon für Minimap-Button und In-Game-AddOn-Liste (`## IconTexture`)
 - `Core/UI.lua` – Klassenunabhängiges Vollfenster / Mini-Leiste
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
-- `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen mit einem Paladin
+- `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen und Raids
 - `Modules/Druid.lua` – Mal/Gabe der Wildnis, Dornen (Zielmodi), Wiederbelebung (`Revive`/`Rebirth` + Samen) und Teleport: Mondlichtung
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
@@ -65,8 +65,24 @@ Spieler gespeichert; `auto` entfernt sie. Das Addon nutzt zugewiesene Gruppenrol
 und versucht bei Bedarf eine Inspect-Abfrage. Deren Ergebnis basiert auf dem
 Talentbaum mit den meisten Punkten und kann manuell korrigiert werden. Bei
 unbekannter Spezialisierung, fehlender Sichtbarkeit, fehlgeschlagenem Buff-Scan
-oder nicht gelerntem bestem Segen erfolgt ein Hinweis statt eines Ersatzsegens.
-Raids und Gruppen mit mehreren Paladinen behalten vorerst das bisherige Verhalten.
+oder nicht gelerntem bestverfügbarem Segen erfolgt ein Hinweis statt einer Annahme.
+Für Gruppen und Raids gilt folgende feste Reihenfolge:
+
+| Klasse / Skillung | Segen: höchste bis niedrigste Priorität |
+|---|---|
+| Krieger Tank | Könige → Macht → Weisheit |
+| Krieger Schaden, Schurke, Schamane Verstärkung | Macht → Könige → Weisheit |
+| Paladin Heilig, Priester, Magier, Schamane Elementar/Wiederherstellung, Druide Gleichgewicht/Wiederherstellung | Weisheit → Könige → Macht |
+| Paladin Schutz, Hexenmeister | Könige → Weisheit → Macht |
+| Paladin Vergeltung, Jäger, Druide Wildheit | Könige → Macht → Weisheit |
+
+Ein aktiver eigener Segen bleibt bis zur Auffrischungsschwelle bestehen. Danach
+wird der beste Segen vorgeschlagen, dessen Familie nicht bereits durch einen
+anderen Paladin belegt ist. Normale und große Segen belegen dieselbe Familie;
+gewirkt werden weiterhin nur normale Segen. Sind alle Familien belegt oder ist
+der Urheber nicht lesbar, erscheint ein Hinweis statt eines Vorschlags. Die
+Erkennung des Urhebers über `sourceUnit` muss in WoW Forever noch live geprüft
+werden. Die Reihenfolge ist derzeit nicht pro Klasse einstellbar.
 
 Die Erinnerung für Zorn der Gerechtigkeit warnt nur bei Schutz-Skillung, wenn
 sie mit `/md fury` aktiviert ist. Bei Heilig wird stattdessen Oath of Light auf
