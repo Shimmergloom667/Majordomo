@@ -23,21 +23,21 @@ env.inCombat = false
 
 -- 2. ScanSelf: missing, active, expiring, permanent (expirationTime == 0 -> math.huge)
 local sMissing = BuffScanner.ScanSelf(intSet, 300)
-assert(sMissing.active == false and sMissing.needsRefresh == true)
+assert(sMissing.active == false and sMissing.needsRefresh == true and sMissing.expirationTime == 0)
 
 env:SetBuff("player", 1460, 120) -- 2 min remaining (< 300 threshold)
 local sExpiring = BuffScanner.ScanSelf(intSet, 300)
-assert(sExpiring.active == true and sExpiring.needsRefresh == true and sExpiring.remaining == 120 and sExpiring.spellId == 1460)
+assert(sExpiring.active == true and sExpiring.needsRefresh == true and sExpiring.remaining == 120 and sExpiring.expirationTime == 1120 and sExpiring.spellId == 1460)
 
 env.buffs.player = {}
 env:SetBuff("player", 23028, 1800) -- 30 min remaining
 local sOk = BuffScanner.ScanSelf(intSet, 300)
-assert(sOk.active == true and sOk.needsRefresh == false and sOk.remaining == 1800)
+assert(sOk.active == true and sOk.needsRefresh == false and sOk.remaining == 1800 and sOk.expirationTime == 2800)
 
 env.buffs.player = {}
 env:SetBuff("player", 1459, math.huge) -- permanent aura (expirationTime = 0)
 local sPerm = BuffScanner.ScanSelf(intSet, 300)
-assert(sPerm.active == true and sPerm.needsRefresh == false and sPerm.remaining == math.huge)
+assert(sPerm.active == true and sPerm.needsRefresh == false and sPerm.remaining == math.huge and sPerm.expirationTime == 0)
 
 -- 3. Secret values in strict vs non-strict mode
 local secretToken = {}
@@ -76,7 +76,7 @@ assert(grp.totalEligible == 3, "Warrior (non-mana) and dead Druid must be exclud
 assert(grp.missingCount == 2, "FarPriest and NearLock missing; got " .. tostring(grp.missingCount))
 assert(grp.nextUnit == "party3" and grp.nextUnitName == "NearLock" and grp.nextUnitVisible == true,
     "Must prioritize visible unit over out-of-range unit")
-assert(grp.playerRemaining == 1800 and grp.playerMissing == false)
+assert(grp.playerRemaining == 1800 and grp.playerExpirationTime == 2800 and grp.minExpirationTime == 2800 and grp.playerMissing == false)
 
 -- 5. ScanGroupByClass: different expected buff sets per class
 env.buffs = {}
@@ -146,7 +146,7 @@ local thornsExp = BuffScanner.ScanGroup(thornsSet, nil, 300)
 assert(thornsExp.missingCount == 2 and thornsExp.actuallyMissingCount == 0 and thornsExp.expiringCount == 2,
     "Both units have Thorns active and expiring, not actually missing")
 assert(thornsExp.playerActuallyMissing == false and thornsExp.playerExpiring == true)
-assert(thornsExp.missingUnits[1].isExpiring == true and thornsExp.missingUnits[1].remaining == 118)
+assert(thornsExp.missingUnits[1].isExpiring == true and thornsExp.missingUnits[1].remaining == 118 and thornsExp.missingUnits[1].expirationTime == 1118)
 
 -- 9. Real spell range check (C_Spell.IsSpellInRange) + self-first priority in raids
 env.inGroup = true

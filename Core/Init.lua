@@ -692,6 +692,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
                     ns.RequestRefresh("TIMER")
                 end
             end)
+            C_Timer.NewTicker(0.5, function()
+                if ns.activeModule and ns.db and ns.db.ui and ns.db.ui.shown and ns.UI and ns.UI.UpdateTimers then
+                    ns.UI.UpdateTimers()
+                end
+            end)
         end
 
         ns.RequestRefresh("ADDON_LOADED")

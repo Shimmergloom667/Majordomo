@@ -44,6 +44,16 @@ function ActionUtil.EvaluateItemStock(spell, count, lowThreshold)
     }
 end
 
+local function MakeTimer(expirationTime, statusBase)
+    if type(expirationTime) == "number" and expirationTime > 0 then
+        return {
+            expirationTime = expirationTime,
+            statusBase = statusBase,
+        }
+    end
+    return nil
+end
+
 -- Evaluates status, border, color, and badge for a self-buff action descriptor.
 -- opts: { optional = bool, optionalOffText = string, missingText = string }
 function ActionUtil.EvaluateSelfBuff(core, spell, scan, opts)
@@ -62,12 +72,14 @@ function ActionUtil.EvaluateSelfBuff(core, spell, scan, opts)
         local hasTimedDur = (dur ~= "" and dur ~= "--")
         local statusText = hasTimedDur and string.format("%s (%s)", L.LABEL_ACTIVE, dur) or L.LABEL_ACTIVE
         local badge = hasTimedDur and dur or ""
+        local timer = hasTimedDur and MakeTimer(scan.expirationTime, L.LABEL_ACTIVE) or nil
         if scan.needsRefresh then
             return {
                 borderState = "warn",
                 statusColor = ActionUtil.COLORS.warn,
                 statusText = statusText,
                 badge = badge,
+                timer = timer,
             }
         end
         return {
@@ -75,6 +87,7 @@ function ActionUtil.EvaluateSelfBuff(core, spell, scan, opts)
             statusColor = ActionUtil.COLORS.ok,
             statusText = statusText,
             badge = badge,
+            timer = timer,
         }
     end
 
@@ -155,19 +168,33 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
         }
     end
 
-    local rem = groupScan and (groupScan.playerRemaining or groupScan.minRemaining) or nil
+    local rem = nil
+    local expTime = nil
+    if groupScan then
+        if groupScan.playerRemaining ~= nil then
+            rem = groupScan.playerRemaining
+            expTime = groupScan.playerExpirationTime
+        else
+            rem = groupScan.minRemaining
+            expTime = groupScan.minExpirationTime
+        end
+    end
     local dur = rem and core.FormatDuration(rem) or ""
+    local hasTimedDur = (dur ~= "" and dur ~= "--")
     local isSolo = (not groupScan) or ((groupScan.totalEligible or 1) <= 1)
     local baseText = isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED
-    local statusText = (dur ~= "") and string.format("%s (%s)", baseText, dur) or baseText
+    local statusText = hasTimedDur and string.format("%s (%s)", baseText, dur) or baseText
+    local badge = hasTimedDur and dur or ""
+    local timer = hasTimedDur and MakeTimer(expTime, baseText) or nil
 
     return {
         unit = "player",
         borderState = "ok",
         statusColor = ActionUtil.COLORS.ok,
         statusText = statusText,
-        badge = dur,
+        badge = badge,
         badgeColor = nil,
+        timer = timer,
     }
 end
 
@@ -192,8 +219,14 @@ function ActionUtil.AppendGroupMissingTooltip(tooltip, groupScan, opts)
         for idx = 1, limit do
             local entry = units[idx]
             local suffix = ""
-            if entry.isExpiring and type(entry.remaining) == "number" and entry.remaining > 0 and ns.FormatDuration then
-                suffix = " (" .. ns.FormatDuration(entry.remaining) .. ")"
+            if entry.isExpiring and ns.FormatDuration then
+                local rem = entry.remaining
+                if type(entry.expirationTime) == "number" and entry.expirationTime > 0 and GetTime then
+                    rem = math.max(0, entry.expirationTime - GetTime())
+                end
+                if type(rem) == "number" and rem > 0 then
+                    suffix = " (" .. ns.FormatDuration(rem) .. ")"
+                end
             end
             if not entry.isVisible then
                 suffix = suffix .. " (" .. L.LABEL_OUT_OF_RANGE .. ")"

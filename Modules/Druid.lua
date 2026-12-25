@@ -452,6 +452,7 @@ function druidModule.GetActionDescriptors(core)
             statusText = wildState.statusText,
             statusColor = wildState.statusColor,
             borderState = wildState.borderState,
+            timer = wildState.timer,
             options = wildOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "SINGLE" or opt.key == "GROUP") then
@@ -493,6 +494,7 @@ function druidModule.GetActionDescriptors(core)
             statusText = thornsState.statusText,
             statusColor = thornsState.statusColor,
             borderState = thornsState.borderState,
+            timer = thornsState.timer,
             options = thornsOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and VALID_THORNS_MODES[opt.key] then
@@ -627,6 +629,8 @@ function druidModule.GetSummaryStatus(core)
                     return {
                         text = string.format("%s: %s", L.LABEL_DRUID_THORNS, core.FormatDuration(st.selfThorns.remaining)),
                         color = C.warn,
+                        timer = (type(st.selfThorns.expirationTime) == "number" and st.selfThorns.expirationTime > 0)
+                            and { expirationTime = st.selfThorns.expirationTime, prefix = L.LABEL_DRUID_THORNS } or nil,
                     }
                 end
                 return {

@@ -481,6 +481,7 @@ function mageModule.GetActionDescriptors(core)
             statusText = armorState.statusText,
             statusColor = armorState.statusColor,
             borderState = armorState.borderState,
+            timer = armorState.timer,
             options = armorOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "FROST" or opt.key == "MAGE") then
@@ -512,6 +513,7 @@ function mageModule.GetActionDescriptors(core)
             statusText = intState.statusText,
             statusColor = intState.statusColor,
             borderState = intState.borderState,
+            timer = intState.timer,
             options = intOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "SINGLE" or opt.key == "GROUP") then
@@ -599,6 +601,8 @@ function mageModule.GetSummaryStatus(core)
             return {
                 text = string.format("%s: %s", L.LABEL_ARMOR, core.FormatDuration(armorScan.remaining)),
                 color = C.warn,
+                timer = (type(armorScan.expirationTime) == "number" and armorScan.expirationTime > 0)
+                    and { expirationTime = armorScan.expirationTime, prefix = L.LABEL_ARMOR } or nil,
             }
         end
         return {

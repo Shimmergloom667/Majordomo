@@ -60,12 +60,26 @@ local footerBar = nil
 local footerBg = nil
 local footerSep = nil
 local footerText = nil
+local footerTimer = nil -- { expirationTime = number, prefix = string|nil, lastBucket = number }
 local announceBtn = nil
 local autoTradeCheck = nil
 
 local actionButtons = {} -- list of { key, button, rowFrame, titleFS, statusFS, section }
 local sectionHeaders = {}
 local lastAnnounceTime = 0
+
+-- Maps a duration in seconds to a discrete bucket matching ns.FormatDuration output.
+-- Allows UI.UpdateTimers() to skip string formatting and SetText when nothing changed.
+local function GetDurationBucket(seconds)
+    if seconds <= 0 then
+        return 0
+    elseif seconds >= 3600 then
+        return 3600000 + math.floor(seconds / 3600)
+    elseif seconds >= 60 then
+        return 60000 + math.floor(seconds / 60)
+    end
+    return math.floor(seconds)
+end
 
 local function CreateTinyHeaderButton(parent, label, tooltipText, onClick)
     local btn = ns.Theme.CreateThemedButton(parent, 18, 18, label, onClick)
@@ -729,6 +743,7 @@ function UI.Refresh()
         byKey[descriptors[i].key] = descriptors[i]
     end
 
+    local now = GetTime and GetTime() or 0
     local visibilityChanged = false
     for i = 1, #actionButtons do
         local item = actionButtons[i]
@@ -760,6 +775,16 @@ function UI.Refresh()
             end
             item.button:SetTopBadge(desc.topBadge)
 
+            if type(desc.timer) == "table" and type(desc.timer.expirationTime) == "number" and desc.timer.expirationTime > 0 then
+                item.timer = desc.timer
+                item.timerBadgeColor = desc.badgeColor
+                item.lastTimerBucket = GetDurationBucket(math.max(0, desc.timer.expirationTime - now))
+            else
+                item.timer = nil
+                item.timerBadgeColor = nil
+                item.lastTimerBucket = nil
+            end
+
             local hasOptions = type(desc.options) == "table" and #desc.options > 0
             item.button:SetHasMenu(hasOptions)
             if hasOptions then
@@ -771,6 +796,10 @@ function UI.Refresh()
             end
 
             item.button.tooltipBuilder = desc.tooltipBuilder
+        else
+            item.timer = nil
+            item.timerBadgeColor = nil
+            item.lastTimerBucket = nil
         end
     end
     if visibilityChanged then ApplyLayoutMode() end
@@ -786,6 +815,7 @@ function UI.Refresh()
 
     if footerText then
         if ns.IsInCombat() then
+            footerTimer = nil
             UI.UpdateCombatIndicator(true)
         elseif type(ns.activeModule.GetSummaryStatus) == "function" then
             local summary = ns.activeModule.GetSummaryStatus(ns)
@@ -795,9 +825,69 @@ function UI.Refresh()
             else
                 footerText:SetTextColor(0.55, 0.85, 0.65)
             end
+            if summary and type(summary.timer) == "table" and type(summary.timer.expirationTime) == "number" and summary.timer.expirationTime > 0 then
+                footerTimer = {
+                    expirationTime = summary.timer.expirationTime,
+                    prefix = summary.timer.prefix,
+                    lastBucket = GetDurationBucket(math.max(0, summary.timer.expirationTime - now)),
+                }
+            else
+                footerTimer = nil
+            end
         else
+            footerTimer = nil
             footerText:SetText(L.LABEL_READY)
             footerText:SetTextColor(0.55, 0.85, 0.65)
+        end
+    end
+end
+
+-- Lightweight display-only countdown update using cached expirationTime timestamps.
+-- Performs zero aura/bag/spellbook API calls and is safe during InCombatLockdown().
+function UI.UpdateTimers()
+    if not mainFrame or not (ns.db and ns.db.ui and ns.db.ui.shown) then
+        return
+    end
+    local now = GetTime and GetTime() or 0
+    for i = 1, #actionButtons do
+        local item = actionButtons[i]
+        local t = item.timer
+        if t and item.visible ~= false then
+            local rem = t.expirationTime - now
+            if rem < 0 then
+                rem = 0
+            end
+            local bucket = GetDurationBucket(rem)
+            if bucket ~= item.lastTimerBucket then
+                item.lastTimerBucket = bucket
+                local dur = ns.FormatDuration(rem)
+                local bc = item.timerBadgeColor
+                if bc then
+                    item.button:SetBadge(dur, bc[1], bc[2], bc[3])
+                else
+                    item.button:SetBadge(dur)
+                end
+                if item.statusFS and t.statusBase then
+                    item.statusFS:SetText(string.format("%s (%s)", t.statusBase, dur))
+                end
+            end
+        end
+    end
+
+    if footerText and footerTimer and (not ns.IsInCombat()) then
+        local rem = footerTimer.expirationTime - now
+        if rem < 0 then
+            rem = 0
+        end
+        local bucket = GetDurationBucket(rem)
+        if bucket ~= footerTimer.lastBucket then
+            footerTimer.lastBucket = bucket
+            local dur = ns.FormatDuration(rem)
+            if footerTimer.prefix then
+                footerText:SetText(string.format("%s: %s", footerTimer.prefix, dur))
+            else
+                footerText:SetText(dur)
+            end
         end
     end
 end
@@ -812,6 +902,9 @@ function UI.SetShown(shown)
     end
     ns.db.ui.shown = shown and true or false
     ApplyLayoutMode()
+    if ns.db.ui.shown then
+        UI.UpdateTimers()
+    end
 end
 
 function UI.ToggleShown()

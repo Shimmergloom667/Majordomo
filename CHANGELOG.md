@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.7.1] - 2026-12-23
+
+### Core & UI (Sekundengenaue Buff-Restlaufzeiten)
+- **Leichtgewichtiger Core-Countdown-Ticker (`Core/BuffScanner.lua`, `Core/ActionUtil.lua`, `Core/UI.lua`, `Core/Init.lua`):**
+  - Buff-Restlaufzeiten behalten ihr kompaktes Format (`1h`, `29m`, unter 60s `59s` … `0s`), aktualisieren sich jetzt aber sekundengenau (inkl. exaktem Minutenwechsel und ohne übersprungene Sekunden).
+  - Nutzt die beim Scan bereits bekannte `expirationTime` über einen reinen Anzeige-Tick (`0.5s`) ohne zusätzliche Aura-, Taschen- oder Zauberbuch-Abfragen und schreibt nur bei echtem Anzeigewechsel (`GetDurationBucket`) – dadurch praktisch null CPU-/Speicherlast.
+  - Zählt die Button-Timer auch während `InCombatLockdown()` sauber weiter, ohne `C_UnitAuras` aufzurufen oder den `Kampf: pausiert`-Footer zu überschreiben.
+  - Gruppen-Tooltips (`AppendGroupMissingTooltip`) berechnen ablaufende Restzeiten beim Hovern ebenfalls live aus `expirationTime`.
+- **Klassenmodule & Tests:** Durchgereicht für alle Klassenmodule (`Modules/Mage.lua`, `Modules/Druid.lua`, `Modules/Paladin.lua` inkl. Footer-Warnungen); neue Unit-Test-Suite `tests/UITimers_test.lua` sowie erweiterte Tests in `tests/BuffScanner_test.lua` und `tests/ActionUtil_test.lua`.
+
 ## Unreleased
 
 - Paladin: Segen in Gruppen und Raids anhand der bestätigten Klassen-/Skillungs-
