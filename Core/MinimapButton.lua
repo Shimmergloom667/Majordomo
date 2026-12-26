@@ -268,7 +268,7 @@ local function SetupButton()
         end
     end
 
-    -- Zero-dependency GPLv3-clean fallback: standard Minimap child button + native Addon Compartment.
+    -- Zero-dependency fallback: standard Minimap child button + native Addon Compartment.
     CreateStandaloneButton()
     RegisterAddonCompartment()
 end

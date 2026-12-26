@@ -112,4 +112,5 @@ Dieses Addon wird im Wesentlichen **agentisch mit KI-Coding-Agenten** entwickelt
 
 ## Lizenz
 
-Veröffentlicht unter der **GNU General Public License v3.0 (GPLv3)** – siehe [LICENSE](LICENSE). Forks und Weiterentwicklungen sind ausdrücklich willkommen, solange sie ebenfalls offen unter GPLv3 bleiben.
+**All Rights Reserved** – Copyright © 2026 the Majordomo authors. Siehe [LICENSE](LICENSE).
+Der Lua-Code liegt gemäß Blizzards Add-On-Richtlinien kostenlos und offen lesbar vor; Kopieren, Modifizieren, Forken oder Weiterverbreiten ohne vorherige schriftliche Zustimmung ist nicht gestattet. (Frühere bis einschließlich v0.7.1 unter GPLv3 veröffentlichte Releases behalten für bestehende Kopien ihre ursprüngliche Lizenz.)
