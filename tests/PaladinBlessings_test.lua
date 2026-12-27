@@ -369,6 +369,9 @@ buff("party1", 20217, 10)
 result = scan()
 assert(result.nextBlessingKey == "MIGHT" and result.expiringCount == 1,
     "expiring own blessing permits the best free blessing")
+assert(result.missingUnits[1] and result.missingUnits[1].remaining == 10
+    and result.missingUnits[1].expirationTime == clock + 10,
+    "expiring own blessing preserves remaining and expirationTime")
 buffs.party1[2] = { spellId = 19740, expirationTime = clock + 600, sourceUnit = "party2" }
 result = scan()
 assert(result.nextBlessingKey == "KINGS", "expiring own blessing is refreshed when the better blessing is foreign")

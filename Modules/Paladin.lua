@@ -102,10 +102,13 @@ do
                         inParty = true
                         break
                     end
-                    if not inParty and type(raidCount) == "number" then
-                        for i = 1, raidCount do
-                            local member = "raid" .. i
-                            if UnitExists(member) and UnitIsUnit(unit, member) then inParty = true; break end
+                end
+                if not inParty and type(raidCount) == "number" then
+                    for i = 1, raidCount do
+                        local raidMember = "raid" .. i
+                        if UnitExists(raidMember) and UnitIsUnit(unit, raidMember) then
+                            inParty = true
+                            break
                         end
                     end
                 end
@@ -258,8 +261,8 @@ do
                                 name = name,
                                 isVisible = true,
                                 isExpiring = isExpiring,
-                                remaining = info.remaining or 0,
-                                expirationTime = info.expirationTime or 0,
+                                remaining = (ownAura and ownAura.remaining) or 0,
+                                expirationTime = (ownAura and ownAura.expirationTime) or 0,
                                 blessingKey = key,
                             }
                             result.missingUnits[#result.missingUnits + 1] = entry

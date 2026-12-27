@@ -98,6 +98,7 @@ function BuffScanner.GetUnitBuffsWithSource(unit, validSpellIdSet)
                 spellId = spellId,
                 sourceUnit = source,
                 remaining = expiration == 0 and math.huge or math.max(0, expiration - now),
+                expirationTime = expiration == 0 and 0 or expiration,
                 duration = duration or 0,
             }
         end
