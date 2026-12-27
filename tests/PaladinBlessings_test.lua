@@ -163,6 +163,9 @@ C_Traits = {
     end,
 }
 clock = 200
+for _, callback in ipairs(timers) do callback() end
+timers = {}
+inspectUnit = nil
 blessing()
 assert(inspectUnit == "party1", "ambiguous player is inspected")
 frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
