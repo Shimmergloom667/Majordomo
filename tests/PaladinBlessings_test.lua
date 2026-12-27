@@ -76,6 +76,9 @@ assert(loadfile("Modules" .. sep .. "Paladin.lua"))("Majordomo", ns)
 local paladin = ns.activeModule
 paladin.OnInitialize(ns)
 local cfg = ns.db.moduleConfig.PALADIN
+cfg.blessingSpecializations["party1-guid"] = "combat"
+cfg.blessingSpecializations["party3-guid"] = "discipline"
+cfg.blessingSpecializations["party4-guid"] = "arcane"
 
 local function buff(unit, id, remaining, source)
     buffs[unit] = { { spellId = id, expirationTime = clock + (remaining or 600), sourceUnit = source or "player" } }
@@ -198,14 +201,15 @@ assert(ns.PaladinBlessings.Scan(ns, cfg, {}, {}, 300) ~= nil, "multiple paladins
 units.party4.class = "MAGE"
 
 local cases = {
-    { "WARRIOR", "damage", 19740 }, { "WARRIOR", "tank", 20217 },
-    { "PALADIN", "retribution", 20217 }, { "PALADIN", "protection", 20217 },
-    { "PALADIN", "holy", 19742 }, { "HUNTER", nil, 20217 },
-    { "ROGUE", nil, 19740 }, { "PRIEST", nil, 19742 },
+    { "WARRIOR", "arms", 19740 }, { "WARRIOR", "protection", 20217 },
+    { "PALADIN", "retribution", 19740 }, { "PALADIN", "protection", 20217 },
+    { "PALADIN", "holy", 19742 }, { "HUNTER", "beastmastery", 19740 },
+    { "ROGUE", "combat", 19740 }, { "PRIEST", "holy", 19742 },
     { "SHAMAN", "restoration", 19742 }, { "SHAMAN", "elemental", 19742 },
-    { "SHAMAN", "enhancement", 19740 }, { "MAGE", nil, 19742 },
-    { "WARLOCK", nil, 20217 }, { "DRUID", "restoration", 19742 },
-    { "DRUID", "balance", 19742 }, { "DRUID", "feral", 20217 },
+    { "SHAMAN", "enhancement", 19740 }, { "MAGE", "fire", 19742 },
+    { "WARLOCK", "affliction", 20217 }, { "DRUID", "restoration", 19742 },
+    { "DRUID", "balance", 19742 }, { "DRUID", "feraldps", 19740 },
+    { "DRUID", "feraltank", 20217 },
 }
 units.party2.dead, units.party3.dead, units.party4.dead = true, true, true
 for _, case in ipairs(cases) do
@@ -343,6 +347,7 @@ units.party1.guid = originalGuid
 units.player.dead, units.party2.dead, units.party3.dead, units.party4.dead = true, true, true, true
 units.party1.class, units.party1.role, units.party1.dead = "ROGUE", "DAMAGER", false
 units.party2.class = "PALADIN"
+cfg.blessingSpecializations["party1-guid"] = "combat"
 local sets = {
     MIGHT = { [19740] = true, [25782] = true },
     WISDOM = { [19742] = true, [25894] = true },
@@ -357,11 +362,8 @@ local result = scan()
 assert(result.nextBlessingKey == "KINGS", "foreign preferred blessing selects the next free blessing")
 buffs.party1[2] = { spellId = 25898, expirationTime = clock + 600, sourceUnit = "party2" }
 result = scan()
-assert(result.nextBlessingKey == "WISDOM", "foreign greater blessing occupies its family")
-buffs.party1[3] = { spellId = 19742, expirationTime = clock + 600, sourceUnit = "party2" }
-result = scan()
 assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSING_ALL_COVERED,
-    "all foreign blessings produce a warning instead of a cast")
+    "both supported foreign blessings produce a warning instead of a third blessing")
 buff("party1", 20217, 600)
 result = scan()
 assert(not result.nextUnit and #result.problems == 0, "fresh own lower-priority blessing is preserved")
@@ -405,22 +407,24 @@ assert(not ns.PaladinBlessings.SetSpec(ns, cfg, "raid3", "damage"), "raid unit o
 inRaid = false
 local spellIds = { MIGHT = 19740, WISDOM = 19742, KINGS = 20217 }
 local priorityCases = {
-    { "WARRIOR", "tank", "KINGS", "MIGHT", "WISDOM" },
-    { "WARRIOR", "damage", "MIGHT", "KINGS", "WISDOM" },
-    { "PALADIN", "holy", "WISDOM", "KINGS", "MIGHT" },
-    { "PALADIN", "protection", "KINGS", "WISDOM", "MIGHT" },
-    { "PALADIN", "retribution", "KINGS", "MIGHT", "WISDOM" },
-    { "HUNTER", nil, "KINGS", "MIGHT", "WISDOM" },
-    { "ROGUE", nil, "MIGHT", "KINGS", "WISDOM" },
-    { "PRIEST", nil, "WISDOM", "KINGS", "MIGHT" },
-    { "MAGE", nil, "WISDOM", "KINGS", "MIGHT" },
-    { "WARLOCK", nil, "KINGS", "WISDOM", "MIGHT" },
-    { "SHAMAN", "restoration", "WISDOM", "KINGS", "MIGHT" },
-    { "SHAMAN", "elemental", "WISDOM", "KINGS", "MIGHT" },
-    { "SHAMAN", "enhancement", "MIGHT", "KINGS", "WISDOM" },
-    { "DRUID", "restoration", "WISDOM", "KINGS", "MIGHT" },
-    { "DRUID", "balance", "WISDOM", "KINGS", "MIGHT" },
-    { "DRUID", "feral", "KINGS", "MIGHT", "WISDOM" },
+    { "WARRIOR", "arms", "MIGHT", "KINGS" }, { "WARRIOR", "fury", "MIGHT", "KINGS" },
+    { "WARRIOR", "protection", "KINGS", "MIGHT" },
+    { "PALADIN", "holy", "WISDOM", "KINGS" }, { "PALADIN", "protection", "KINGS", "WISDOM" },
+    { "PALADIN", "retribution", "MIGHT", "KINGS" },
+    { "HUNTER", "beastmastery", "MIGHT", "KINGS" },
+    { "HUNTER", "marksmanship", "MIGHT", "KINGS" }, { "HUNTER", "survival", "MIGHT", "KINGS" },
+    { "ROGUE", "assassination", "MIGHT", "KINGS" }, { "ROGUE", "combat", "MIGHT", "KINGS" },
+    { "ROGUE", "subtlety", "MIGHT", "KINGS" },
+    { "PRIEST", "discipline", "WISDOM", "KINGS" }, { "PRIEST", "holy", "WISDOM", "KINGS" },
+    { "PRIEST", "shadow", "WISDOM", "KINGS" },
+    { "MAGE", "arcane", "WISDOM", "KINGS" }, { "MAGE", "fire", "WISDOM", "KINGS" },
+    { "MAGE", "frost", "WISDOM", "KINGS" },
+    { "WARLOCK", "affliction", "KINGS", "WISDOM" }, { "WARLOCK", "demonology", "KINGS", "WISDOM" },
+    { "WARLOCK", "destruction", "KINGS", "WISDOM" },
+    { "SHAMAN", "restoration", "WISDOM", "KINGS" }, { "SHAMAN", "elemental", "WISDOM", "KINGS" },
+    { "SHAMAN", "enhancement", "MIGHT", "KINGS" },
+    { "DRUID", "restoration", "WISDOM", "KINGS" }, { "DRUID", "balance", "WISDOM", "KINGS" },
+    { "DRUID", "feraldps", "MIGHT", "KINGS" }, { "DRUID", "feraltank", "KINGS", "MIGHT" },
 }
 for _, case in ipairs(priorityCases) do
     units.party1.class, units.party1.role = case[1], "NONE"
@@ -428,11 +432,13 @@ for _, case in ipairs(priorityCases) do
     buff("party1", spellIds[case[3]], 600, "party2")
     assert(scan().nextBlessingKey == case[4], "incorrect second priority for " .. case[1])
     buffs.party1[2] = { spellId = spellIds[case[4]], expirationTime = clock + 600, sourceUnit = "party2" }
-    assert(scan().nextBlessingKey == case[5], "incorrect third priority for " .. case[1])
+    local result = scan()
+    assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSING_ALL_COVERED,
+        "both supported foreign priorities must suppress a third blessing for " .. case[1])
 end
 
 units.party1.class, units.party1.role = "ROGUE", "DAMAGER"
-cfg.blessingSpecializations["party1-guid"] = nil
+cfg.blessingSpecializations["party1-guid"] = "combat"
 buff("party1", 19740, 600, "party2")
 action = blessing()
 assert(action.unit == "party1" and action.spellID == 20217,

@@ -26,58 +26,85 @@ do
     ns.PaladinBlessings = PaladinBlessings
 
     local priorities = {
-        WARRIOR = { tank = { "KINGS", "MIGHT", "WISDOM" }, damage = { "MIGHT", "KINGS", "WISDOM" } },
-        PALADIN = { holy = { "WISDOM", "KINGS", "MIGHT" }, protection = { "KINGS", "WISDOM", "MIGHT" },
-            retribution = { "KINGS", "MIGHT", "WISDOM" } },
-        HUNTER = { default = { "KINGS", "MIGHT", "WISDOM" } },
-        ROGUE = { default = { "MIGHT", "KINGS", "WISDOM" } },
-        PRIEST = { default = { "WISDOM", "KINGS", "MIGHT" } },
-        SHAMAN = { restoration = { "WISDOM", "KINGS", "MIGHT" }, elemental = { "WISDOM", "KINGS", "MIGHT" },
-            enhancement = { "MIGHT", "KINGS", "WISDOM" } },
-        MAGE = { default = { "WISDOM", "KINGS", "MIGHT" } },
-        WARLOCK = { default = { "KINGS", "WISDOM", "MIGHT" } },
-        DRUID = { restoration = { "WISDOM", "KINGS", "MIGHT" }, balance = { "WISDOM", "KINGS", "MIGHT" },
-            feral = { "KINGS", "MIGHT", "WISDOM" } },
+        WARRIOR = {
+            arms = { "MIGHT", "KINGS" }, fury = { "MIGHT", "KINGS" },
+            protection = { "KINGS", "MIGHT" },
+        },
+        PALADIN = {
+            holy = { "WISDOM", "KINGS" }, protection = { "KINGS", "WISDOM" },
+            retribution = { "MIGHT", "KINGS" },
+        },
+        HUNTER = {
+            beastmastery = { "MIGHT", "KINGS" }, marksmanship = { "MIGHT", "KINGS" },
+            survival = { "MIGHT", "KINGS" },
+        },
+        ROGUE = {
+            assassination = { "MIGHT", "KINGS" }, combat = { "MIGHT", "KINGS" },
+            subtlety = { "MIGHT", "KINGS" },
+        },
+        PRIEST = {
+            discipline = { "WISDOM", "KINGS" }, holy = { "WISDOM", "KINGS" },
+            shadow = { "WISDOM", "KINGS" },
+        },
+        SHAMAN = {
+            elemental = { "WISDOM", "KINGS" }, enhancement = { "MIGHT", "KINGS" },
+            restoration = { "WISDOM", "KINGS" },
+        },
+        MAGE = {
+            arcane = { "WISDOM", "KINGS" }, fire = { "WISDOM", "KINGS" },
+            frost = { "WISDOM", "KINGS" },
+        },
+        WARLOCK = {
+            affliction = { "KINGS", "WISDOM" }, demonology = { "KINGS", "WISDOM" },
+            destruction = { "KINGS", "WISDOM" },
+        },
+        DRUID = {
+            balance = { "WISDOM", "KINGS" }, feraldps = { "MIGHT", "KINGS" },
+            feraltank = { "KINGS", "MIGHT" }, restoration = { "WISDOM", "KINGS" },
+        },
     }
 
     local roleSpecs = {
-        WARRIOR = { TANK = "tank", DAMAGER = "damage" },
+        WARRIOR = { TANK = "protection" },
         PALADIN = { TANK = "protection", HEALER = "holy", DAMAGER = "retribution" },
         SHAMAN = { HEALER = "restoration" },
-        DRUID = { TANK = "feral", HEALER = "restoration" },
+        DRUID = { TANK = "feraltank", HEALER = "restoration" },
     }
 
-    -- Maps canonical talent tree specs from Core/SpecInspector to PaladinBlessings keys where they differ.
-    local talentSpecAlias = {
-        WARRIOR = { arms = "damage", fury = "damage", protection = "tank" },
+    local manualSpecAlias = {
+        WARRIOR = { tank = "protection", damage = "arms" },
+        DRUID = { feral = "feraldps" },
     }
 
     local function GetSpec(core, cfg, unit, classFile)
         local inspector = core.SpecInspector
         local guid = inspector and inspector.GetGuid(unit) or nil
         local manual = guid and cfg.blessingSpecializations[guid]
-        if manual and priorities[classFile][manual] then
-            return manual
-        end
-
         local role = inspector and inspector.GetAssignedRole(unit) or nil
-        if role and roleSpecs[classFile] and roleSpecs[classFile][role] then
-            return roleSpecs[classFile][role]
+        local aliasMap = manualSpecAlias[classFile]
+        local mappedManual = manual and ((aliasMap and aliasMap[manual]) or manual) or nil
+        if manual == "feral" and classFile == "DRUID" then
+            mappedManual = role == "TANK" and "feraltank" or "feraldps"
+        end
+        if mappedManual and priorities[classFile][mappedManual] then
+            return mappedManual
         end
 
-        if not inspector then
-            return nil
+        if inspector then
+            local talentSpec = inspector.GetUnitSpec(unit, classFile)
+            if talentSpec == "feral" and classFile == "DRUID" then
+                if role == "TANK" then
+                    return "feraltank"
+                elseif role == "DAMAGER" then
+                    return "feraldps"
+                end
+                return nil
+            end
+            if talentSpec and priorities[classFile][talentSpec] then
+                return talentSpec
+            end
         end
-        local talentSpec = inspector.GetUnitSpec(unit, classFile)
-        if not talentSpec then
-            return nil
-        end
-        local aliasMap = talentSpecAlias[classFile]
-        local mapped = (aliasMap and aliasMap[talentSpec]) or talentSpec
-        if priorities[classFile][mapped] then
-            return mapped
-        end
-        return nil
+        return role and roleSpecs[classFile] and roleSpecs[classFile][role] or nil
     end
 
     function PaladinBlessings.Init(core)
@@ -126,8 +153,14 @@ do
             end
             return true
         end
-        if not priorities[classFile][spec] or spec == "default" then return false end
-        cfg.blessingSpecializations[guid] = spec
+        local aliasMap = manualSpecAlias[classFile]
+        local normalized = (aliasMap and aliasMap[spec]) or spec
+        if classFile == "DRUID" and spec == "feral" then
+            local role = inspector and inspector.GetAssignedRole(unit) or nil
+            normalized = role == "TANK" and "feraltank" or "feraldps"
+        end
+        if not priorities[classFile][normalized] or normalized == "default" then return false end
+        cfg.blessingSpecializations[guid] = normalized
         return true
     end
 
@@ -186,8 +219,8 @@ do
                 local _, classFile = UnitClass(unit)
                 local classPriorities = priorities[classFile]
                 local name = (UnitName and UnitName(unit)) or unit
-                local spec = classPriorities and not classPriorities.default and GetSpec(core, cfg, unit, classFile)
-                local order = classPriorities and (classPriorities.default or (spec and classPriorities[spec]))
+                local spec = classPriorities and GetSpec(core, cfg, unit, classFile)
+                local order = classPriorities and spec and classPriorities[spec]
                 local problem
                 local key, ownAura, foreign = nil, nil, {}
                 if not order then
@@ -313,7 +346,7 @@ local paladinModule = {
         PALADIN = "KINGS",
         MAGE = "WISDOM",
         PRIEST = "WISDOM",
-        WARLOCK = "WISDOM",
+        WARLOCK = "KINGS",
         DRUID = "WISDOM",
         SHAMAN = "WISDOM",
     },
