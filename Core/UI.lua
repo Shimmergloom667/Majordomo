@@ -583,7 +583,9 @@ local function ApplyLayoutMode()
                         yOffset = yOffset - 6
                     end
                     shownSectionHeader = item.sectionHeader
-                    shownSectionHeader:ClearAllPoints()
+                    if shownSectionHeader.ClearAllPoints then
+                        shownSectionHeader:ClearAllPoints()
+                    end
                     shownSectionHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
                     shownSectionHeader:Show()
                     yOffset = yOffset - 16
@@ -614,7 +616,9 @@ local function ApplyLayoutMode()
 
         if groupHeaderFS then
             yOffset = yOffset - 6
-            groupHeaderFS:ClearAllPoints()
+            if groupHeaderFS.ClearAllPoints then
+                groupHeaderFS:ClearAllPoints()
+            end
             groupHeaderFS:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
             groupHeaderFS:Show()
             yOffset = yOffset - 20
