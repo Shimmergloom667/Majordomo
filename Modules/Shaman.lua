@@ -1710,4 +1710,96 @@ function shamanModule.HandleSlashCommand(core, cmd, arg)
     return false
 end
 
+function shamanModule.GetSettingsControls(core)
+    local cfg = GetConfig(core)
+    local setOpts = {}
+    for i = 1, #SET_ORDER do
+        local k = SET_ORDER[i]
+        setOpts[#setOpts + 1] = { id = k, label = L[SET_DEFS[k].labelKey] }
+    end
+    local imbueOpts = {}
+    for i = 1, #IMBUE_ORDER do
+        local k = IMBUE_ORDER[i]
+        imbueOpts[#imbueOpts + 1] = { id = k, label = L[shamanModule.spells.imbues[k].labelKey] }
+    end
+
+    return {
+        {
+            type = "choice",
+            key = "preferredSet",
+            section = L.SECTION_TOTEMS,
+            label = L.LABEL_SHAMAN_TOTEM_SET,
+            options = setOpts,
+            get = function()
+                return (cfg and cfg.preferredSet) or "ELEMENTS"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and SET_DEFS[val] then
+                    cfg.preferredSet = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredShield",
+            section = L.SECTION_BUFFS,
+            label = L.LABEL_SHAMAN_SHIELD,
+            options = {
+                { id = "LIGHTNING", label = L.SHAMAN_SHIELD_LIGHTNING },
+                { id = "WATER", label = L.SHAMAN_SHIELD_WATER },
+            },
+            get = function()
+                return (cfg and cfg.preferredShield) or "LIGHTNING"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and shamanModule.spells.shields[val] then
+                    cfg.preferredShield = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredImbue",
+            section = L.SECTION_BUFFS,
+            label = L.LABEL_SHAMAN_IMBUE,
+            options = imbueOpts,
+            get = function()
+                return (cfg and cfg.preferredImbue) or "ROCKBITER"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and shamanModule.spells.imbues[val] then
+                    cfg.preferredImbue = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+    }
+end
+
+function shamanModule.ResetModuleSettings(core)
+    local cfg = GetConfig(core)
+    if not cfg then
+        return
+    end
+    cfg.preferredSet = "ELEMENTS"
+    cfg.preferredRecall = "RECALL"
+    cfg.preferredShield = "LIGHTNING"
+    cfg.preferredImbue = "ROCKBITER"
+    core.RequestRefresh("MODULE_SETTINGS_RESET")
+end
+
 ns.RegisterModule("SHAMAN", shamanModule)

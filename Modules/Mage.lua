@@ -725,4 +725,98 @@ function mageModule.GetTradePlan(core, classFile)
     return plan
 end
 
+function mageModule.GetSettingsControls(core)
+    local cfg = GetConfig(core)
+    return {
+        {
+            type = "toggle",
+            key = "autoTradeEnabled",
+            section = L.SETTINGS_SECTION_TRADE,
+            label = L.CHK_AUTOTRADE,
+            get = function()
+                return cfg and cfg.autoTradeEnabled and true or false
+            end,
+            set = function(val)
+                if core.TradeManager and core.TradeManager.SetAutoTradeEnabled then
+                    core.TradeManager.SetAutoTradeEnabled(val)
+                elseif cfg then
+                    cfg.autoTradeEnabled = val and true or false
+                end
+            end,
+        },
+        {
+            type = "toggle",
+            key = "allowNonGroupTrade",
+            section = L.SETTINGS_SECTION_TRADE,
+            label = L.CHK_AUTOTRADE_NONGROUP,
+            get = function()
+                return cfg and cfg.allowNonGroupTrade and true or false
+            end,
+            set = function(val)
+                if cfg then
+                    cfg.allowNonGroupTrade = val and true or false
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredArmor",
+            section = L.SETTINGS_SECTION_BUFFS,
+            label = L.LABEL_ARMOR,
+            options = {
+                { id = "FROST", label = L.ARMOR_MODE_FROST },
+                { id = "MAGE", label = L.ARMOR_MODE_MAGE },
+            },
+            get = function()
+                return (cfg and cfg.preferredArmor) or "FROST"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and (val == "FROST" or val == "MAGE") then
+                    cfg.preferredArmor = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredIntellect",
+            section = L.SETTINGS_SECTION_BUFFS,
+            label = L.LABEL_GROUP_BUFF,
+            options = {
+                { id = "SINGLE", label = L.INT_MODE_SINGLE },
+                { id = "GROUP", label = L.INT_MODE_GROUP },
+            },
+            get = function()
+                return (cfg and cfg.preferredIntellect) or "SINGLE"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and (val == "SINGLE" or val == "GROUP") then
+                    cfg.preferredIntellect = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+    }
+end
+
+function mageModule.ResetModuleSettings(core)
+    local cfg = GetConfig(core)
+    if not cfg then
+        return
+    end
+    cfg.autoTradeEnabled = true
+    cfg.allowNonGroupTrade = false
+    cfg.preferredArmor = "FROST"
+    cfg.preferredIntellect = "SINGLE"
+    core.RequestRefresh("MODULE_SETTINGS_RESET")
+end
+
 ns.RegisterModule("MAGE", mageModule)

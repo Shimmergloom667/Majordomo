@@ -964,16 +964,52 @@ function UI.ToggleShown()
     UI.SetShown(not ns.db.ui.shown)
 end
 
-function UI.ToggleMinimized()
+function UI.IsMinimized()
+    return (ns.db and ns.db.ui and ns.db.ui.minimized) and true or false
+end
+
+function UI.SetMinimized(minimized)
     if not (ns.db and ns.db.ui) then
+        return
+    end
+    local target = minimized and true or false
+    if (ns.db.ui.minimized and true or false) == target then
         return
     end
     if ns.IsInCombat() then
         ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
         return
     end
-    ns.db.ui.minimized = not ns.db.ui.minimized
+    ns.db.ui.minimized = target
     ApplyLayoutMode()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.ToggleMinimized()
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    UI.SetMinimized(not ns.db.ui.minimized)
+end
+
+function UI.ApplyImportedLayout()
+    if not (mainFrame and ns.db and ns.db.ui) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.pendingCombatRefresh = true
+        return
+    end
+    RestoreFramePosition()
+    ApplyLayoutMode()
+    if ns.db.ui.shown then
+        UI.UpdateTimers()
+    end
 end
 
 function UI.SetMiniOrientation(orientation, announce)

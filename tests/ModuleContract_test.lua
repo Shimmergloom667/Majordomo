@@ -148,6 +148,28 @@ for idx = 1, #moduleFiles do
             end
         end
     end
+    if type(mod.GetSettingsControls) == "function" then
+        local ctrls = mod.GetSettingsControls(env.ns)
+        assert(type(ctrls) == "table" and #ctrls > 0, mod.id .. " GetSettingsControls must return non-empty table")
+        for c = 1, #ctrls do
+            local ctrl = ctrls[c]
+            assert(ctrl.type == "toggle" or ctrl.type == "choice" or ctrl.type == "info",
+                mod.id .. " invalid settings control type: " .. tostring(ctrl.type))
+            if ctrl.type == "toggle" then
+                assert(type(ctrl.label) == "string" and ctrl.label ~= "", mod.id .. " toggle missing label")
+                assert(type(ctrl.get) == "function" and type(ctrl.set) == "function", mod.id .. " toggle missing get/set")
+            elseif ctrl.type == "choice" then
+                assert(type(ctrl.label) == "string" and ctrl.label ~= "", mod.id .. " choice missing label")
+                assert(type(ctrl.options) == "table" and #ctrl.options > 0, mod.id .. " choice missing options")
+                assert(type(ctrl.get) == "function" and type(ctrl.set) == "function", mod.id .. " choice missing get/set")
+            elseif ctrl.type == "info" then
+                assert(type(ctrl.text) == "string" and ctrl.text ~= "", mod.id .. " info missing text")
+            end
+        end
+    end
+    if type(mod.ResetModuleSettings) == "function" then
+        mod.ResetModuleSettings(env.ns)
+    end
 end
 
 print("ModuleContract tests passed (" .. tostring(#moduleFiles) .. " modules verified)")

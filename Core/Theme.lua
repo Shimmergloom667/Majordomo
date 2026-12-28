@@ -757,6 +757,193 @@ function Theme.PaintThemedSlider(row)
     end
 end
 
+-- Modern flat toggle switch (right-aligned pill switch with left label; falls back to classic Blizzard CheckButton in Blizzard theme).
+function Theme.CreateThemedToggle(parent, labelText, width, onToggle)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(24)
+    if width then
+        row:SetWidth(width)
+    end
+
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(row)
+    hl:SetColorTexture(1, 1, 1, 0.05)
+
+    local track = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    track:SetSize(34, 16)
+    track:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    track:SetBackdrop(BACKDROP_FLAT)
+    row.track = track
+
+    local knob = track:CreateTexture(nil, "OVERLAY")
+    knob:SetSize(12, 12)
+    knob:SetPoint("LEFT", track, "LEFT", 2, 0)
+    knob:SetColorTexture(0.95, 0.97, 1.0, 1.0)
+    row.knob = knob
+
+    local okBlizz, blizzChk = pcall(CreateFrame, "CheckButton", nil, row, "UICheckButtonTemplate")
+    if okBlizz and blizzChk then
+        blizzChk:SetSize(24, 24)
+        blizzChk:SetPoint("RIGHT", row, "RIGHT", 2, 0)
+        blizzChk:EnableMouse(false)
+        blizzChk:Hide()
+        row._mdBlizzChk = blizzChk
+    end
+
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 0, 0)
+    fs:SetPoint("RIGHT", track, "LEFT", -10, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    fs:SetText(labelText or "")
+    row.label = fs
+
+    row._checked = false
+    row._enabled = true
+
+    function row:SetChecked(val)
+        self._checked = val and true or false
+        Theme.PaintThemedToggle(self)
+    end
+
+    function row:GetChecked()
+        return self._checked
+    end
+
+    function row:SetEnabledState(enabled)
+        self._enabled = enabled and true or false
+        Theme.PaintThemedToggle(self)
+    end
+
+    row:SetScript("OnClick", function(self)
+        if not self._enabled then
+            return
+        end
+        self:SetChecked(not self._checked)
+        if type(onToggle) == "function" then
+            onToggle(self, self._checked)
+        end
+    end)
+
+    Theme.PaintThemedToggle(row)
+    return row
+end
+
+function Theme.PaintThemedToggle(toggle)
+    if not toggle or not toggle.track then
+        return
+    end
+    local p = Theme.GetPalette()
+    local checked = toggle._checked and true or false
+    local disabled = not toggle._enabled
+
+    if p.isBlizzard and toggle._mdBlizzChk then
+        toggle.track:Hide()
+        toggle._mdBlizzChk:Show()
+        toggle._mdBlizzChk:SetChecked(checked)
+        if disabled then
+            toggle._mdBlizzChk:Disable()
+            toggle.label:SetTextColor(0.55, 0.52, 0.45)
+        else
+            toggle._mdBlizzChk:Enable()
+            toggle.label:SetTextColor(1.0, 0.96, 0.85)
+        end
+        Theme.ApplyFont(toggle.label, 11)
+        return
+    end
+
+    if toggle._mdBlizzChk then
+        toggle._mdBlizzChk:Hide()
+    end
+    toggle.track:Show()
+    toggle.knob:ClearAllPoints()
+    if checked then
+        toggle.knob:SetPoint("RIGHT", toggle.track, "RIGHT", -2, 0)
+        if disabled then
+            toggle.track:SetBackdropColor(0.20, 0.24, 0.30, 0.65)
+            toggle.track:SetBackdropBorderColor(0.30, 0.34, 0.40, 0.65)
+            toggle.knob:SetColorTexture(0.60, 0.64, 0.70, 0.85)
+        else
+            toggle.track:SetBackdropColor(p.accent[1] * 0.78, p.accent[2] * 0.78, p.accent[3] * 0.78, 0.95)
+            toggle.track:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+            toggle.knob:SetColorTexture(1.0, 1.0, 1.0, 1.0)
+        end
+    else
+        toggle.knob:SetPoint("LEFT", toggle.track, "LEFT", 2, 0)
+        toggle.track:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+        toggle.track:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.85)
+        toggle.knob:SetColorTexture(0.58, 0.62, 0.70, disabled and 0.50 or 0.95)
+    end
+
+    if disabled then
+        toggle.label:SetTextColor(0.48, 0.51, 0.57)
+    else
+        toggle.label:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+    end
+    Theme.ApplyFont(toggle.label, 11)
+end
+
+-- Grouped section card container for settings pages.
+function Theme.CreateSectionCard(parent, title, width)
+    local card = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    card:SetBackdrop(BACKDROP_FLAT)
+    if width then
+        card:SetWidth(width)
+    end
+    card:SetHeight(60)
+
+    local headerBg = card:CreateTexture(nil, "BACKGROUND")
+    headerBg:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
+    headerBg:SetPoint("TOPRIGHT", card, "TOPRIGHT", -1, -1)
+    headerBg:SetHeight(24)
+    card.headerBg = headerBg
+
+    local sep = card:CreateTexture(nil, "ARTWORK")
+    sep:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -25)
+    sep:SetPoint("TOPRIGHT", card, "TOPRIGHT", -1, -25)
+    sep:SetHeight(1)
+    card.sep = sep
+
+    local titleFS = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    titleFS:SetPoint("LEFT", headerBg, "LEFT", 10, 0)
+    titleFS:SetJustifyH("LEFT")
+    titleFS:SetText(title or "")
+    card.titleFS = titleFS
+
+    local body = CreateFrame("Frame", nil, card)
+    body:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -32)
+    body:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -32)
+    body:SetPoint("BOTTOM", card, "BOTTOM", 0, 10)
+    card.body = body
+
+    function card:SetBodyHeight(h)
+        self:SetHeight(32 + (h or 0) + 10)
+    end
+
+    Theme.PaintSectionCard(card)
+    return card
+end
+
+function Theme.PaintSectionCard(card)
+    if not card then
+        return
+    end
+    local p = Theme.GetPalette()
+    if p.isBlizzard then
+        card:SetBackdropColor(0.11, 0.09, 0.07, 0.80)
+        card:SetBackdropBorderColor(0.48, 0.39, 0.22, 0.85)
+        card.headerBg:SetColorTexture(0.18, 0.13, 0.08, 0.85)
+        card.sep:SetColorTexture(0.50, 0.40, 0.22, 0.70)
+    else
+        card:SetBackdropColor(p.headerBg[1] * 0.78, p.headerBg[2] * 0.78, p.headerBg[3] * 0.78, 0.62)
+        card:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.55)
+        card.headerBg:SetColorTexture(p.headerBg[1], p.headerBg[2], p.headerBg[3], 0.82)
+        card.sep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], 0.45)
+    end
+    card.titleFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+    Theme.ApplyFont(card.titleFS, 11)
+end
+
 function Theme.RegisterListener(fn)
     if type(fn) == "function" then
         listeners[#listeners + 1] = fn

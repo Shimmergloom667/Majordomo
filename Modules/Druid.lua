@@ -716,4 +716,92 @@ function druidModule.HandleSlashCommand(core, cmd, arg)
     return false
 end
 
+function druidModule.GetSettingsControls(core)
+    local cfg = GetConfig(core)
+    return {
+        {
+            type = "choice",
+            key = "preferredWild",
+            section = L.SECTION_BUFFS,
+            label = L.LABEL_DRUID_WILD,
+            options = {
+                { id = "SINGLE", label = L.DRUID_WILD_SINGLE },
+                { id = "GROUP", label = L.DRUID_WILD_GROUP },
+            },
+            get = function()
+                return (cfg and cfg.preferredWild) or "SINGLE"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and (val == "SINGLE" or val == "GROUP") then
+                    cfg.preferredWild = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "thornsMode",
+            section = L.SECTION_BUFFS,
+            label = L.LABEL_DRUID_THORNS,
+            options = {
+                { id = "SELF", label = L.DRUID_THORNS_SELF },
+                { id = "TANK", label = L.DRUID_THORNS_TANK },
+                { id = "ALL", label = L.DRUID_THORNS_ALL },
+                { id = "OFF", label = L.DRUID_THORNS_OFF },
+            },
+            get = function()
+                return (cfg and cfg.thornsMode) or "SELF"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and VALID_THORNS_MODES[val] then
+                    cfg.thornsMode = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredRez",
+            section = L.SECTION_DRUID_UTILITY,
+            label = L.LABEL_DRUID_REZ,
+            options = {
+                { id = "REVIVE", label = L.DRUID_REZ_REVIVE },
+                { id = "REBIRTH", label = L.DRUID_REZ_REBIRTH },
+            },
+            get = function()
+                return (cfg and cfg.preferredRez) or "REVIVE"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and (val == "REVIVE" or val == "REBIRTH") then
+                    cfg.preferredRez = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+    }
+end
+
+function druidModule.ResetModuleSettings(core)
+    local cfg = GetConfig(core)
+    if not cfg then
+        return
+    end
+    cfg.preferredWild = "SINGLE"
+    cfg.thornsMode = "SELF"
+    cfg.preferredRez = "REVIVE"
+    core.RequestRefresh("MODULE_SETTINGS_RESET")
+end
+
 ns.RegisterModule("DRUID", druidModule)

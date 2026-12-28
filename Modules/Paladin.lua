@@ -1146,4 +1146,99 @@ function paladinModule.HandleSlashCommand(core, cmd, arg)
     return false
 end
 
+function paladinModule.GetSettingsControls(core)
+    local cfg = GetConfig(core)
+    local auraOpts = {}
+    for i = 1, #AURA_ORDER do
+        local k = AURA_ORDER[i]
+        auraOpts[#auraOpts + 1] = { id = k, label = L[paladinModule.spells.auras[k].labelKey] }
+    end
+    local blessOpts = {}
+    for i = 1, #BLESSING_ORDER do
+        local k = BLESSING_ORDER[i]
+        blessOpts[#blessOpts + 1] = { id = k, label = L[paladinModule.spells.blessings[k].labelKey] }
+    end
+
+    return {
+        {
+            type = "choice",
+            key = "preferredAura",
+            section = L.SECTION_AURAS,
+            label = L.LABEL_AURA,
+            options = auraOpts,
+            get = function()
+                return (cfg and cfg.preferredAura) or "DEVOTION"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and paladinModule.spells.auras[val] then
+                    cfg.preferredAura = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "choice",
+            key = "preferredBlessing",
+            section = L.SECTION_BLESSINGS,
+            label = L.LABEL_BLESSING,
+            options = blessOpts,
+            get = function()
+                return (cfg and cfg.preferredBlessing) or "MIGHT"
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg and paladinModule.spells.blessings[val] then
+                    cfg.preferredBlessing = val
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "toggle",
+            key = "trackRighteousFury",
+            section = L.SECTION_BLESSINGS,
+            label = L.LABEL_RIGHTEOUS_FURY,
+            tooltip = L.TIP_PALADIN_FURY_TOGGLE,
+            get = function()
+                return cfg and cfg.trackRighteousFury and true or false
+            end,
+            set = function(val)
+                if core.IsInCombat() then
+                    core.Print(L.COMBAT_BLOCKED)
+                    return
+                end
+                if cfg then
+                    cfg.trackRighteousFury = val and true or false
+                    core.RequestRefresh("MODULE_SETTINGS")
+                end
+            end,
+        },
+        {
+            type = "info",
+            key = "paladinCommandsHint",
+            section = L.SECTION_BLESSINGS,
+            text = L.SETTINGS_PALADIN_COMMANDS_HINT,
+        },
+    }
+end
+
+function paladinModule.ResetModuleSettings(core)
+    local cfg = GetConfig(core)
+    if not cfg then
+        return
+    end
+    cfg.preferredAura = "DEVOTION"
+    cfg.preferredBlessing = "MIGHT"
+    cfg.trackRighteousFury = false
+    cfg.oathTankGUID = nil
+    core.RequestRefresh("MODULE_SETTINGS_RESET")
+end
+
 ns.RegisterModule("PALADIN", paladinModule)

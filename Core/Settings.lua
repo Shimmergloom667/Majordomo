@@ -4,12 +4,16 @@ local L = ns.L
 local Settings = {}
 ns.Settings = Settings
 
-local PANEL_WIDTH = 364
-local CONTENT_PAD = 14
-local CONTENT_WIDTH = PANEL_WIDTH - (CONTENT_PAD * 2)
-local TAB_CONTENT_TOP_Y = -66
+local BASE_WIDTH = 696
+local PREVIEW_WIDTH = 248
+local WINDOW_HEIGHT = 516
+local HEADER_HEIGHT = 28
+local SIDEBAR_WIDTH = 172
+local CARD_WIDTH = 468
+local CARD_INNER_W = 444
+local SCROLL_STEP = 36
 
-local EDITBOX_BACKDROP = {
+local FLAT_BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8",
     tile = false,
@@ -17,23 +21,68 @@ local EDITBOX_BACKDROP = {
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 
-local activeTab = "general"
+local FALLBACK_PREVIEW_ICONS = {
+    135932, -- Arcane Intellect
+    135843, -- Frost Armor
+    132794, -- Conjure Water
+    133952, -- Conjure Food
+    135739, -- Teleport
+}
+
+local activeCategory = "general"
+local previewOpen = true
+local previewHoverMenuStyle = nil
+local previewHoverTheme = nil
 
 local settingsFrame = nil
 local headerBar = nil
 local headerBg = nil
 local headerSep = nil
 local titleFS = nil
+local previewToggleBtn = nil
 local closeHeaderBtn = nil
-local tabButtons = {}
-local tabSep = nil
-local generalTab = nil
-local reagentsTab = nil
 
--- General tab widgets
-local sectionLabels = {}
-local themeButtons = {}
-local menuButtons = {}
+-- Sidebar widgets
+local sidebarFrame = nil
+local sidebarBg = nil
+local sidebarSep = nil
+local brandIcon = nil
+local brandTitleFS = nil
+local brandSubFS = nil
+local brandSep = nil
+local navButtons = {}
+local navOrder = {}
+local quickSep = nil
+local quickLockBtn = nil
+local quickViewBtn = nil
+local quickResetPageBtn = nil
+
+-- Main scroll area
+local scrollFrame = nil
+local scrollChild = nil
+local scrollTrack = nil
+local scrollThumb = nil
+local pages = {}
+local pageHeights = {}
+local sectionCards = {}
+local allToggles = {}
+local allSliders = {}
+
+-- General page widgets
+local showWindowToggle = nil
+local lockWindowToggle = nil
+local minimapToggle = nil
+local resetPosBtn = nil
+local thresholdButtons = {}
+local threshLbl = nil
+local threshHintFS = nil
+local shortcutsFS = nil
+
+-- Appearance page widgets
+local themeSketchCards = {}
+local viewSketchCards = {}
+local menuSketchCards = {}
+local menuCard = nil
 local menuDirContainer = nil
 local menuDirMiniLbl = nil
 local menuDirMiniBtnA = nil
@@ -41,37 +90,60 @@ local menuDirMiniBtnB = nil
 local menuDirFullLbl = nil
 local menuDirFullBtnL = nil
 local menuDirFullBtnR = nil
-local lowerSection = nil
-local lowerSectionHeight = 0
-local menuDirStartY = 0
-local orientButtons = {}
-local thresholdButtons = {}
+local layoutCard = nil
 local resetLayoutBtn = nil
+local orientButtons = {}
 local wrapSlider = nil
 local sizeSlider = nil
 local gapSlider = nil
 local padSlider = nil
 local scaleSlider = nil
-local allSliders = {}
-local minimapBtnChk = nil
-local autoTradeChk = nil
-local autoTradeNonGroupChk = nil
-local threshLbl = nil
+local appearanceLayoutY = {}
 
--- Reagents tab widgets
-local reagentCheckboxes = {}
+-- Reagents page widgets
+local reagentToggles = {}
 local notifyScreenLbl = nil
 local notifyScreenButtons = {}
 local testToastBtn = nil
 local resetToastBtn = nil
+local reagentItemsCard = nil
 local reagentItemsContainer = nil
-local reagentItemsStartY = 0
 local reagentEmptyFS = nil
 local reagentRows = {}
 
--- Footer widgets
-local resetBtn = nil
-local closeFooterBtn = nil
+-- Class page widgets
+local classControls = {} -- list of { spec, kind, widget, buttons, labelFS, infoFS }
+
+-- Profiles page widgets
+local includePosToggle = nil
+local profileExportBtn = nil
+local profileImportBtn = nil
+local profileClearBtn = nil
+local profileEditBox = nil
+local profileEditBg = nil
+local profileStatusFS = nil
+local profileHintFS = nil
+local includeProfilePositions = false
+
+-- Live Preview panel widgets
+local previewPanel = nil
+local previewBg = nil
+local previewSep = nil
+local previewTitleFS = nil
+local previewSubFS = nil
+local previewStage = nil
+local previewMockBox = nil
+local previewMockHeader = nil
+local previewMockTitle = nil
+local previewMockFooter = nil
+local previewMockGrip = nil
+local previewMockExpand = nil
+local previewIcons = {}
+local previewRows = {}
+local previewMenuBox = nil
+local previewMenuTitle = nil
+local previewMenuDots = {}
+local previewMetaFS = nil
 
 local function AttachTooltip(frame, text)
     if not (frame and text) then
@@ -94,7 +166,7 @@ end
 local function CreateNumericEditBox(parent, width, onCommit)
     local eb = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     eb:SetSize(width, 20)
-    eb:SetBackdrop(EDITBOX_BACKDROP)
+    eb:SetBackdrop(FLAT_BACKDROP)
     eb:SetAutoFocus(false)
     eb:SetJustifyH("CENTER")
     eb:SetMaxLetters(4)
@@ -142,13 +214,731 @@ local function PaintNumericEditBox(eb)
     ns.Theme.ApplyFont(eb, 11)
 end
 
+local function AddSectionCard(parent, title)
+    local card = ns.Theme.CreateSectionCard(parent, title, CARD_WIDTH)
+    sectionCards[#sectionCards + 1] = card
+    return card
+end
+
+local function AddToggle(parent, label, onToggle, tooltip)
+    local t = ns.Theme.CreateThemedToggle(parent, label, CARD_INNER_W, onToggle)
+    if tooltip then
+        AttachTooltip(t, tooltip)
+    end
+    allToggles[#allToggles + 1] = t
+    return t
+end
+
+-- Visual mini-sketch card rendered purely with CreateTexture() primitives (no external assets).
+local function CreateSketchCard(parent, width, height, labelText, onClick, onHover)
+    local card = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    card:SetSize(width, height)
+    card:SetBackdrop(FLAT_BACKDROP)
+
+    local hl = card:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+
+    local canvas = CreateFrame("Frame", nil, card)
+    canvas:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
+    canvas:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 22)
+    card.canvas = canvas
+
+    local label = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 6, 5)
+    label:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -6, 5)
+    label:SetJustifyH("CENTER")
+    label:SetWordWrap(false)
+    label:SetText(labelText or "")
+    card.label = label
+
+    local activeBar = card:CreateTexture(nil, "OVERLAY")
+    activeBar:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 1, 1)
+    activeBar:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -1, 1)
+    activeBar:SetHeight(2)
+    activeBar:Hide()
+    card.activeBar = activeBar
+
+    card._selected = false
+    card._disabled = false
+
+    card:SetScript("OnClick", function(self)
+        if self._disabled then
+            return
+        end
+        if type(onClick) == "function" then
+            onClick(self)
+        end
+    end)
+
+    card:SetScript("OnEnter", function(self)
+        if type(onHover) == "function" then
+            onHover(self, true)
+        end
+        if self._tooltip and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self._tooltip, nil, nil, nil, nil, true)
+            GameTooltip:Show()
+        end
+    end)
+
+    card:SetScript("OnLeave", function(self)
+        if type(onHover) == "function" then
+            onHover(self, false)
+        end
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    return card
+end
+
+local function PaintSketchCard(card, isSelected, isDisabled)
+    if not card then
+        return
+    end
+    local p = ns.Theme.GetPalette()
+    card._selected = isSelected and true or false
+    card._disabled = isDisabled and true or false
+
+    if isDisabled then
+        card:SetBackdropColor(0.08, 0.09, 0.11, 0.55)
+        card:SetBackdropBorderColor(0.22, 0.24, 0.28, 0.50)
+        card.label:SetTextColor(0.46, 0.48, 0.54)
+        card.activeBar:Hide()
+    elseif isSelected then
+        card:SetBackdropColor(p.btnActive[1] * 0.42, p.btnActive[2] * 0.42, p.btnActive[3] * 0.42, 0.90)
+        card:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        card.label:SetTextColor(1.0, 1.0, 1.0)
+        card.activeBar:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        card.activeBar:Show()
+    else
+        card:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.86)
+        card:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.65)
+        card.label:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        card.activeBar:Hide()
+    end
+    ns.Theme.ApplyFont(card.label, 11)
+end
+
+local function DrawThemeSketch(canvas, themeId)
+    local frame = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
+    frame:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+    frame:SetSize(82, 42)
+    frame:SetBackdrop(FLAT_BACKDROP)
+
+    local hdr = frame:CreateTexture(nil, "ARTWORK")
+    hdr:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
+    hdr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+    hdr:SetHeight(9)
+
+    local bgCol, borderCol, hdrCol, slotCol
+    if themeId == "blizzard" then
+        bgCol = { 0.12, 0.09, 0.06, 0.96 }
+        borderCol = { 0.82, 0.66, 0.28, 1.0 }
+        hdrCol = { 0.34, 0.16, 0.08, 0.95 }
+        slotCol = { 0.92, 0.74, 0.25, 0.90 }
+    elseif themeId == "ellesmere" then
+        bgCol = { 0.06, 0.07, 0.09, 0.96 }
+        borderCol = { 0.30, 0.80, 0.72, 0.95 }
+        hdrCol = { 0.10, 0.14, 0.17, 0.96 }
+        slotCol = { 0.30, 0.85, 0.76, 0.92 }
+    else
+        bgCol = { 0.07, 0.09, 0.13, 0.96 }
+        borderCol = { 0.30, 0.48, 0.74, 0.95 }
+        hdrCol = { 0.12, 0.17, 0.26, 0.98 }
+        slotCol = { 0.42, 0.76, 1.0, 0.95 }
+    end
+
+    frame:SetBackdropColor(bgCol[1], bgCol[2], bgCol[3], bgCol[4])
+    frame:SetBackdropBorderColor(borderCol[1], borderCol[2], borderCol[3], borderCol[4])
+    hdr:SetColorTexture(hdrCol[1], hdrCol[2], hdrCol[3], hdrCol[4])
+
+    for i = 1, 3 do
+        local box = frame:CreateTexture(nil, "OVERLAY")
+        box:SetSize(16, 16)
+        box:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8 + (i - 1) * 24, 6)
+        box:SetColorTexture(slotCol[1], slotCol[2], slotCol[3], (i == 2) and 0.95 or 0.55)
+    end
+end
+
+local function DrawViewSketch(canvas, isMini)
+    if isMini then
+        local bar = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
+        bar:SetSize(128, 28)
+        bar:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+        bar:SetBackdrop(FLAT_BACKDROP)
+        bar:SetBackdropColor(0.09, 0.12, 0.17, 0.95)
+        bar:SetBackdropBorderColor(0.38, 0.58, 0.84, 0.90)
+
+        local grip = bar:CreateTexture(nil, "ARTWORK")
+        grip:SetSize(5, 16)
+        grip:SetPoint("LEFT", bar, "LEFT", 5, 0)
+        grip:SetColorTexture(0.45, 0.76, 1.0, 0.65)
+
+        for i = 1, 4 do
+            local slot = bar:CreateTexture(nil, "OVERLAY")
+            slot:SetSize(18, 18)
+            slot:SetPoint("LEFT", bar, "LEFT", 15 + (i - 1) * 22, 0)
+            if i == 2 then
+                slot:SetColorTexture(0.92, 0.68, 0.18, 0.92)
+            elseif i == 3 then
+                slot:SetColorTexture(0.24, 0.74, 0.42, 0.92)
+            else
+                slot:SetColorTexture(0.36, 0.56, 0.82, 0.82)
+            end
+        end
+
+        local plus = bar:CreateTexture(nil, "ARTWORK")
+        plus:SetSize(12, 18)
+        plus:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
+        plus:SetColorTexture(0.30, 0.38, 0.50, 0.85)
+    else
+        local win = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
+        win:SetSize(102, 46)
+        win:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+        win:SetBackdrop(FLAT_BACKDROP)
+        win:SetBackdropColor(0.09, 0.12, 0.17, 0.95)
+        win:SetBackdropBorderColor(0.38, 0.58, 0.84, 0.90)
+
+        local hdr = win:CreateTexture(nil, "ARTWORK")
+        hdr:SetPoint("TOPLEFT", win, "TOPLEFT", 2, -2)
+        hdr:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -2)
+        hdr:SetHeight(8)
+        hdr:SetColorTexture(0.16, 0.24, 0.36, 0.95)
+
+        for row = 1, 3 do
+            local ry = -13 - (row - 1) * 10
+            local ico = win:CreateTexture(nil, "OVERLAY")
+            ico:SetSize(7, 7)
+            ico:SetPoint("TOPLEFT", win, "TOPLEFT", 6, ry)
+            ico:SetColorTexture(0.42, 0.76, 1.0, (row == 1) and 0.95 or 0.70)
+
+            local ln = win:CreateTexture(nil, "OVERLAY")
+            ln:SetSize(row == 2 and 52 or 68, 4)
+            ln:SetPoint("LEFT", ico, "RIGHT", 5, 0)
+            ln:SetColorTexture(0.75, 0.80, 0.90, 0.55)
+        end
+    end
+end
+
+local function DrawMenuSketch(canvas, style)
+    if style == "radial" then
+        local center = canvas:CreateTexture(nil, "OVERLAY")
+        center:SetSize(12, 12)
+        center:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+        center:SetColorTexture(0.42, 0.76, 1.0, 1.0)
+
+        local offsets = { { 0, 16 }, { 16, 0 }, { 0, -16 }, { -16, 0 } }
+        for i = 1, #offsets do
+            local sat = canvas:CreateTexture(nil, "ARTWORK")
+            sat:SetSize(10, 10)
+            sat:SetPoint("CENTER", canvas, "CENTER", offsets[i][1], offsets[i][2])
+            sat:SetColorTexture(0.76, 0.84, 0.96, 0.78)
+        end
+    elseif style == "flyout" then
+        local anchor = canvas:CreateTexture(nil, "OVERLAY")
+        anchor:SetSize(13, 13)
+        anchor:SetPoint("CENTER", canvas, "CENTER", -28, 0)
+        anchor:SetColorTexture(0.42, 0.76, 1.0, 1.0)
+
+        local strip = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
+        strip:SetSize(56, 20)
+        strip:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
+        strip:SetBackdrop(FLAT_BACKDROP)
+        strip:SetBackdropColor(0.09, 0.12, 0.17, 0.95)
+        strip:SetBackdropBorderColor(0.38, 0.58, 0.84, 0.90)
+
+        for i = 1, 3 do
+            local item = strip:CreateTexture(nil, "OVERLAY")
+            item:SetSize(12, 12)
+            item:SetPoint("LEFT", strip, "LEFT", 5 + (i - 1) * 17, 0)
+            item:SetColorTexture(0.76, 0.84, 0.96, 0.82)
+        end
+    else
+        local anchor = canvas:CreateTexture(nil, "OVERLAY")
+        anchor:SetSize(13, 13)
+        anchor:SetPoint("CENTER", canvas, "CENTER", -26, 0)
+        anchor:SetColorTexture(0.42, 0.76, 1.0, 1.0)
+
+        local grid = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
+        grid:SetSize(46, 36)
+        grid:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
+        grid:SetBackdrop(FLAT_BACKDROP)
+        grid:SetBackdropColor(0.09, 0.12, 0.17, 0.95)
+        grid:SetBackdropBorderColor(0.38, 0.58, 0.84, 0.90)
+
+        for r = 0, 1 do
+            for c = 0, 1 do
+                local cell = grid:CreateTexture(nil, "OVERLAY")
+                cell:SetSize(14, 11)
+                cell:SetPoint("TOPLEFT", grid, "TOPLEFT", 6 + c * 20, -5 - r * 15)
+                cell:SetColorTexture(0.76, 0.84, 0.96, 0.82)
+            end
+        end
+    end
+end
+
+local function UpdateScrollbar()
+    if not (scrollFrame and scrollChild and scrollTrack and scrollThumb) then
+        return
+    end
+    local viewH = scrollFrame:GetHeight() or 1
+    local contentH = math.max(viewH, pageHeights[activeCategory] or viewH)
+    scrollChild:SetHeight(contentH)
+
+    local maxScroll = math.max(0, contentH - viewH)
+    local cur = scrollFrame:GetVerticalScroll() or 0
+    if cur > maxScroll then
+        cur = maxScroll
+        scrollFrame:SetVerticalScroll(cur)
+    elseif cur < 0 then
+        cur = 0
+        scrollFrame:SetVerticalScroll(0)
+    end
+
+    if maxScroll <= 1 then
+        scrollTrack:Hide()
+        scrollThumb:Hide()
+        return
+    end
+    scrollTrack:Show()
+    scrollThumb:Show()
+    local trackH = scrollTrack:GetHeight() or viewH
+    local thumbH = math.max(28, math.floor((viewH / contentH) * trackH))
+    local travel = math.max(1, trackH - thumbH)
+    local frac = cur / maxScroll
+    scrollThumb:SetHeight(thumbH)
+    scrollThumb:ClearAllPoints()
+    scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, -math.floor(frac * travel))
+end
+
+local function CollectPreviewItems()
+    local items = {}
+    if ns.activeModule and type(ns.activeModule.GetActionDescriptors) == "function" then
+        local ok, descs = pcall(ns.activeModule.GetActionDescriptors, ns)
+        if ok and type(descs) == "table" then
+            for i = 1, #descs do
+                local d = descs[i]
+                if d and d.visible ~= false then
+                    local icon = d.iconTexture
+                    if not icon and ns.SpellUtil and ns.SpellUtil.GetSpellMeta then
+                        local meta = ns.SpellUtil.GetSpellMeta(d.spellID or d.iconSpellID)
+                        icon = meta and meta.iconID
+                    end
+                    items[#items + 1] = {
+                        label = d.label or d.key or "Action",
+                        status = d.statusText or L.LABEL_READY,
+                        icon = icon or FALLBACK_PREVIEW_ICONS[((#items) % #FALLBACK_PREVIEW_ICONS) + 1],
+                        borderState = d.borderState or "normal",
+                    }
+                end
+            end
+        end
+    end
+    if #items == 0 then
+        for i = 1, 4 do
+            items[#items + 1] = {
+                label = "Action " .. i,
+                status = (i == 2) and L.LABEL_MISSING or L.LABEL_ACTIVE,
+                icon = FALLBACK_PREVIEW_ICONS[i],
+                borderState = (i == 2) and "alert" or "ok",
+            }
+        end
+    end
+    return items
+end
+
+local function GetPreviewPalette()
+    local eff = previewHoverTheme or (ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme()) or "modern"
+    if eff == "blizzard" then
+        return {
+            id = "blizzard",
+            bg = { 0.10, 0.08, 0.06, 0.96 },
+            border = { 0.82, 0.68, 0.34, 1.0 },
+            header = { 0.28, 0.14, 0.08, 0.95 },
+            accent = { 1.00, 0.82, 0.00 },
+            text = { 1.00, 0.94, 0.80 },
+            muted = { 0.82, 0.76, 0.64 },
+        }
+    end
+    if eff == "ellesmere" and ns.Theme and ns.Theme.GetPalette and ns.Theme.GetEffectiveTheme() == "ellesmere" then
+        local ep = ns.Theme.GetPalette()
+        return {
+            id = "ellesmere",
+            bg = ep.bg,
+            border = ep.border,
+            header = ep.headerBg,
+            accent = ep.accent,
+            text = ep.titleColor,
+            muted = ep.textMuted,
+        }
+    end
+    if eff == "ellesmere" then
+        return {
+            id = "ellesmere",
+            bg = { 0.06, 0.08, 0.10, 0.94 },
+            border = { 0.28, 0.78, 0.70, 0.95 },
+            header = { 0.09, 0.12, 0.15, 0.96 },
+            accent = { 0.30, 0.84, 0.76 },
+            text = { 0.95, 0.98, 1.00 },
+            muted = { 0.72, 0.80, 0.84 },
+        }
+    end
+    local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+    return {
+        id = "modern",
+        bg = (p and p.bg) or { 0.07, 0.09, 0.13, 0.94 },
+        border = (p and p.border) or { 0.24, 0.34, 0.48, 0.95 },
+        header = (p and p.headerBg) or { 0.10, 0.13, 0.20, 0.98 },
+        accent = (p and p.accent) or { 0.42, 0.76, 1.00 },
+        text = (p and p.titleColor) or { 0.94, 0.97, 1.00 },
+        muted = (p and p.textMuted) or { 0.74, 0.79, 0.88 },
+    }
+end
+
+local function BorderColorForState(state, accent)
+    if state == "ok" then
+        return 0.20, 0.72, 0.38, 1.0
+    elseif state == "warn" then
+        return 0.92, 0.68, 0.16, 1.0
+    elseif state == "alert" then
+        return 0.88, 0.24, 0.24, 1.0
+    elseif state == "selected" and accent then
+        return accent[1], accent[2], accent[3], 1.0
+    end
+    return 0.34, 0.40, 0.50, 0.95
+end
+
+local function RefreshLivePreview()
+    if not (previewPanel and previewOpen and previewMockBox) then
+        return
+    end
+
+    local pp = GetPreviewPalette()
+    local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
+    local isLocked = (ns.db and ns.db.ui and ns.db.ui.locked) and true or false
+    local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+    local btnSize = (ns.UI and ns.UI.GetMiniButtonSize and ns.UI.GetMiniButtonSize()) or 32
+    local gap = (ns.UI and ns.UI.GetMiniGap and ns.UI.GetMiniGap()) or 5
+    local pad = (ns.UI and ns.UI.GetMiniPad and ns.UI.GetMiniPad()) or 7
+    local scalePct = (ns.UI and ns.UI.GetFullScalePercent and ns.UI.GetFullScalePercent()) or 100
+    local menuStyle = previewHoverMenuStyle
+        or (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle())
+        or "radial"
+
+    local themeLabel = (pp.id == "blizzard" and L.THEME_BLIZZARD)
+        or (pp.id == "ellesmere" and L.THEME_ELLESMERE)
+        or L.THEME_MODERN
+    local viewLabel = isMini and L.SETTINGS_VIEW_MINI or L.SETTINGS_VIEW_FULL
+    previewSubFS:SetText(string.format("%s · %s", themeLabel, viewLabel))
+
+    previewMockBox:SetBackdropColor(pp.bg[1], pp.bg[2], pp.bg[3], pp.bg[4])
+    previewMockBox:SetBackdropBorderColor(pp.border[1], pp.border[2], pp.border[3], pp.border[4])
+
+    local items = CollectPreviewItems()
+
+    for i = 1, #previewIcons do
+        previewIcons[i]:Hide()
+    end
+    for i = 1, #previewRows do
+        previewRows[i]:Hide()
+    end
+
+    if isMini then
+        previewMockHeader:Hide()
+        previewMockFooter:Hide()
+
+        local count = math.min(#items, 8)
+        local perLine = (wrapVal >= 2) and math.min(count, wrapVal) or count
+        if perLine < 1 then
+            perLine = 1
+        end
+        local cols = (orient == "vertical") and math.ceil(count / perLine) or perLine
+        local rows = (orient == "vertical") and perLine or math.ceil(count / perLine)
+
+        local gripT = isLocked and 0 or 8
+        local expT = 12
+        local rawW, rawH
+        if orient == "vertical" then
+            rawW = cols * btnSize + math.max(0, cols - 1) * gap + pad * 2
+            rawH = rows * btnSize + math.max(0, rows - 1) * gap + pad * 2 + gripT + expT + (isLocked and 4 or 8)
+        else
+            rawW = cols * btnSize + math.max(0, cols - 1) * gap + pad * 2 + gripT + expT + (isLocked and 4 or 8)
+            rawH = rows * btnSize + math.max(0, rows - 1) * gap + pad * 2
+        end
+
+        local maxStageW, maxStageH = 204, 210
+        local ratio = math.min(1, maxStageW / math.max(1, rawW), maxStageH / math.max(1, rawH))
+        local sBtn = math.max(14, math.floor(btnSize * ratio))
+        local sGap = math.max(1, math.floor(gap * ratio))
+        local sPad = math.max(2, math.floor(pad * ratio))
+        local sGrip = isLocked and 0 or math.max(5, math.floor(gripT * ratio))
+        local sExp = math.max(8, math.floor(expT * ratio))
+
+        local boxW, boxH
+        if orient == "vertical" then
+            local gW = cols * sBtn + math.max(0, cols - 1) * sGap
+            local gH = rows * sBtn + math.max(0, rows - 1) * sGap
+            local startY = sPad + (isLocked and 0 or (sGrip + sGap))
+            boxW = gW + sPad * 2
+            boxH = startY + gH + sGap + sExp + sPad
+
+            if isLocked then
+                previewMockGrip:Hide()
+            else
+                previewMockGrip:SetSize(gW, sGrip)
+                previewMockGrip:ClearAllPoints()
+                previewMockGrip:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", sPad, -sPad)
+                previewMockGrip:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.55)
+                previewMockGrip:Show()
+            end
+
+            for i = 1, count do
+                local slot = previewIcons[i]
+                local r = (i - 1) % rows
+                local c = math.floor((i - 1) / rows)
+                slot:SetSize(sBtn, sBtn)
+                slot:ClearAllPoints()
+                slot:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", sPad + c * (sBtn + sGap), -(startY + r * (sBtn + sGap)))
+                slot.tex:SetTexture(items[i].icon)
+                local br, bg, bb, ba = BorderColorForState(items[i].borderState, pp.accent)
+                slot:SetBackdropBorderColor(br, bg, bb, ba)
+                slot:Show()
+            end
+
+            previewMockExpand:SetSize(math.min(gW, sBtn), sExp)
+            previewMockExpand:ClearAllPoints()
+            previewMockExpand:SetPoint("BOTTOM", previewMockBox, "BOTTOM", 0, sPad)
+            previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
+            previewMockExpand:Show()
+        else
+            local gW = cols * sBtn + math.max(0, cols - 1) * sGap
+            local gH = rows * sBtn + math.max(0, rows - 1) * sGap
+            local startX = sPad + (isLocked and 0 or (sGrip + sGap))
+            boxW = startX + gW + sGap + sExp + sPad
+            boxH = gH + sPad * 2
+
+            if isLocked then
+                previewMockGrip:Hide()
+            else
+                previewMockGrip:SetSize(sGrip, gH)
+                previewMockGrip:ClearAllPoints()
+                previewMockGrip:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", sPad, -sPad)
+                previewMockGrip:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.55)
+                previewMockGrip:Show()
+            end
+
+            for i = 1, count do
+                local slot = previewIcons[i]
+                local c = (i - 1) % cols
+                local r = math.floor((i - 1) / cols)
+                slot:SetSize(sBtn, sBtn)
+                slot:ClearAllPoints()
+                slot:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", startX + c * (sBtn + sGap), -(sPad + r * (sBtn + sGap)))
+                slot.tex:SetTexture(items[i].icon)
+                local br, bg, bb, ba = BorderColorForState(items[i].borderState, pp.accent)
+                slot:SetBackdropBorderColor(br, bg, bb, ba)
+                slot:Show()
+            end
+
+            previewMockExpand:SetSize(sExp, math.min(gH, sBtn))
+            previewMockExpand:ClearAllPoints()
+            previewMockExpand:SetPoint("RIGHT", previewMockBox, "RIGHT", -sPad, 0)
+            previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
+            previewMockExpand:Show()
+        end
+
+        previewMockBox:SetSize(math.max(40, boxW), math.max(30, boxH))
+        previewMetaFS:SetText(string.format(L.SETTINGS_PREVIEW_META_MINI, btnSize, gap, pad))
+    else
+        previewMockGrip:Hide()
+        previewMockExpand:Hide()
+
+        local scaleFactor = 0.78 + ((scalePct - 70) / 80) * 0.22
+        local boxW = math.floor(204 * scaleFactor)
+        local rowCount = math.min(#items, 5)
+        local rowH = math.max(26, math.floor(31 * scaleFactor))
+        local rowGap = 3
+        local hdrH = 18
+        local ftrH = 14
+        local boxH = hdrH + ftrH + rowCount * rowH + math.max(0, rowCount - 1) * rowGap + 12
+
+        local titleFontSz = (scalePct < 85) and 9 or 10
+        local statusFontSz = (scalePct < 85) and 8 or 9
+        local function ApplyPreviewRowFont(fs, sz)
+            if not (fs and fs.GetFont and fs.SetFont) then
+                return
+            end
+            local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+            local curPath, _, curFlags = fs:GetFont()
+            local path = (p and p.id == "ellesmere" and p.fontPath) or curPath
+            if path then
+                pcall(fs.SetFont, fs, path, sz, curFlags or "")
+            end
+        end
+
+        previewMockBox:SetSize(boxW, boxH)
+
+        previewMockHeader:SetColorTexture(pp.header[1], pp.header[2], pp.header[3], pp.header[4])
+        previewMockHeader:Show()
+        previewMockTitle:SetText(string.format("Majordomo - %s", (ns.activeModule and ns.activeModule.displayName) or ""))
+        previewMockTitle:SetTextColor(pp.text[1], pp.text[2], pp.text[3])
+        ApplyPreviewRowFont(previewMockTitle, 10)
+        previewMockFooter:SetColorTexture(pp.header[1] * 0.85, pp.header[2] * 0.85, pp.header[3] * 0.85, 0.95)
+        previewMockFooter:Show()
+
+        for i = 1, rowCount do
+            local r = previewRows[i]
+            local icoSz = math.max(18, rowH - 6)
+            r:SetSize(boxW - 14, rowH)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", 7, -(hdrH + 6 + (i - 1) * (rowH + rowGap)))
+            r.iconFrame:SetSize(icoSz, icoSz)
+            r.iconTex:SetTexture(items[i].icon)
+            local br, bg, bb, ba = BorderColorForState(items[i].borderState, pp.accent)
+            r.iconFrame:SetBackdropBorderColor(br, bg, bb, ba)
+
+            r.title:ClearAllPoints()
+            r.title:SetPoint("TOPLEFT", r, "TOPLEFT", icoSz + 6, -1)
+            r.title:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -1)
+            ApplyPreviewRowFont(r.title, titleFontSz)
+            r.title:SetText(items[i].label)
+            r.title:SetTextColor(pp.text[1], pp.text[2], pp.text[3])
+
+            r.status:ClearAllPoints()
+            r.status:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -2)
+            r.status:SetPoint("TOPRIGHT", r.title, "BOTTOMRIGHT", 0, -2)
+            ApplyPreviewRowFont(r.status, statusFontSz)
+            r.status:SetText(items[i].status)
+            r.status:SetTextColor(pp.muted[1], pp.muted[2], pp.muted[3])
+            r:Show()
+        end
+
+        previewMetaFS:SetText(string.format(L.SETTINGS_PREVIEW_META_FULL, scalePct))
+    end
+
+    -- Menu style mini-diagram inside preview panel
+    local menuLabel = (menuStyle == "flyout" and L.MENU_STYLE_FLYOUT)
+        or (menuStyle == "expand" and L.MENU_STYLE_EXPAND)
+        or L.MENU_STYLE_RADIAL
+    if menuStyle == "flyout" and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        local dir
+        if isMini then
+            dir = (orient == "vertical") and ns.FlyoutMenu.GetDirection("miniV") or ns.FlyoutMenu.GetDirection("miniH")
+        else
+            dir = ns.FlyoutMenu.GetDirection("full")
+        end
+        local dirTxt = (dir == "up" and L.DIR_UP)
+            or (dir == "down" and L.DIR_DOWN)
+            or (dir == "right" and L.DIR_RIGHT)
+            or L.DIR_LEFT
+        previewMenuTitle:SetText(string.format("%s (%s)", menuLabel, dirTxt))
+    else
+        previewMenuTitle:SetText(menuLabel)
+    end
+    previewMenuTitle:SetTextColor(pp.accent[1], pp.accent[2], pp.accent[3])
+    previewMenuBox:SetBackdropColor(pp.bg[1], pp.bg[2], pp.bg[3], 0.72)
+    previewMenuBox:SetBackdropBorderColor(pp.border[1], pp.border[2], pp.border[3], 0.65)
+
+    for i = 1, #previewMenuDots do
+        previewMenuDots[i]:Hide()
+    end
+
+    -- Dot 1 = anchor button, Dots 2..5 = option slots
+    local anchorDot = previewMenuDots[1]
+    anchorDot:SetSize(14, 14)
+    anchorDot:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 1.0)
+    anchorDot:ClearAllPoints()
+
+    if menuStyle == "radial" then
+        anchorDot:SetPoint("CENTER", previewMenuBox, "CENTER", 0, -8)
+        anchorDot:Show()
+        local radialOff = { { 0, 20 }, { 20, 0 }, { 0, -20 }, { -20, 0 } }
+        for i = 1, 4 do
+            local d = previewMenuDots[i + 1]
+            d:SetSize(12, 12)
+            d:SetColorTexture(pp.text[1], pp.text[2], pp.text[3], 0.75)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", anchorDot, "CENTER", radialOff[i][1], radialOff[i][2])
+            d:Show()
+        end
+    elseif menuStyle == "flyout" then
+        local dir = "right"
+        if ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+            if isMini then
+                dir = (orient == "vertical") and ns.FlyoutMenu.GetDirection("miniV") or ns.FlyoutMenu.GetDirection("miniH")
+            else
+                dir = ns.FlyoutMenu.GetDirection("full")
+            end
+        end
+        local dx, dy = 18, 0
+        local ax, ay = -34, -6
+        if dir == "left" then
+            dx, dy = -18, 0
+            ax, ay = 34, -6
+        elseif dir == "up" then
+            dx, dy = 0, 14
+            ax, ay = 0, -24
+        elseif dir == "down" then
+            dx, dy = 0, -14
+            ax, ay = 0, 14
+        end
+        anchorDot:SetPoint("CENTER", previewMenuBox, "CENTER", ax, ay)
+        anchorDot:Show()
+        local maxDots = (dir == "up" or dir == "down") and 3 or 4
+        for i = 1, maxDots do
+            local d = previewMenuDots[i + 1]
+            d:SetSize(11, 11)
+            d:SetColorTexture(pp.text[1], pp.text[2], pp.text[3], 0.75)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", anchorDot, "CENTER", dx * i, dy * i)
+            d:Show()
+        end
+    else
+        anchorDot:SetPoint("CENTER", previewMenuBox, "CENTER", -30, -6)
+        anchorDot:Show()
+        local gridOff = { { 22, 8 }, { 38, 8 }, { 22, -8 }, { 38, -8 } }
+        for i = 1, 4 do
+            local d = previewMenuDots[i + 1]
+            d:SetSize(12, 12)
+            d:SetColorTexture(pp.text[1], pp.text[2], pp.text[3], 0.75)
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", anchorDot, "CENTER", gridOff[i][1], gridOff[i][2])
+            d:Show()
+        end
+    end
+end
+
+local function UpdateWindowWidth()
+    if not settingsFrame then
+        return
+    end
+    local w = previewOpen and (BASE_WIDTH + PREVIEW_WIDTH) or BASE_WIDTH
+    settingsFrame:SetWidth(w)
+    if previewPanel then
+        if previewOpen then
+            previewPanel:Show()
+        else
+            previewPanel:Hide()
+        end
+    end
+    if previewToggleBtn then
+        ns.Theme.PaintThemedButton(previewToggleBtn, previewOpen, false)
+    end
+end
+
+-- Reagent rows
 local function EnsureReagentRow(index)
     if reagentRows[index] then
         return reagentRows[index]
     end
     local row = CreateFrame("Frame", nil, reagentItemsContainer, "BackdropTemplate")
-    row:SetSize(CONTENT_WIDTH, 46)
-    row:SetBackdrop(EDITBOX_BACKDROP)
+    row:SetSize(CARD_INNER_W, 46)
+    row:SetBackdrop(FLAT_BACKDROP)
 
     local icon = row:CreateTexture(nil, "ARTWORK")
     icon:SetSize(18, 18)
@@ -158,12 +948,12 @@ local function EnsureReagentRow(index)
 
     local nameFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nameFS:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    nameFS:SetPoint("RIGHT", row, "TOPRIGHT", -102, -14)
+    nameFS:SetPoint("RIGHT", row, "TOPRIGHT", -108, -14)
     nameFS:SetJustifyH("LEFT")
     nameFS:SetWordWrap(false)
     row.nameFS = nameFS
 
-    local btn2s = ns.Theme.CreateThemedButton(row, 28, 18, L.REAGENT_QUICK_2S, function()
+    local btn2s = ns.Theme.CreateThemedButton(row, 30, 18, L.REAGENT_QUICK_2S, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
             ns.ReagentManager.SetItemConfig(row._mdItemID, nil, (row._mdStackSize or 20) * 2)
         end
@@ -171,7 +961,7 @@ local function EnsureReagentRow(index)
     btn2s:SetPoint("TOPRIGHT", row, "TOPRIGHT", -5, -4)
     row.btn2s = btn2s
 
-    local btn1s = ns.Theme.CreateThemedButton(row, 28, 18, L.REAGENT_QUICK_1S, function()
+    local btn1s = ns.Theme.CreateThemedButton(row, 30, 18, L.REAGENT_QUICK_1S, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
             ns.ReagentManager.SetItemConfig(row._mdItemID, nil, row._mdStackSize or 20)
         end
@@ -179,7 +969,7 @@ local function EnsureReagentRow(index)
     btn1s:SetPoint("RIGHT", btn2s, "LEFT", -3, 0)
     row.btn1s = btn1s
 
-    local btnOff = ns.Theme.CreateThemedButton(row, 32, 18, L.REAGENT_QUICK_OFF, function()
+    local btnOff = ns.Theme.CreateThemedButton(row, 34, 18, L.REAGENT_QUICK_OFF, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
             ns.ReagentManager.SetItemConfig(row._mdItemID, nil, 0)
         end
@@ -192,7 +982,7 @@ local function EnsureReagentRow(index)
     lowLbl:SetText(L.REAGENT_COL_LOW)
     row.lowLbl = lowLbl
 
-    local lowEB = CreateNumericEditBox(row, 44, function(val)
+    local lowEB = CreateNumericEditBox(row, 48, function(val)
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
             ns.ReagentManager.SetItemConfig(row._mdItemID, val, nil)
         end
@@ -200,7 +990,7 @@ local function EnsureReagentRow(index)
     lowEB:SetPoint("LEFT", lowLbl, "RIGHT", 6, 0)
     row.lowEB = lowEB
 
-    local targetEB = CreateNumericEditBox(row, 48, function(val)
+    local targetEB = CreateNumericEditBox(row, 52, function(val)
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
             ns.ReagentManager.SetItemConfig(row._mdItemID, nil, val)
         end
@@ -221,7 +1011,7 @@ local function PaintReagentRows()
     local p = ns.Theme.GetPalette()
     for i = 1, #reagentRows do
         local row = reagentRows[i]
-        row:SetBackdropColor(p.headerBg[1], p.headerBg[2], p.headerBg[3], 0.55)
+        row:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.72)
         row:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.55)
         ns.Theme.ApplyFont(row.nameFS, 11)
         row.lowLbl:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
@@ -233,32 +1023,32 @@ local function PaintReagentRows()
     end
 end
 
-local function RefreshReagentsTab()
-    if not reagentsTab then
-        return 0
+local function RefreshReagentsPage()
+    if not pages.reagents then
+        return
     end
     local rdb = ns.db and ns.db.reagents
     if rdb then
-        if reagentCheckboxes.autoBuy then
-            reagentCheckboxes.autoBuy:SetChecked(rdb.autoBuy and true or false)
+        if reagentToggles.autoBuy then
+            reagentToggles.autoBuy:SetChecked(rdb.autoBuy and true or false)
         end
-        if reagentCheckboxes.showVendorButton then
-            reagentCheckboxes.showVendorButton:SetChecked(rdb.showVendorButton ~= false)
+        if reagentToggles.showVendorButton then
+            reagentToggles.showVendorButton:SetChecked(rdb.showVendorButton ~= false)
         end
-        if reagentCheckboxes.warnVisual then
-            reagentCheckboxes.warnVisual:SetChecked(rdb.warnVisual ~= false)
+        if reagentToggles.warnVisual then
+            reagentToggles.warnVisual:SetChecked(rdb.warnVisual ~= false)
         end
-        if reagentCheckboxes.warnOnThresholdCross then
-            reagentCheckboxes.warnOnThresholdCross:SetChecked(rdb.warnOnThresholdCross ~= false)
+        if reagentToggles.warnOnThresholdCross then
+            reagentToggles.warnOnThresholdCross:SetChecked(rdb.warnOnThresholdCross ~= false)
         end
-        if reagentCheckboxes.warnOnCapitalEnter then
-            reagentCheckboxes.warnOnCapitalEnter:SetChecked(rdb.warnOnCapitalEnter ~= false)
+        if reagentToggles.warnOnCapitalEnter then
+            reagentToggles.warnOnCapitalEnter:SetChecked(rdb.warnOnCapitalEnter ~= false)
         end
-        if reagentCheckboxes.warnOnLowCast then
-            reagentCheckboxes.warnOnLowCast:SetChecked(rdb.warnOnLowCast ~= false)
+        if reagentToggles.warnOnLowCast then
+            reagentToggles.warnOnLowCast:SetChecked(rdb.warnOnLowCast ~= false)
         end
-        if reagentCheckboxes.notifyChat then
-            reagentCheckboxes.notifyChat:SetChecked(rdb.notifyChat ~= false)
+        if reagentToggles.notifyChat then
+            reagentToggles.notifyChat:SetChecked(rdb.notifyChat ~= false)
         end
         local screenMode = rdb.notifyScreen or "toast"
         for id, btn in pairs(notifyScreenButtons) do
@@ -274,7 +1064,7 @@ local function RefreshReagentsTab()
         alert = { 0.95, 0.42, 0.42 },
     }
 
-    local listHeight
+    local listH
     if #specs == 0 then
         if reagentEmptyFS then
             reagentEmptyFS:Show()
@@ -282,7 +1072,7 @@ local function RefreshReagentsTab()
         for i = 1, #reagentRows do
             reagentRows[i]:Hide()
         end
-        listHeight = 24
+        listH = 24
     else
         if reagentEmptyFS then
             reagentEmptyFS:Hide()
@@ -294,7 +1084,7 @@ local function RefreshReagentsTab()
             row._mdItemID = ev.itemID
             row._mdStackSize = ev.stackSize
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", reagentItemsContainer, "TOPLEFT", CONTENT_PAD, yOff)
+            row:SetPoint("TOPLEFT", reagentItemsContainer, "TOPLEFT", 0, yOff)
 
             row.icon:SetTexture(ev.iconID)
             row.nameFS:SetText(string.format("%s (%d)", ev.name, ev.count))
@@ -325,252 +1115,131 @@ local function RefreshReagentsTab()
         for i = #specs + 1, #reagentRows do
             reagentRows[i]:Hide()
         end
-        listHeight = math.abs(yOff)
+        listH = math.abs(yOff)
     end
 
     PaintReagentRows()
-    reagentItemsContainer:SetHeight(listHeight)
-    return math.abs(reagentItemsStartY) + listHeight
+    reagentItemsContainer:SetHeight(listH)
+    reagentItemsCard:SetBodyHeight(listH)
+    pageHeights.reagents = (reagentItemsCard._mdTopOffset or 360) + reagentItemsCard:GetHeight() + 16
 end
 
-local function UpdateDynamicLayout(showMenuDirs, reagentsContentHeight)
-    if not settingsFrame then
-        return
-    end
-    for id, btn in pairs(tabButtons) do
-        ns.Theme.PaintThemedButton(btn, activeTab == id, false)
-    end
+-- Page builders
+local function BuildGeneralPage(parent)
+    local y = -12
 
-    if activeTab == "reagents" then
-        if generalTab then
-            generalTab:Hide()
+    -- Card 1: Window & Access
+    local winCard = AddSectionCard(parent, L.SETTINGS_CARD_WINDOW)
+    winCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    local wy = 0
+
+    showWindowToggle = AddToggle(winCard.body, L.CHK_SHOW_WINDOW, function(_, checked)
+        if ns.UI and ns.UI.SetShown then
+            ns.UI.SetShown(checked)
+            Settings.Refresh()
         end
-        if reagentsTab then
-            reagentsTab:Show()
-        end
-        local totalH = math.abs(TAB_CONTENT_TOP_Y) + (reagentsContentHeight or 260) + 52
-        settingsFrame:SetHeight(totalH)
-    else
-        if reagentsTab then
-            reagentsTab:Hide()
-        end
-        if generalTab then
-            generalTab:Show()
-        end
-        if menuDirContainer and lowerSection then
-            if showMenuDirs then
-                menuDirContainer:Show()
-            else
-                menuDirContainer:Hide()
+    end)
+    showWindowToggle:SetPoint("TOPLEFT", winCard.body, "TOPLEFT", 0, wy)
+    wy = wy - 28
+
+    lockWindowToggle = AddToggle(winCard.body, L.CHK_LOCK_WINDOW, function(_, checked)
+        if ns.db and ns.db.ui then
+            if (ns.db.ui.locked and true or false) ~= (checked and true or false) then
+                if ns.UI and ns.UI.ToggleLocked then
+                    ns.UI.ToggleLocked()
+                else
+                    ns.db.ui.locked = checked and true or false
+                end
             end
-            local lowerY = showMenuDirs and (menuDirStartY - 54) or (menuDirStartY - 6)
-            lowerSection:ClearAllPoints()
-            lowerSection:SetPoint("TOPLEFT", generalTab, "TOPLEFT", 0, lowerY)
-            lowerSection:SetPoint("TOPRIGHT", generalTab, "TOPRIGHT", 0, lowerY)
-            local generalH = math.abs(lowerY) + lowerSectionHeight
-            settingsFrame:SetHeight(math.abs(TAB_CONTENT_TOP_Y) + generalH + 54)
+            Settings.Refresh()
         end
-    end
-end
+    end)
+    lockWindowToggle:SetPoint("TOPLEFT", winCard.body, "TOPLEFT", 0, wy)
+    wy = wy - 28
 
-local function ApplySettingsTheme()
-    if not settingsFrame then
-        return
-    end
-    local p = ns.Theme.GetPalette()
-    ns.Theme.ApplyBackdrop(settingsFrame, {
-        isPopup = true,
-        blizzChrome = true,
-        title = L.SETTINGS_TITLE,
-        onClose = function()
-            settingsFrame:Hide()
-        end,
-    })
-
-    local useBlizzHeader = p.isBlizzard
-    local inset = useBlizzHeader and 4 or (p.inset or 2)
-    if headerBar then
-        headerBar:ClearAllPoints()
-        headerBar:SetPoint("TOPLEFT", settingsFrame, "TOPLEFT", inset, -inset)
-        headerBar:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -inset, -inset)
-        if useBlizzHeader then
-            headerBar:Hide()
-        else
-            headerBar:Show()
+    minimapToggle = AddToggle(winCard.body, L.CHK_MINIMAP_BTN, function(_, checked)
+        if ns.MinimapButton and ns.MinimapButton.SetShown then
+            ns.MinimapButton.SetShown(checked, false)
         end
-    end
-    if headerBg then
-        headerBg:SetColorTexture(p.headerBg[1], p.headerBg[2], p.headerBg[3], p.headerBg[4])
-    end
-    if headerSep then
-        headerSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], p.sep[4])
-    end
-    if tabSep then
-        tabSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], p.sep[4])
-    end
-    if titleFS then
-        titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(titleFS, 12)
-    end
-    if closeHeaderBtn then
-        ns.Theme.PaintThemedButton(closeHeaderBtn, false, false)
-    end
-    for i = 1, #sectionLabels do
-        sectionLabels[i]:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
-        ns.Theme.ApplyFont(sectionLabels[i], 11)
-    end
-    if resetLayoutBtn then
-        ns.Theme.PaintThemedButton(resetLayoutBtn, false, false)
-    end
-    if menuDirMiniLbl then
-        menuDirMiniLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(menuDirMiniLbl, 11)
-    end
-    if menuDirFullLbl then
-        menuDirFullLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(menuDirFullLbl, 11)
-    end
-    for i = 1, #allSliders do
-        ns.Theme.PaintThemedSlider(allSliders[i])
-    end
-    if threshLbl then
-        threshLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(threshLbl, 11)
-    end
-    if notifyScreenLbl then
-        notifyScreenLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        ns.Theme.ApplyFont(notifyScreenLbl, 11)
-    end
-    if reagentEmptyFS then
-        reagentEmptyFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
-        ns.Theme.ApplyFont(reagentEmptyFS, 11)
-    end
-    if testToastBtn then
-        ns.Theme.PaintThemedButton(testToastBtn, false, false)
-    end
-    if resetToastBtn then
-        ns.Theme.PaintThemedButton(resetToastBtn, false, false)
-    end
-    if minimapBtnChk then
-        ns.Theme.PaintThemedCheckbox(minimapBtnChk)
-    end
-    if autoTradeChk then
-        ns.Theme.PaintThemedCheckbox(autoTradeChk)
-    end
-    if autoTradeNonGroupChk then
-        ns.Theme.PaintThemedCheckbox(autoTradeNonGroupChk)
-    end
-    for _, chk in pairs(reagentCheckboxes) do
-        ns.Theme.PaintThemedCheckbox(chk)
-    end
-    PaintReagentRows()
-    ns.Theme.PaintThemedButton(resetBtn, false, false)
-    ns.Theme.PaintThemedButton(closeFooterBtn, false, false)
+    end)
+    minimapToggle:SetPoint("TOPLEFT", winCard.body, "TOPLEFT", 0, wy)
+    wy = wy - 32
 
-    Settings.Refresh()
-end
-
-function Settings.Refresh()
-    if not settingsFrame then
-        return
-    end
-    local selectedTheme = ns.Theme.GetSelectedTheme()
-    local euiAvail = ns.Theme.IsEllesmereAvailable()
-
-    for id, btn in pairs(themeButtons) do
-        local disabled = (id == "ellesmere") and (not euiAvail)
-        ns.Theme.PaintThemedButton(btn, selectedTheme == id, disabled)
-    end
-
-    local selectedMenu = ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle() or "radial"
-    for id, btn in pairs(menuButtons) do
-        ns.Theme.PaintThemedButton(btn, selectedMenu == id, false)
-    end
-
-    local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
-    for id, btn in pairs(orientButtons) do
-        ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
-    end
-
-    if menuDirMiniBtnA and menuDirMiniBtnB and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
-        if selectedOrient == "vertical" then
-            local dirV = ns.FlyoutMenu.GetDirection("miniV")
-            menuDirMiniBtnA:SetText(L.DIR_LEFT)
-            menuDirMiniBtnB:SetText(L.DIR_RIGHT)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirV == "left", false)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirV == "right", false)
-        else
-            local dirH = ns.FlyoutMenu.GetDirection("miniH")
-            menuDirMiniBtnA:SetText(L.DIR_UP)
-            menuDirMiniBtnB:SetText(L.DIR_DOWN)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirH == "up", false)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirH == "down", false)
+    resetPosBtn = ns.Theme.CreateThemedButton(winCard.body, 168, 22, L.BTN_RESET_POS, function()
+        if ns.UI and ns.UI.ResetPosition then
+            ns.UI.ResetPosition()
         end
-    end
-    if menuDirFullBtnL and menuDirFullBtnR and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
-        local dirF = ns.FlyoutMenu.GetDirection("full")
-        ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
-        ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
-    end
+    end)
+    resetPosBtn:SetPoint("TOPLEFT", winCard.body, "TOPLEFT", 0, wy)
+    wy = wy - 24
 
-    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
-    if wrapSlider then
-        wrapSlider:SetLabel((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
-        wrapSlider:SetValue(wrapVal)
-    end
-    if sizeSlider and ns.UI and ns.UI.GetMiniButtonSize then
-        sizeSlider:SetValue(ns.UI.GetMiniButtonSize())
-    end
-    if gapSlider and ns.UI and ns.UI.GetMiniGap then
-        gapSlider:SetValue(ns.UI.GetMiniGap())
-    end
-    if padSlider and ns.UI and ns.UI.GetMiniPad then
-        padSlider:SetValue(ns.UI.GetMiniPad())
-    end
-    if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
-        scaleSlider:SetValue(ns.UI.GetFullScalePercent())
-    end
-    if minimapBtnChk and ns.MinimapButton and ns.MinimapButton.IsShown then
-        minimapBtnChk:SetChecked(ns.MinimapButton.IsShown())
-    end
+    winCard:SetBodyHeight(math.abs(wy))
+    y = y - winCard:GetHeight() - 12
 
-    local threshold = (ns.db and ns.db.buffRefreshThreshold) or 300
-    for secs, btn in pairs(thresholdButtons) do
-        ns.Theme.PaintThemedButton(btn, threshold == secs, false)
-    end
+    -- Card 2: Buff Monitoring
+    local buffCard = AddSectionCard(parent, L.SETTINGS_CARD_BUFFS)
+    buffCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    local by = 0
 
-    local cfg = ns.activeModule and ns.activeModule.GetTradeConfig and ns.activeModule.GetTradeConfig(ns)
-    if autoTradeChk then
-        autoTradeChk:SetChecked(cfg and cfg.autoTradeEnabled and true or false)
-    end
-    if autoTradeNonGroupChk then
-        autoTradeNonGroupChk:SetChecked(cfg and cfg.allowNonGroupTrade and true or false)
-    end
+    threshLbl = buffCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    threshLbl:SetPoint("TOPLEFT", buffCard.body, "TOPLEFT", 0, by - 4)
+    threshLbl:SetText(L.SETTINGS_BUFF_THRESHOLD)
 
-    local reagentsH = RefreshReagentsTab()
-    UpdateDynamicLayout(selectedMenu == "flyout", reagentsH)
+    local thresholds = {
+        { secs = 180, label = "3m" },
+        { secs = 300, label = "5m" },
+        { secs = 600, label = "10m" },
+    }
+    for i = 1, #thresholds do
+        local t = thresholds[i]
+        local b = ns.Theme.CreateThemedButton(buffCard.body, 48, 22, t.label, function()
+            if ns.db then
+                ns.db.buffRefreshThreshold = t.secs
+                ns.RequestRefresh("THRESHOLD_CHANGE")
+            end
+        end)
+        b:SetPoint("TOPRIGHT", buffCard.body, "TOPRIGHT", -((#thresholds - i) * 54), by)
+        thresholdButtons[t.secs] = b
+    end
+    by = by - 30
+
+    threshHintFS = buffCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    threshHintFS:SetPoint("TOPLEFT", buffCard.body, "TOPLEFT", 0, by)
+    threshHintFS:SetPoint("TOPRIGHT", buffCard.body, "TOPRIGHT", 0, by)
+    threshHintFS:SetJustifyH("LEFT")
+    threshHintFS:SetWordWrap(true)
+    threshHintFS:SetText(L.SETTINGS_BUFF_THRESHOLD_HINT)
+    by = by - 30
+
+    buffCard:SetBodyHeight(math.abs(by))
+    y = y - buffCard:GetHeight() - 12
+
+    -- Card 3: Slash shortcuts
+    local cmdCard = AddSectionCard(parent, L.SETTINGS_CARD_SHORTCUTS)
+    cmdCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    shortcutsFS = cmdCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    shortcutsFS:SetPoint("TOPLEFT", cmdCard.body, "TOPLEFT", 0, 0)
+    shortcutsFS:SetPoint("TOPRIGHT", cmdCard.body, "TOPRIGHT", 0, 0)
+    shortcutsFS:SetJustifyH("LEFT")
+    shortcutsFS:SetWordWrap(true)
+    shortcutsFS:SetText(L.SETTINGS_SHORTCUTS_TEXT)
+
+    cmdCard:SetBodyHeight(54)
+    y = y - cmdCard:GetHeight() - 16
+
+    pageHeights.general = math.abs(y)
 end
 
-function Settings.SetTab(tabId)
-    if tabId ~= "general" and tabId ~= "reagents" then
-        return
-    end
-    activeTab = tabId
-    Settings.Refresh()
-end
+local function BuildAppearancePage(parent)
+    local y = -12
 
-local function BuildGeneralTab(parent, hasTrade)
-    local y = 0
-    local btnW = 106
-    local btnGap = 9
+    -- Card 1: Theme sketch cards
+    local themeCard = AddSectionCard(parent, L.SETTINGS_SECTION_THEME)
+    themeCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
 
-    -- Section 1: Theme
-    local themeLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    themeLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-    themeLbl:SetText(L.SETTINGS_SECTION_THEME)
-    sectionLabels[#sectionLabels + 1] = themeLbl
-    y = y - 18
-
+    local cardW3 = 141
+    local cardGap = 10
     local themeSpecs = {
         { id = "modern", label = L.THEME_MODERN },
         { id = "blizzard", label = L.THEME_BLIZZARD },
@@ -578,20 +1247,53 @@ local function BuildGeneralTab(parent, hasTrade)
     }
     for i = 1, #themeSpecs do
         local spec = themeSpecs[i]
-        local b = ns.Theme.CreateThemedButton(parent, btnW, 24, spec.label, function()
+        local sc = CreateSketchCard(themeCard.body, cardW3, 78, spec.label, function()
             ns.Theme.SetTheme(spec.id, true)
+        end, function(_, entered)
+            if entered and (spec.id ~= "ellesmere" or ns.Theme.IsEllesmereAvailable()) then
+                previewHoverTheme = spec.id
+            else
+                previewHoverTheme = nil
+            end
+            RefreshLivePreview()
         end)
-        b:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD + (i - 1) * (btnW + btnGap), y)
-        themeButtons[spec.id] = b
+        sc:SetPoint("TOPLEFT", themeCard.body, "TOPLEFT", (i - 1) * (cardW3 + cardGap), 0)
+        DrawThemeSketch(sc.canvas, spec.id)
+        if spec.id == "ellesmere" and not ns.Theme.IsEllesmereAvailable() then
+            sc._tooltip = L.THEME_ELLESMERE_MISSING
+        end
+        themeSketchCards[spec.id] = sc
     end
-    y = y - 34
+    themeCard:SetBodyHeight(82)
+    y = y - themeCard:GetHeight() - 12
 
-    -- Section 2: Menu style
-    local menuLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    menuLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-    menuLbl:SetText(L.SETTINGS_SECTION_MENU)
-    sectionLabels[#sectionLabels + 1] = menuLbl
-    y = y - 18
+    -- Card 2: View Mode sketch cards (Full Window vs Mini-Bar)
+    local viewCard = AddSectionCard(parent, L.SETTINGS_SECTION_VIEW)
+    viewCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    local cardW2 = 217
+    local viewSpecs = {
+        { id = "full", label = L.SETTINGS_VIEW_FULL, minimized = false },
+        { id = "mini", label = L.SETTINGS_VIEW_MINI, minimized = true },
+    }
+    for i = 1, #viewSpecs do
+        local spec = viewSpecs[i]
+        local sc = CreateSketchCard(viewCard.body, cardW2, 76, spec.label, function()
+            if ns.UI and ns.UI.SetMinimized then
+                ns.UI.SetMinimized(spec.minimized)
+            end
+        end)
+        sc:SetPoint("TOPLEFT", viewCard.body, "TOPLEFT", (i - 1) * (cardW2 + cardGap), 0)
+        DrawViewSketch(sc.canvas, spec.minimized)
+        viewSketchCards[spec.id] = sc
+    end
+    viewCard:SetBodyHeight(80)
+    y = y - viewCard:GetHeight() - 12
+
+    -- Card 3: Selection Menu Style sketch cards + Flyout directions
+    menuCard = AddSectionCard(parent, L.SETTINGS_SECTION_MENU)
+    menuCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    appearanceLayoutY.menuCardTop = y
 
     local menuSpecs = {
         { id = "radial", label = L.MENU_STYLE_RADIAL },
@@ -600,29 +1302,32 @@ local function BuildGeneralTab(parent, hasTrade)
     }
     for i = 1, #menuSpecs do
         local spec = menuSpecs[i]
-        local b = ns.Theme.CreateThemedButton(parent, btnW, 24, spec.label, function()
-            ns.FlyoutMenu.SetStyle(spec.id, true)
+        local sc = CreateSketchCard(menuCard.body, cardW3, 78, spec.label, function()
+            if ns.FlyoutMenu and ns.FlyoutMenu.SetStyle then
+                ns.FlyoutMenu.SetStyle(spec.id, true)
+            end
+        end, function(_, entered)
+            previewHoverMenuStyle = entered and spec.id or nil
+            RefreshLivePreview()
         end)
-        b:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD + (i - 1) * (btnW + btnGap), y)
-        menuButtons[spec.id] = b
+        sc:SetPoint("TOPLEFT", menuCard.body, "TOPLEFT", (i - 1) * (cardW3 + cardGap), 0)
+        DrawMenuSketch(sc.canvas, spec.id)
+        menuSketchCards[spec.id] = sc
     end
-    y = y - 30
-    menuDirStartY = y
 
-    -- Flyout direction sub-panel (shown only when Flyout style is selected)
-    menuDirContainer = CreateFrame("Frame", nil, parent)
-    menuDirContainer:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, menuDirStartY)
-    menuDirContainer:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, menuDirStartY)
-    menuDirContainer:SetHeight(48)
+    menuDirContainer = CreateFrame("Frame", nil, menuCard.body)
+    menuDirContainer:SetPoint("TOPLEFT", menuCard.body, "TOPLEFT", 0, -86)
+    menuDirContainer:SetPoint("TOPRIGHT", menuCard.body, "TOPRIGHT", 0, -86)
+    menuDirContainer:SetHeight(52)
 
-    local dirBtnW = 76
-    local dirBtnGap = 6
+    local dirBtnW = 86
+    local dirGap = 6
 
     menuDirMiniLbl = menuDirContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    menuDirMiniLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", CONTENT_PAD, -4)
+    menuDirMiniLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", 0, -4)
     menuDirMiniLbl:SetText(L.SETTINGS_MENU_DIR_MINI)
 
-    menuDirMiniBtnB = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_DOWN, function()
+    menuDirMiniBtnB = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 22, L.DIR_DOWN, function()
         local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
         if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
             if orient == "vertical" then
@@ -632,9 +1337,9 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end
     end)
-    menuDirMiniBtnB:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", -CONTENT_PAD, 0)
+    menuDirMiniBtnB:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", 0, 0)
 
-    menuDirMiniBtnA = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_UP, function()
+    menuDirMiniBtnA = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 22, L.DIR_UP, function()
         local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
         if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
             if orient == "vertical" then
@@ -644,75 +1349,66 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end
     end)
-    menuDirMiniBtnA:SetPoint("RIGHT", menuDirMiniBtnB, "LEFT", -dirBtnGap, 0)
+    menuDirMiniBtnA:SetPoint("RIGHT", menuDirMiniBtnB, "LEFT", -dirGap, 0)
 
     menuDirFullLbl = menuDirContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    menuDirFullLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", CONTENT_PAD, -28)
+    menuDirFullLbl:SetPoint("TOPLEFT", menuDirContainer, "TOPLEFT", 0, -32)
     menuDirFullLbl:SetText(L.SETTINGS_MENU_DIR_FULL)
 
-    menuDirFullBtnR = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_RIGHT, function()
+    menuDirFullBtnR = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 22, L.DIR_RIGHT, function()
         if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
             ns.FlyoutMenu.SetDirection("full", "right", false)
         end
     end)
-    menuDirFullBtnR:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", -CONTENT_PAD, -24)
+    menuDirFullBtnR:SetPoint("TOPRIGHT", menuDirContainer, "TOPRIGHT", 0, -28)
 
-    menuDirFullBtnL = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 20, L.DIR_LEFT, function()
+    menuDirFullBtnL = ns.Theme.CreateThemedButton(menuDirContainer, dirBtnW, 22, L.DIR_LEFT, function()
         if ns.FlyoutMenu and ns.FlyoutMenu.SetDirection then
             ns.FlyoutMenu.SetDirection("full", "left", false)
         end
     end)
-    menuDirFullBtnL:SetPoint("RIGHT", menuDirFullBtnR, "LEFT", -dirBtnGap, 0)
+    menuDirFullBtnL:SetPoint("RIGHT", menuDirFullBtnR, "LEFT", -dirGap, 0)
 
-    -- Lower container shifts smoothly when Flyout direction options are shown/hidden
-    lowerSection = CreateFrame("Frame", nil, parent)
-    lowerSection:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, menuDirStartY - 54)
-    lowerSection:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, menuDirStartY - 54)
+    menuCard:SetBodyHeight(140)
 
-    local ly = 0
-
-    -- Section 3: Mini-Bar & Scaling
-    local barLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    barLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
-    barLbl:SetText(L.SETTINGS_SECTION_MINIBAR)
-    sectionLabels[#sectionLabels + 1] = barLbl
-
-    resetLayoutBtn = ns.Theme.CreateThemedButton(lowerSection, 88, 18, L.BTN_RESET_LAYOUT, function()
+    -- Card 4: Mini-Bar & Scaling
+    layoutCard = AddSectionCard(parent, L.SETTINGS_SECTION_MINIBAR)
+    resetLayoutBtn = ns.Theme.CreateThemedButton(layoutCard, 86, 18, L.BTN_RESET_LAYOUT, function()
         if ns.UI and ns.UI.ResetLayout then
             ns.UI.ResetLayout(true)
         end
     end)
-    resetLayoutBtn:SetPoint("TOPRIGHT", lowerSection, "TOPRIGHT", -CONTENT_PAD, ly + 3)
+    resetLayoutBtn:SetPoint("TOPRIGHT", layoutCard, "TOPRIGHT", -8, -4)
     AttachTooltip(resetLayoutBtn, L.TIP_RESET_LAYOUT)
-    ly = ly - 20
 
+    local ly = 0
     local orientSpecs = {
         { id = "horizontal", label = L.BAR_ORIENT_HORIZONTAL },
         { id = "vertical", label = L.BAR_ORIENT_VERTICAL },
     }
-    local orientBtnW = 164
+    local orientW = 217
     for i = 1, #orientSpecs do
         local spec = orientSpecs[i]
-        local b = ns.Theme.CreateThemedButton(lowerSection, orientBtnW, 24, spec.label, function()
+        local b = ns.Theme.CreateThemedButton(layoutCard.body, orientW, 24, spec.label, function()
             if ns.UI and ns.UI.SetMiniOrientation then
                 ns.UI.SetMiniOrientation(spec.id, false)
             end
         end)
-        b:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD + (i - 1) * (orientBtnW + 8), ly)
+        b:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", (i - 1) * (orientW + 10), ly)
         orientButtons[spec.id] = b
     end
-    ly = ly - 30
+    ly = ly - 32
 
     local limits = (ns.UI and ns.UI.LIMITS) or {}
 
-    wrapSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+    wrapSlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
         label = L.BAR_MAX_PER_ROW,
         min = 1,
         max = limits.miniMaxPerLineLimit or 12,
         step = 1,
-        width = CONTENT_WIDTH,
-        sliderWidth = 118,
-        editWidth = 46,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
         tooltip = L.TIP_BAR_WRAP,
         toSlider = function(val)
             return (type(val) == "number" and val >= 2) and val or 1
@@ -744,18 +1440,18 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end,
     })
-    wrapSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    wrapSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = wrapSlider
     ly = ly - 28
 
-    sizeSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+    sizeSlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
         label = L.SETTINGS_BAR_SIZE,
         min = limits.miniButtonSizeMin or 24,
         max = limits.miniButtonSizeMax or 64,
         step = 1,
-        width = CONTENT_WIDTH,
-        sliderWidth = 118,
-        editWidth = 46,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
         tooltip = L.TIP_BAR_SIZE,
         onChange = function(val)
             if ns.UI and ns.UI.SetMiniButtonSize then
@@ -763,18 +1459,18 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end,
     })
-    sizeSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    sizeSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = sizeSlider
     ly = ly - 28
 
-    gapSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+    gapSlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
         label = L.SETTINGS_BAR_GAP,
         min = limits.miniGapMin or 0,
         max = limits.miniGapMax or 16,
         step = 1,
-        width = CONTENT_WIDTH,
-        sliderWidth = 118,
-        editWidth = 46,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
         tooltip = L.TIP_BAR_GAP,
         onChange = function(val)
             if ns.UI and ns.UI.SetMiniGap then
@@ -782,18 +1478,18 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end,
     })
-    gapSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    gapSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = gapSlider
     ly = ly - 28
 
-    padSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+    padSlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
         label = L.SETTINGS_BAR_PAD,
         min = limits.miniPadMin or 0,
         max = limits.miniPadMax or 16,
         step = 1,
-        width = CONTENT_WIDTH,
-        sliderWidth = 118,
-        editWidth = 46,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
         tooltip = L.TIP_BAR_PAD,
         onChange = function(val)
             if ns.UI and ns.UI.SetMiniPad then
@@ -801,18 +1497,18 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end,
     })
-    padSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    padSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = padSlider
     ly = ly - 28
 
-    scaleSlider = ns.Theme.CreateThemedSlider(lowerSection, {
+    scaleSlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
         label = L.SETTINGS_FULL_SCALE,
         min = limits.fullScalePctMin or 70,
         max = limits.fullScalePctMax or 150,
         step = 1,
-        width = CONTENT_WIDTH,
-        sliderWidth = 118,
-        editWidth = 46,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
         tooltip = L.TIP_FULL_SCALE,
         parseValue = function(raw)
             local cleaned = string.gsub(strtrim and strtrim(raw or "") or (raw or ""), "%%$", "")
@@ -828,132 +1524,85 @@ local function BuildGeneralTab(parent, hasTrade)
             end
         end,
     })
-    scaleSlider:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
+    scaleSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = scaleSlider
-    ly = ly - 28
+    ly = ly - 26
 
-    minimapBtnChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_MINIMAP_BTN, function(_, checked)
-        if ns.MinimapButton and ns.MinimapButton.SetShown then
-            ns.MinimapButton.SetShown(checked, false)
-        end
-    end)
-    minimapBtnChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
-    ly = ly - 28
-
-    -- Section 4: Trade & Buffs
-    local tradeLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    tradeLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
-    tradeLbl:SetText(hasTrade and L.SETTINGS_SECTION_TRADE or L.SETTINGS_SECTION_BUFFS)
-    sectionLabels[#sectionLabels + 1] = tradeLbl
-    ly = ly - 20
-
-    if hasTrade then
-        autoTradeChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_AUTOTRADE, function(_, checked)
-            if ns.TradeManager and ns.TradeManager.SetAutoTradeEnabled then
-                ns.TradeManager.SetAutoTradeEnabled(checked)
-            end
-        end)
-        autoTradeChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
-        ly = ly - 24
-
-        autoTradeNonGroupChk = ns.Theme.CreateThemedCheckbox(lowerSection, L.CHK_AUTOTRADE_NONGROUP, function(_, checked)
-            local cfg = ns.activeModule and ns.activeModule.GetTradeConfig and ns.activeModule.GetTradeConfig(ns)
-            if cfg then
-                cfg.allowNonGroupTrade = checked and true or false
-            end
-        end)
-        autoTradeNonGroupChk:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly)
-        ly = ly - 28
-    end
-
-    threshLbl = lowerSection:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    threshLbl:SetPoint("TOPLEFT", lowerSection, "TOPLEFT", CONTENT_PAD, ly - 4)
-    threshLbl:SetText(L.SETTINGS_BUFF_THRESHOLD)
-
-    local thresholds = {
-        { secs = 180, label = "3m" },
-        { secs = 300, label = "5m" },
-        { secs = 600, label = "10m" },
-    }
-    for i = 1, #thresholds do
-        local t = thresholds[i]
-        local b = ns.Theme.CreateThemedButton(lowerSection, 42, 20, t.label, function()
-            if ns.db then
-                ns.db.buffRefreshThreshold = t.secs
-                ns.RequestRefresh("THRESHOLD_CHANGE")
-            end
-        end)
-        b:SetPoint("TOPRIGHT", lowerSection, "TOPRIGHT", -CONTENT_PAD - ((#thresholds - i) * 48), ly)
-        thresholdButtons[t.secs] = b
-    end
-    ly = ly - 20
-
-    lowerSectionHeight = math.abs(ly)
-    lowerSection:SetHeight(lowerSectionHeight)
+    layoutCard:SetBodyHeight(math.abs(ly))
 end
 
-local function BuildReagentsTab(parent)
-    local y = 0
+local function UpdateAppearanceDynamicLayout(showMenuDirs)
+    if not (menuCard and layoutCard and menuDirContainer) then
+        return
+    end
+    if showMenuDirs then
+        menuDirContainer:Show()
+        menuCard:SetBodyHeight(140)
+    else
+        menuDirContainer:Hide()
+        menuCard:SetBodyHeight(82)
+    end
+    local layoutTop = (appearanceLayoutY.menuCardTop or -260) - menuCard:GetHeight() - 12
+    layoutCard:ClearAllPoints()
+    layoutCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, layoutTop)
+    pageHeights.appearance = math.abs(layoutTop) + layoutCard:GetHeight() + 16
+end
 
-    local function AddReagentCheckbox(key, label, tooltip)
-        local chk = ns.Theme.CreateThemedCheckbox(parent, label, function(_, checked)
+local function BuildReagentsPage(parent)
+    local y = -12
+
+    local function AddReagentToggle(body, key, label, tooltip, yOff)
+        local t = AddToggle(body, label, function(_, checked)
             if ns.db and ns.db.reagents then
                 ns.db.reagents[key] = checked and true or false
                 ns.RequestRefresh("REAGENT_CONFIG")
             end
-        end)
-        chk:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-        if tooltip then
-            AttachTooltip(chk, tooltip)
-        end
-        reagentCheckboxes[key] = chk
-        y = y - 24
+        end, tooltip)
+        t:SetPoint("TOPLEFT", body, "TOPLEFT", 0, yOff)
+        reagentToggles[key] = t
+        return yOff - 26
     end
 
-    -- Section 1: Vendor Restock
-    local vendorLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    vendorLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-    vendorLbl:SetText(L.SETTINGS_SECTION_VENDOR)
-    sectionLabels[#sectionLabels + 1] = vendorLbl
-    y = y - 20
+    -- Card 1: Vendor Restock
+    local vendorCard = AddSectionCard(parent, L.SETTINGS_SECTION_VENDOR)
+    vendorCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    local vy = 0
+    vy = AddReagentToggle(vendorCard.body, "autoBuy", L.CHK_REAGENT_AUTOBUY, L.TIP_REAGENT_AUTOBUY, vy)
+    vy = AddReagentToggle(vendorCard.body, "showVendorButton", L.CHK_REAGENT_VENDOR_BTN, nil, vy)
+    vendorCard:SetBodyHeight(math.abs(vy))
+    y = y - vendorCard:GetHeight() - 12
 
-    AddReagentCheckbox("autoBuy", L.CHK_REAGENT_AUTOBUY, L.TIP_REAGENT_AUTOBUY)
-    AddReagentCheckbox("showVendorButton", L.CHK_REAGENT_VENDOR_BTN)
-    y = y - 6
+    -- Card 2: Warnings & Channels
+    local warnCard = AddSectionCard(parent, L.SETTINGS_SECTION_REAGENT_WARN)
+    warnCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
 
-    -- Section 2: Warnings & Channels
-    local warnLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    warnLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-    warnLbl:SetText(L.SETTINGS_SECTION_REAGENT_WARN)
-    sectionLabels[#sectionLabels + 1] = warnLbl
-    y = y - 20
-
-    AddReagentCheckbox("warnVisual", L.CHK_REAGENT_WARN_VISUAL)
-    AddReagentCheckbox("warnOnThresholdCross", L.CHK_REAGENT_WARN_CROSS)
-    AddReagentCheckbox("warnOnCapitalEnter", L.CHK_REAGENT_WARN_CAPITAL)
-    AddReagentCheckbox("warnOnLowCast", L.CHK_REAGENT_WARN_CAST)
-    AddReagentCheckbox("notifyChat", L.CHK_REAGENT_NOTIFY_CHAT)
-    y = y - 4
-
-    notifyScreenLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    notifyScreenLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y - 3)
-    notifyScreenLbl:SetText(L.SETTINGS_REAGENT_NOTIFY_SCREEN)
-
-    resetToastBtn = ns.Theme.CreateThemedButton(parent, 56, 18, L.BTN_RESET_LAYOUT, function()
+    resetToastBtn = ns.Theme.CreateThemedButton(warnCard, 78, 18, L.BTN_RESET_LAYOUT, function()
         if ns.ReagentManager and ns.ReagentManager.ResetToastPosition then
             ns.ReagentManager.ResetToastPosition()
         end
     end)
-    resetToastBtn:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -CONTENT_PAD, y)
+    resetToastBtn:SetPoint("TOPRIGHT", warnCard, "TOPRIGHT", -8, -4)
 
-    testToastBtn = ns.Theme.CreateThemedButton(parent, 48, 18, L.BTN_TEST_TOAST, function()
+    testToastBtn = ns.Theme.CreateThemedButton(warnCard, 56, 18, L.BTN_TEST_TOAST, function()
         if ns.ReagentManager and ns.ReagentManager.ShowTestNotification then
             ns.ReagentManager.ShowTestNotification()
         end
     end)
     testToastBtn:SetPoint("RIGHT", resetToastBtn, "LEFT", -6, 0)
     AttachTooltip(testToastBtn, L.TIP_TEST_TOAST)
-    y = y - 24
+
+    local wy = 0
+    wy = AddReagentToggle(warnCard.body, "warnVisual", L.CHK_REAGENT_WARN_VISUAL, nil, wy)
+    wy = AddReagentToggle(warnCard.body, "warnOnThresholdCross", L.CHK_REAGENT_WARN_CROSS, nil, wy)
+    wy = AddReagentToggle(warnCard.body, "warnOnCapitalEnter", L.CHK_REAGENT_WARN_CAPITAL, nil, wy)
+    wy = AddReagentToggle(warnCard.body, "warnOnLowCast", L.CHK_REAGENT_WARN_CAST, nil, wy)
+    wy = AddReagentToggle(warnCard.body, "notifyChat", L.CHK_REAGENT_NOTIFY_CHAT, nil, wy)
+    wy = wy - 6
+
+    notifyScreenLbl = warnCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    notifyScreenLbl:SetPoint("TOPLEFT", warnCard.body, "TOPLEFT", 0, wy)
+    notifyScreenLbl:SetText(L.SETTINGS_REAGENT_NOTIFY_SCREEN)
+    wy = wy - 20
 
     local screenSpecs = {
         { id = "off", label = L.NOTIFY_SCREEN_OFF },
@@ -961,38 +1610,806 @@ local function BuildReagentsTab(parent)
         { id = "banner", label = L.NOTIFY_SCREEN_BANNER },
         { id = "errors", label = L.NOTIFY_SCREEN_ERRORS },
     }
-    local sBtnW = 79
-    local sBtnGap = 6
+    local sBtnW = 105
+    local sBtnGap = 8
     for i = 1, #screenSpecs do
         local spec = screenSpecs[i]
-        local b = ns.Theme.CreateThemedButton(parent, sBtnW, 22, spec.label, function()
+        local b = ns.Theme.CreateThemedButton(warnCard.body, sBtnW, 22, spec.label, function()
             if ns.db and ns.db.reagents then
                 ns.db.reagents.notifyScreen = spec.id
                 Settings.Refresh()
             end
         end)
-        b:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD + (i - 1) * (sBtnW + sBtnGap), y)
+        b:SetPoint("TOPLEFT", warnCard.body, "TOPLEFT", (i - 1) * (sBtnW + sBtnGap), wy)
         notifyScreenButtons[spec.id] = b
     end
-    y = y - 34
+    wy = wy - 26
 
-    -- Section 3: Active Class Reagents
-    local itemsLbl = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    itemsLbl:SetPoint("TOPLEFT", parent, "TOPLEFT", CONTENT_PAD, y)
-    itemsLbl:SetText(L.SETTINGS_SECTION_REAGENT_ITEMS)
-    sectionLabels[#sectionLabels + 1] = itemsLbl
-    y = y - 20
+    warnCard:SetBodyHeight(math.abs(wy))
+    y = y - warnCard:GetHeight() - 12
 
-    reagentItemsStartY = y
-    reagentItemsContainer = CreateFrame("Frame", nil, parent)
-    reagentItemsContainer:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, reagentItemsStartY)
-    reagentItemsContainer:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, reagentItemsStartY)
+    -- Card 3: Active Class Reagents
+    reagentItemsCard = AddSectionCard(parent, L.SETTINGS_SECTION_REAGENT_ITEMS)
+    reagentItemsCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    reagentItemsCard._mdTopOffset = math.abs(y)
+
+    reagentItemsContainer = CreateFrame("Frame", nil, reagentItemsCard.body)
+    reagentItemsContainer:SetPoint("TOPLEFT", reagentItemsCard.body, "TOPLEFT", 0, 0)
+    reagentItemsContainer:SetPoint("TOPRIGHT", reagentItemsCard.body, "TOPRIGHT", 0, 0)
     reagentItemsContainer:SetHeight(24)
 
     reagentEmptyFS = reagentItemsContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    reagentEmptyFS:SetPoint("TOPLEFT", reagentItemsContainer, "TOPLEFT", CONTENT_PAD, -2)
+    reagentEmptyFS:SetPoint("TOPLEFT", reagentItemsContainer, "TOPLEFT", 0, -2)
     reagentEmptyFS:SetText(L.REAGENT_NO_ACTIVE_ITEMS)
     reagentEmptyFS:Hide()
+
+    reagentItemsCard:SetBodyHeight(24)
+    pageHeights.reagents = math.abs(y) + reagentItemsCard:GetHeight() + 16
+end
+
+local function BuildClassPage(parent)
+    if not (ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function") then
+        pageHeights.class = 80
+        return
+    end
+    local specs = ns.activeModule.GetSettingsControls(ns) or {}
+    local groups = {}
+    local groupByTitle = {}
+
+    for i = 1, #specs do
+        local sp = specs[i]
+        local sec = sp.section or ns.activeModule.displayName or L.SETTINGS_TAB_GENERAL
+        if not groupByTitle[sec] then
+            groupByTitle[sec] = { title = sec, items = {} }
+            groups[#groups + 1] = groupByTitle[sec]
+        end
+        groupByTitle[sec].items[#groupByTitle[sec].items + 1] = sp
+    end
+
+    local y = -12
+    for g = 1, #groups do
+        local grp = groups[g]
+        local card = AddSectionCard(parent, grp.title)
+        card:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+        local cy = 0
+
+        for i = 1, #grp.items do
+            local sp = grp.items[i]
+            if sp.type == "toggle" then
+                local t = AddToggle(card.body, sp.label, function(_, checked)
+                    if type(sp.set) == "function" then
+                        sp.set(checked)
+                    end
+                    Settings.Refresh()
+                end, sp.tooltip)
+                t:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, cy)
+                classControls[#classControls + 1] = { spec = sp, kind = "toggle", widget = t }
+                cy = cy - 28
+            elseif sp.type == "choice" and type(sp.options) == "table" and #sp.options > 0 then
+                local lbl = card.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                lbl:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, cy)
+                lbl:SetText(sp.label or "")
+                cy = cy - 18
+
+                local opts = sp.options
+                local cols = (#opts <= 4) and #opts or 3
+                local gap = 8
+                local btnW = math.floor((CARD_INNER_W - (cols - 1) * gap) / cols)
+                local btns = {}
+
+                for idx = 1, #opts do
+                    local opt = opts[idx]
+                    local col = (idx - 1) % cols
+                    local row = math.floor((idx - 1) / cols)
+                    local b = ns.Theme.CreateThemedButton(card.body, btnW, 22, opt.label, function()
+                        if type(sp.set) == "function" then
+                            sp.set(opt.id)
+                        end
+                        Settings.Refresh()
+                    end)
+                    b:SetPoint("TOPLEFT", card.body, "TOPLEFT", col * (btnW + gap), cy - row * 28)
+                    btns[opt.id] = b
+                end
+
+                local rowsUsed = math.ceil(#opts / cols)
+                cy = cy - (rowsUsed * 28) - 4
+                classControls[#classControls + 1] = { spec = sp, kind = "choice", buttons = btns, labelFS = lbl }
+            elseif sp.type == "info" then
+                local infoFS = card.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                infoFS:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, cy)
+                infoFS:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, cy)
+                infoFS:SetJustifyH("LEFT")
+                infoFS:SetWordWrap(true)
+                infoFS:SetText(sp.text or "")
+                cy = cy - 34
+                classControls[#classControls + 1] = { spec = sp, kind = "info", infoFS = infoFS }
+            end
+        end
+
+        card:SetBodyHeight(math.abs(cy))
+        y = y - card:GetHeight() - 12
+    end
+
+    pageHeights.class = math.abs(y) + 8
+end
+
+local function SetProfileStatus(text, isError)
+    if not profileStatusFS then
+        return
+    end
+    profileStatusFS:SetText(text or "")
+    if isError then
+        profileStatusFS:SetTextColor(0.95, 0.42, 0.42)
+    else
+        profileStatusFS:SetTextColor(0.55, 0.90, 0.68)
+    end
+end
+
+local function BuildProfilesPage(parent)
+    local y = -12
+    local card = AddSectionCard(parent, L.SETTINGS_CARD_PROFILE_SHARE)
+    card:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    local py = 0
+    includePosToggle = AddToggle(card.body, L.CHK_PROFILE_INCLUDE_POS, function(_, checked)
+        includeProfilePositions = checked and true or false
+    end, L.TIP_PROFILE_INCLUDE_POS)
+    includePosToggle:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, py)
+    py = py - 30
+
+    local btnW = 142
+    local btnGap = 9
+    profileExportBtn = ns.Theme.CreateThemedButton(card.body, btnW, 24, L.BTN_PROFILE_EXPORT, function()
+        if not (ns.ProfileUtil and ns.ProfileUtil.Export) then
+            SetProfileStatus(L.PROFILE_UNAVAILABLE, true)
+            return
+        end
+        local str, err = ns.ProfileUtil.Export(ns.db, { includePositions = includeProfilePositions })
+        if str then
+            profileEditBox:SetText(str)
+            profileEditBox:SetFocus()
+            if profileEditBox.HighlightText then
+                profileEditBox:HighlightText()
+            end
+            SetProfileStatus(L.PROFILE_EXPORT_OK, false)
+        else
+            SetProfileStatus((err == "UNAVAILABLE") and L.PROFILE_UNAVAILABLE or L.PROFILE_EXPORT_FAILED, true)
+        end
+    end)
+    profileExportBtn:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, py)
+
+    profileImportBtn = ns.Theme.CreateThemedButton(card.body, btnW, 24, L.BTN_PROFILE_IMPORT, function()
+        if not (ns.ProfileUtil and ns.ProfileUtil.Import) then
+            SetProfileStatus(L.PROFILE_UNAVAILABLE, true)
+            return
+        end
+        local raw = profileEditBox:GetText() or ""
+        local ok, err = ns.ProfileUtil.Import(raw, { applyPositions = includeProfilePositions })
+        if ok then
+            SetProfileStatus(L.PROFILE_IMPORT_OK, false)
+        elseif err == "COMBAT" then
+            SetProfileStatus(L.COMBAT_BLOCKED, true)
+        elseif err == "UNAVAILABLE" then
+            SetProfileStatus(L.PROFILE_UNAVAILABLE, true)
+        else
+            SetProfileStatus(L.PROFILE_IMPORT_INVALID, true)
+        end
+    end)
+    profileImportBtn:SetPoint("LEFT", profileExportBtn, "RIGHT", btnGap, 0)
+
+    profileClearBtn = ns.Theme.CreateThemedButton(card.body, btnW, 24, L.BTN_PROFILE_CLEAR, function()
+        profileEditBox:SetText("")
+        profileEditBox:ClearFocus()
+        SetProfileStatus("", false)
+    end)
+    profileClearBtn:SetPoint("LEFT", profileImportBtn, "RIGHT", btnGap, 0)
+    py = py - 34
+
+    profileEditBg = CreateFrame("Frame", nil, card.body, "BackdropTemplate")
+    profileEditBg:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, py)
+    profileEditBg:SetSize(CARD_INNER_W, 132)
+    profileEditBg:SetBackdrop(FLAT_BACKDROP)
+
+    local editScroll = CreateFrame("ScrollFrame", nil, profileEditBg)
+    editScroll:SetPoint("TOPLEFT", profileEditBg, "TOPLEFT", 6, -6)
+    editScroll:SetPoint("BOTTOMRIGHT", profileEditBg, "BOTTOMRIGHT", -6, 6)
+
+    profileEditBox = CreateFrame("EditBox", nil, editScroll)
+    profileEditBox:SetMultiLine(true)
+    profileEditBox:SetAutoFocus(false)
+    profileEditBox:SetWidth(CARD_INNER_W - 16)
+    profileEditBox:SetFontObject("GameFontHighlightSmall")
+    profileEditBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    editScroll:SetScrollChild(profileEditBox)
+
+    profileEditBg:EnableMouse(true)
+    profileEditBg:SetScript("OnMouseDown", function()
+        profileEditBox:SetFocus()
+    end)
+    py = py - 140
+
+    profileStatusFS = card.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    profileStatusFS:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, py)
+    profileStatusFS:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, py)
+    profileStatusFS:SetJustifyH("LEFT")
+    profileStatusFS:SetText("")
+    py = py - 20
+
+    profileHintFS = card.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    profileHintFS:SetPoint("TOPLEFT", card.body, "TOPLEFT", 0, py)
+    profileHintFS:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, py)
+    profileHintFS:SetJustifyH("LEFT")
+    profileHintFS:SetWordWrap(true)
+    profileHintFS:SetText(L.SETTINGS_PROFILE_HINT)
+    py = py - 36
+
+    card:SetBodyHeight(math.abs(py))
+    pageHeights.profiles = math.abs(y) + card:GetHeight() + 16
+end
+
+local function BuildLivePreviewPanel(parent)
+    previewPanel = CreateFrame("Frame", nil, parent)
+    previewPanel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -(HEADER_HEIGHT + 2))
+    previewPanel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
+    previewPanel:SetWidth(PREVIEW_WIDTH)
+
+    previewBg = previewPanel:CreateTexture(nil, "BACKGROUND")
+    previewBg:SetAllPoints()
+
+    previewSep = previewPanel:CreateTexture(nil, "ARTWORK")
+    previewSep:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 0, 0)
+    previewSep:SetPoint("BOTTOMLEFT", previewPanel, "BOTTOMLEFT", 0, 0)
+    previewSep:SetWidth(1)
+
+    previewTitleFS = previewPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    previewTitleFS:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 12, -12)
+    previewTitleFS:SetText(L.SETTINGS_PREVIEW_TITLE)
+
+    previewSubFS = previewPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewSubFS:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 12, -28)
+    previewSubFS:SetPoint("TOPRIGHT", previewPanel, "TOPRIGHT", -12, -28)
+    previewSubFS:SetJustifyH("LEFT")
+    previewSubFS:SetText("")
+
+    previewStage = CreateFrame("Frame", nil, previewPanel, "BackdropTemplate")
+    previewStage:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 12, -48)
+    previewStage:SetPoint("TOPRIGHT", previewPanel, "TOPRIGHT", -12, -48)
+    previewStage:SetHeight(236)
+    previewStage:SetBackdrop(FLAT_BACKDROP)
+
+    previewMockBox = CreateFrame("Frame", nil, previewStage, "BackdropTemplate")
+    previewMockBox:SetPoint("CENTER", previewStage, "CENTER", 0, 0)
+    previewMockBox:SetSize(160, 44)
+    previewMockBox:SetBackdrop(FLAT_BACKDROP)
+
+    previewMockHeader = previewMockBox:CreateTexture(nil, "ARTWORK")
+    previewMockHeader:SetPoint("TOPLEFT", previewMockBox, "TOPLEFT", 1, -1)
+    previewMockHeader:SetPoint("TOPRIGHT", previewMockBox, "TOPRIGHT", -1, -1)
+    previewMockHeader:SetHeight(16)
+    previewMockHeader:Hide()
+
+    previewMockTitle = previewMockBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewMockTitle:SetPoint("LEFT", previewMockHeader, "LEFT", 6, 0)
+    previewMockTitle:SetPoint("RIGHT", previewMockHeader, "RIGHT", -6, 0)
+    previewMockTitle:SetJustifyH("LEFT")
+    previewMockTitle:SetWordWrap(false)
+
+    previewMockFooter = previewMockBox:CreateTexture(nil, "ARTWORK")
+    previewMockFooter:SetPoint("BOTTOMLEFT", previewMockBox, "BOTTOMLEFT", 1, 1)
+    previewMockFooter:SetPoint("BOTTOMRIGHT", previewMockBox, "BOTTOMRIGHT", -1, 1)
+    previewMockFooter:SetHeight(14)
+    previewMockFooter:Hide()
+
+    previewMockGrip = previewMockBox:CreateTexture(nil, "ARTWORK")
+    previewMockGrip:Hide()
+
+    previewMockExpand = previewMockBox:CreateTexture(nil, "ARTWORK")
+    previewMockExpand:Hide()
+
+    for i = 1, 8 do
+        local slot = CreateFrame("Frame", nil, previewMockBox, "BackdropTemplate")
+        slot:SetSize(24, 24)
+        slot:SetBackdrop(FLAT_BACKDROP)
+        slot:SetBackdropColor(0.06, 0.07, 0.10, 0.95)
+        local tex = slot:CreateTexture(nil, "ARTWORK")
+        tex:SetPoint("TOPLEFT", slot, "TOPLEFT", 1, -1)
+        tex:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -1, 1)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        slot.tex = tex
+        slot:Hide()
+        previewIcons[i] = slot
+    end
+
+    for i = 1, 5 do
+        local r = CreateFrame("Frame", nil, previewMockBox)
+        r:SetSize(150, 22)
+        local icoFrame = CreateFrame("Frame", nil, r, "BackdropTemplate")
+        icoFrame:SetPoint("LEFT", r, "LEFT", 0, 0)
+        icoFrame:SetSize(18, 18)
+        icoFrame:SetBackdrop(FLAT_BACKDROP)
+        icoFrame:SetBackdropColor(0.06, 0.07, 0.10, 0.95)
+        local icoTex = icoFrame:CreateTexture(nil, "ARTWORK")
+        icoTex:SetPoint("TOPLEFT", icoFrame, "TOPLEFT", 1, -1)
+        icoTex:SetPoint("BOTTOMRIGHT", icoFrame, "BOTTOMRIGHT", -1, 1)
+        icoTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.iconFrame = icoFrame
+        r.iconTex = icoTex
+
+        local tfs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        tfs:SetPoint("TOPLEFT", r, "TOPLEFT", 24, -1)
+        tfs:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -1)
+        tfs:SetJustifyH("LEFT")
+        tfs:SetWordWrap(false)
+        if tfs.SetMaxLines then
+            tfs:SetMaxLines(1)
+        end
+        r.title = tfs
+
+        local sfs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        sfs:SetPoint("TOPLEFT", tfs, "BOTTOMLEFT", 0, -2)
+        sfs:SetPoint("TOPRIGHT", tfs, "BOTTOMRIGHT", 0, -2)
+        sfs:SetJustifyH("LEFT")
+        sfs:SetWordWrap(false)
+        if sfs.SetMaxLines then
+            sfs:SetMaxLines(1)
+        end
+        r.status = sfs
+
+        r:Hide()
+        previewRows[i] = r
+    end
+
+    -- Menu style mini-preview box
+    previewMenuBox = CreateFrame("Frame", nil, previewPanel, "BackdropTemplate")
+    previewMenuBox:SetPoint("TOPLEFT", previewStage, "BOTTOMLEFT", 0, -12)
+    previewMenuBox:SetPoint("TOPRIGHT", previewStage, "BOTTOMRIGHT", 0, -12)
+    previewMenuBox:SetHeight(98)
+    previewMenuBox:SetBackdrop(FLAT_BACKDROP)
+
+    previewMenuTitle = previewMenuBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewMenuTitle:SetPoint("TOPLEFT", previewMenuBox, "TOPLEFT", 8, -6)
+    previewMenuTitle:SetPoint("TOPRIGHT", previewMenuBox, "TOPRIGHT", -8, -6)
+    previewMenuTitle:SetJustifyH("CENTER")
+
+    for i = 1, 5 do
+        local dot = previewMenuBox:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(12, 12)
+        dot:Hide()
+        previewMenuDots[i] = dot
+    end
+
+    previewMetaFS = previewPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewMetaFS:SetPoint("BOTTOMLEFT", previewPanel, "BOTTOMLEFT", 12, 14)
+    previewMetaFS:SetPoint("BOTTOMRIGHT", previewPanel, "BOTTOMRIGHT", -12, 14)
+    previewMetaFS:SetJustifyH("CENTER")
+    previewMetaFS:SetWordWrap(true)
+    previewMetaFS:SetText("")
+end
+
+local function CreateNavButton(parent, id, labelText)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(SIDEBAR_WIDTH - 16, 28)
+    btn:SetBackdrop(FLAT_BACKDROP)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+
+    local bar = btn:CreateTexture(nil, "OVERLAY")
+    bar:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -3)
+    bar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 3)
+    bar:SetWidth(3)
+    bar:Hide()
+    btn.accentBar = bar
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", btn, "LEFT", 12, 0)
+    fs:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    fs:SetText(labelText or id)
+    btn.label = fs
+
+    btn:SetScript("OnClick", function()
+        Settings.SetTab(id)
+    end)
+
+    return btn
+end
+
+local function ResetCurrentPage()
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return
+    end
+    if activeCategory == "general" then
+        if ns.db then
+            ns.db.buffRefreshThreshold = 300
+        end
+        if ns.MinimapButton and ns.MinimapButton.SetShown then
+            ns.MinimapButton.SetShown(true, false)
+        end
+        if ns.UI and ns.UI.ResetPosition then
+            ns.UI.ResetPosition()
+        end
+        ns.RequestRefresh("SETTINGS_PAGE_RESET")
+        ns.Print(L.SETTINGS_PAGE_RESET_DONE)
+    elseif activeCategory == "appearance" then
+        if ns.UI and ns.UI.ResetLayout then
+            ns.UI.ResetLayout(false)
+        end
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetStyle then
+            ns.FlyoutMenu.SetStyle("radial", false)
+        end
+        ns.Print(L.LAYOUT_RESET)
+    elseif activeCategory == "reagents" then
+        if ns.db and ns.db.reagents then
+            local rdb = ns.db.reagents
+            rdb.autoBuy = false
+            rdb.showVendorButton = true
+            rdb.warnVisual = true
+            rdb.warnOnThresholdCross = true
+            rdb.warnOnCapitalEnter = true
+            rdb.warnOnLowCast = true
+            rdb.notifyChat = true
+            rdb.notifyScreen = "toast"
+            rdb.items = {}
+        end
+        if ns.ReagentManager and ns.ReagentManager.ResetToastPosition then
+            ns.ReagentManager.ResetToastPosition()
+        end
+        ns.RequestRefresh("REAGENT_RESET")
+        ns.Print(L.SETTINGS_PAGE_RESET_DONE)
+    elseif activeCategory == "class" then
+        if ns.activeModule and type(ns.activeModule.ResetModuleSettings) == "function" then
+            ns.activeModule.ResetModuleSettings(ns)
+            ns.Print(L.SETTINGS_PAGE_RESET_DONE)
+        end
+    elseif activeCategory == "profiles" then
+        includeProfilePositions = false
+        if profileEditBox then
+            profileEditBox:SetText("")
+        end
+        SetProfileStatus("", false)
+    end
+    Settings.Refresh()
+end
+
+local function ApplySettingsTheme()
+    if not settingsFrame then
+        return
+    end
+    local p = ns.Theme.GetPalette()
+    ns.Theme.ApplyBackdrop(settingsFrame, {
+        isPopup = true,
+        blizzChrome = true,
+        title = L.SETTINGS_TITLE,
+        onClose = function()
+            settingsFrame:Hide()
+        end,
+    })
+
+    local useBlizzHeader = p.isBlizzard
+    local inset = useBlizzHeader and 4 or (p.inset or 2)
+    if headerBar then
+        headerBar:ClearAllPoints()
+        headerBar:SetPoint("TOPLEFT", settingsFrame, "TOPLEFT", inset, -inset)
+        headerBar:SetPoint("TOPRIGHT", settingsFrame, "TOPRIGHT", -inset, -inset)
+    end
+    if headerBg then
+        if useBlizzHeader then
+            headerBg:Hide()
+        else
+            headerBg:Show()
+            headerBg:SetColorTexture(p.headerBg[1], p.headerBg[2], p.headerBg[3], p.headerBg[4])
+        end
+    end
+    if headerSep then
+        if useBlizzHeader then
+            headerSep:Hide()
+        else
+            headerSep:Show()
+            headerSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], p.sep[4])
+        end
+    end
+    if titleFS then
+        if useBlizzHeader then
+            titleFS:Hide()
+        else
+            titleFS:Show()
+            titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ns.Theme.ApplyFont(titleFS, 12)
+        end
+    end
+    if closeHeaderBtn then
+        if useBlizzHeader then
+            closeHeaderBtn:Hide()
+            previewToggleBtn:ClearAllPoints()
+            previewToggleBtn:SetPoint("RIGHT", headerBar, "RIGHT", -28, 2)
+        else
+            closeHeaderBtn:Show()
+            ns.Theme.PaintThemedButton(closeHeaderBtn, false, false)
+            previewToggleBtn:ClearAllPoints()
+            previewToggleBtn:SetPoint("RIGHT", closeHeaderBtn, "LEFT", -6, 0)
+        end
+    end
+
+    if sidebarBg then
+        sidebarBg:SetColorTexture(p.headerBg[1] * 0.72, p.headerBg[2] * 0.72, p.headerBg[3] * 0.72, p.isBlizzard and 0.45 or 0.78)
+    end
+    if sidebarSep then
+        sidebarSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], 0.55)
+    end
+    if brandSep then
+        brandSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], 0.40)
+    end
+    if quickSep then
+        quickSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], 0.40)
+    end
+    if brandTitleFS then
+        brandTitleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(brandTitleFS, 13)
+    end
+    if brandSubFS then
+        brandSubFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ns.Theme.ApplyFont(brandSubFS, 10)
+    end
+
+    if scrollTrack then
+        scrollTrack:SetColorTexture(p.bg[1], p.bg[2], p.bg[3], 0.55)
+    end
+    if scrollThumb then
+        scrollThumb:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 0.72)
+    end
+
+    for i = 1, #sectionCards do
+        ns.Theme.PaintSectionCard(sectionCards[i])
+    end
+    for i = 1, #allToggles do
+        ns.Theme.PaintThemedToggle(allToggles[i])
+    end
+    for i = 1, #allSliders do
+        ns.Theme.PaintThemedSlider(allSliders[i])
+    end
+
+    local simpleBtns = {
+        resetPosBtn,
+        resetLayoutBtn,
+        testToastBtn,
+        resetToastBtn,
+        quickResetPageBtn,
+        profileExportBtn,
+        profileImportBtn,
+        profileClearBtn,
+    }
+    for i = 1, #simpleBtns do
+        if simpleBtns[i] then
+            ns.Theme.PaintThemedButton(simpleBtns[i], false, false)
+        end
+    end
+
+    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl }
+    for i = 1, #textLabels do
+        if textLabels[i] then
+            textLabels[i]:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ns.Theme.ApplyFont(textLabels[i], 11)
+        end
+    end
+
+    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS }
+    for i = 1, #mutedLabels do
+        if mutedLabels[i] then
+            mutedLabels[i]:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+            ns.Theme.ApplyFont(mutedLabels[i], 10)
+        end
+    end
+
+    for i = 1, #classControls do
+        local cc = classControls[i]
+        if cc.labelFS then
+            cc.labelFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ns.Theme.ApplyFont(cc.labelFS, 11)
+        end
+        if cc.infoFS then
+            cc.infoFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+            ns.Theme.ApplyFont(cc.infoFS, 10)
+        end
+    end
+
+    if profileEditBg then
+        profileEditBg:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+        profileEditBg:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.85)
+    end
+    if profileEditBox then
+        profileEditBox:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(profileEditBox, 11)
+    end
+
+    if previewBg then
+        previewBg:SetColorTexture(p.headerBg[1] * 0.68, p.headerBg[2] * 0.68, p.headerBg[3] * 0.68, p.isBlizzard and 0.45 or 0.75)
+    end
+    if previewSep then
+        previewSep:SetColorTexture(p.sep[1], p.sep[2], p.sep[3], 0.55)
+    end
+    if previewTitleFS then
+        previewTitleFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+        ns.Theme.ApplyFont(previewTitleFS, 11)
+    end
+    if previewStage then
+        previewStage:SetBackdropColor(0.04, 0.05, 0.07, 0.85)
+        previewStage:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.50)
+    end
+
+    PaintReagentRows()
+    Settings.Refresh()
+end
+
+function Settings.Refresh()
+    if not settingsFrame then
+        return
+    end
+    local p = ns.Theme.GetPalette()
+
+    -- Sidebar nav highlight
+    for i = 1, #navOrder do
+        local id = navOrder[i]
+        local btn = navButtons[id]
+        if btn then
+            local active = (id == activeCategory)
+            if active then
+                btn:SetBackdropColor(p.btnActive[1] * 0.55, p.btnActive[2] * 0.55, p.btnActive[3] * 0.55, 0.90)
+                btn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.85)
+                btn.label:SetTextColor(1.0, 1.0, 1.0)
+                btn.accentBar:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 1.0)
+                btn.accentBar:Show()
+            else
+                btn:SetBackdropColor(0, 0, 0, 0)
+                btn:SetBackdropBorderColor(0, 0, 0, 0)
+                btn.label:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+                btn.accentBar:Hide()
+            end
+            ns.Theme.ApplyFont(btn.label, 11)
+        end
+    end
+
+    -- Sidebar quick buttons
+    local isLocked = (ns.db and ns.db.ui and ns.db.ui.locked) and true or false
+    local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
+    if quickLockBtn then
+        quickLockBtn:SetText(isLocked and L.BTN_UNLOCK_POS or L.BTN_LOCK_POS)
+        ns.Theme.PaintThemedButton(quickLockBtn, isLocked, false)
+    end
+    if quickViewBtn then
+        quickViewBtn:SetText(isMini and L.BTN_SWITCH_FULL or L.BTN_SWITCH_MINI)
+        ns.Theme.PaintThemedButton(quickViewBtn, false, false)
+    end
+
+    -- Show only active page
+    for id, pg in pairs(pages) do
+        if id == activeCategory then
+            pg:Show()
+        else
+            pg:Hide()
+        end
+    end
+
+    -- General page state
+    if showWindowToggle then
+        showWindowToggle:SetChecked(ns.db and ns.db.ui and ns.db.ui.shown ~= false)
+    end
+    if lockWindowToggle then
+        lockWindowToggle:SetChecked(isLocked)
+    end
+    if minimapToggle and ns.MinimapButton and ns.MinimapButton.IsShown then
+        minimapToggle:SetChecked(ns.MinimapButton.IsShown())
+    end
+    local threshold = (ns.db and ns.db.buffRefreshThreshold) or 300
+    for secs, btn in pairs(thresholdButtons) do
+        ns.Theme.PaintThemedButton(btn, threshold == secs, false)
+    end
+
+    -- Appearance page state
+    local selectedTheme = ns.Theme.GetSelectedTheme()
+    local euiAvail = ns.Theme.IsEllesmereAvailable()
+    for id, sc in pairs(themeSketchCards) do
+        local disabled = (id == "ellesmere") and (not euiAvail)
+        PaintSketchCard(sc, selectedTheme == id, disabled)
+    end
+
+    for id, sc in pairs(viewSketchCards) do
+        local selected = (id == "mini" and isMini) or (id == "full" and not isMini)
+        PaintSketchCard(sc, selected, false)
+    end
+
+    local selectedMenu = (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle()) or "radial"
+    for id, sc in pairs(menuSketchCards) do
+        PaintSketchCard(sc, selectedMenu == id, false)
+    end
+
+    local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+    for id, btn in pairs(orientButtons) do
+        ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
+    end
+
+    if menuDirMiniBtnA and menuDirMiniBtnB and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        if selectedOrient == "vertical" then
+            local dirV = ns.FlyoutMenu.GetDirection("miniV")
+            menuDirMiniBtnA:SetText(L.DIR_LEFT)
+            menuDirMiniBtnB:SetText(L.DIR_RIGHT)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirV == "left", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirV == "right", false)
+        else
+            local dirH = ns.FlyoutMenu.GetDirection("miniH")
+            menuDirMiniBtnA:SetText(L.DIR_UP)
+            menuDirMiniBtnB:SetText(L.DIR_DOWN)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirH == "up", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirH == "down", false)
+        end
+    end
+    if menuDirFullBtnL and menuDirFullBtnR and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        local dirF = ns.FlyoutMenu.GetDirection("full")
+        ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
+        ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
+    end
+
+    UpdateAppearanceDynamicLayout(selectedMenu == "flyout")
+
+    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+    if wrapSlider then
+        wrapSlider:SetLabel((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
+        wrapSlider:SetValue(wrapVal)
+    end
+    if sizeSlider and ns.UI and ns.UI.GetMiniButtonSize then
+        sizeSlider:SetValue(ns.UI.GetMiniButtonSize())
+    end
+    if gapSlider and ns.UI and ns.UI.GetMiniGap then
+        gapSlider:SetValue(ns.UI.GetMiniGap())
+    end
+    if padSlider and ns.UI and ns.UI.GetMiniPad then
+        padSlider:SetValue(ns.UI.GetMiniPad())
+    end
+    if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
+        scaleSlider:SetValue(ns.UI.GetFullScalePercent())
+    end
+
+    -- Reagents page state
+    RefreshReagentsPage()
+
+    -- Class page state
+    for i = 1, #classControls do
+        local cc = classControls[i]
+        if cc.kind == "toggle" and cc.widget and type(cc.spec.get) == "function" then
+            cc.widget:SetChecked(cc.spec.get())
+        elseif cc.kind == "choice" and cc.buttons and type(cc.spec.get) == "function" then
+            local cur = cc.spec.get()
+            for optId, btn in pairs(cc.buttons) do
+                ns.Theme.PaintThemedButton(btn, cur == optId, false)
+            end
+        end
+    end
+
+    -- Profiles page state
+    if includePosToggle then
+        includePosToggle:SetChecked(includeProfilePositions)
+    end
+
+    UpdateWindowWidth()
+    UpdateScrollbar()
+    RefreshLivePreview()
+end
+
+function Settings.SetTab(tabId)
+    if not pages[tabId] then
+        return
+    end
+    activeCategory = tabId
+    if scrollFrame then
+        scrollFrame:SetVerticalScroll(0)
+    end
+    Settings.Refresh()
 end
 
 local function EnsureSettingsFrame()
@@ -1000,9 +2417,8 @@ local function EnsureSettingsFrame()
         return settingsFrame
     end
 
-    local hasTrade = ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function"
     local frame = CreateFrame("Frame", "MajordomoSettingsFrame", UIParent)
-    frame:SetSize(PANEL_WIDTH, 380)
+    frame:SetSize(BASE_WIDTH + PREVIEW_WIDTH, WINDOW_HEIGHT)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     frame:SetFrameStrata("DIALOG")
     frame:SetFrameLevel(20)
@@ -1022,11 +2438,11 @@ local function EnsureSettingsFrame()
     content:SetAllPoints(frame)
     content:SetFrameLevel(frame:GetFrameLevel() + 5)
 
-    -- Header
+    -- Header bar
     headerBar = CreateFrame("Frame", nil, content)
     headerBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
     headerBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-    headerBar:SetHeight(24)
+    headerBar:SetHeight(HEADER_HEIGHT)
 
     headerBg = headerBar:CreateTexture(nil, "BACKGROUND")
     headerBg:SetAllPoints()
@@ -1037,60 +2453,166 @@ local function EnsureSettingsFrame()
     headerSep:SetHeight(1)
 
     titleFS = headerBar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    titleFS:SetPoint("LEFT", headerBar, "LEFT", 10, 0)
+    titleFS:SetPoint("LEFT", headerBar, "LEFT", 12, 0)
     titleFS:SetText(L.SETTINGS_TITLE)
 
-    closeHeaderBtn = ns.Theme.CreateThemedButton(headerBar, 18, 18, "X", function()
+    closeHeaderBtn = ns.Theme.CreateThemedButton(headerBar, 20, 20, "X", function()
         frame:Hide()
     end)
-    closeHeaderBtn:SetPoint("RIGHT", headerBar, "RIGHT", -5, 0)
+    closeHeaderBtn:SetPoint("RIGHT", headerBar, "RIGHT", -6, 0)
 
-    -- Top navigation tabs
-    local tabSpecs = {
-        { id = "general", label = L.SETTINGS_TAB_GENERAL },
-        { id = "reagents", label = L.SETTINGS_TAB_REAGENTS },
+    previewToggleBtn = ns.Theme.CreateThemedButton(headerBar, 76, 20, L.BTN_PREVIEW_TOGGLE, function()
+        previewOpen = not previewOpen
+        UpdateWindowWidth()
+        RefreshLivePreview()
+    end)
+    previewToggleBtn:SetPoint("RIGHT", closeHeaderBtn, "LEFT", -6, 0)
+
+    -- Left Sidebar
+    sidebarFrame = CreateFrame("Frame", nil, content)
+    sidebarFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -(HEADER_HEIGHT + 2))
+    sidebarFrame:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 2, 2)
+    sidebarFrame:SetWidth(SIDEBAR_WIDTH)
+
+    sidebarBg = sidebarFrame:CreateTexture(nil, "BACKGROUND")
+    sidebarBg:SetAllPoints()
+
+    sidebarSep = sidebarFrame:CreateTexture(nil, "ARTWORK")
+    sidebarSep:SetPoint("TOPRIGHT", sidebarFrame, "TOPRIGHT", 0, 0)
+    sidebarSep:SetPoint("BOTTOMRIGHT", sidebarFrame, "BOTTOMRIGHT", 0, 0)
+    sidebarSep:SetWidth(1)
+
+    brandIcon = sidebarFrame:CreateTexture(nil, "ARTWORK")
+    brandIcon:SetSize(30, 30)
+    brandIcon:SetPoint("TOPLEFT", sidebarFrame, "TOPLEFT", 12, -12)
+    brandIcon:SetTexture("Interface\\AddOns\\Majordomo\\Media\\Icon.tga")
+    brandIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+
+    brandTitleFS = sidebarFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    brandTitleFS:SetPoint("TOPLEFT", brandIcon, "TOPRIGHT", 8, -1)
+    brandTitleFS:SetText("Majordomo")
+
+    brandSubFS = sidebarFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    brandSubFS:SetPoint("TOPLEFT", brandTitleFS, "BOTTOMLEFT", 0, -2)
+    local modLabel = (ns.activeModule and ns.activeModule.displayName) or ""
+    local ver = ns.GetVersion and ns.GetVersion() or "0.0.0"
+    brandSubFS:SetText(modLabel ~= "" and string.format("v%s · %s", ver, modLabel) or ("v" .. ver))
+
+    brandSep = sidebarFrame:CreateTexture(nil, "ARTWORK")
+    brandSep:SetPoint("TOPLEFT", sidebarFrame, "TOPLEFT", 10, -54)
+    brandSep:SetPoint("TOPRIGHT", sidebarFrame, "TOPRIGHT", -10, -54)
+    brandSep:SetHeight(1)
+
+    -- Category list
+    local navSpecs = {
+        { id = "general", label = L.SETTINGS_NAV_GENERAL },
+        { id = "appearance", label = L.SETTINGS_NAV_APPEARANCE },
+        { id = "reagents", label = L.SETTINGS_NAV_REAGENTS },
     }
-    local tabW = 164
-    for i = 1, #tabSpecs do
-        local spec = tabSpecs[i]
-        local b = ns.Theme.CreateThemedButton(content, tabW, 22, spec.label, function()
-            Settings.SetTab(spec.id)
-        end)
-        b:SetPoint("TOPLEFT", content, "TOPLEFT", CONTENT_PAD + (i - 1) * (tabW + 8), -32)
-        tabButtons[spec.id] = b
+    if ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function" then
+        navSpecs[#navSpecs + 1] = {
+            id = "class",
+            label = ns.activeModule.displayName or L.SETTINGS_NAV_CLASS,
+        }
+    end
+    navSpecs[#navSpecs + 1] = { id = "profiles", label = L.SETTINGS_NAV_PROFILES }
+
+    navOrder = {}
+    for i = 1, #navSpecs do
+        local sp = navSpecs[i]
+        navOrder[#navOrder + 1] = sp.id
+        local btn = CreateNavButton(sidebarFrame, sp.id, sp.label)
+        btn:SetPoint("TOPLEFT", sidebarFrame, "TOPLEFT", 8, -64 - (i - 1) * 32)
+        navButtons[sp.id] = btn
     end
 
-    tabSep = content:CreateTexture(nil, "ARTWORK")
-    tabSep:SetPoint("TOPLEFT", content, "TOPLEFT", CONTENT_PAD, -58)
-    tabSep:SetPoint("TOPRIGHT", content, "TOPRIGHT", -CONTENT_PAD, -58)
-    tabSep:SetHeight(1)
+    -- Sidebar bottom quick actions
+    quickResetPageBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_RESET_PAGE, ResetCurrentPage)
+    quickResetPageBtn:SetPoint("BOTTOMLEFT", sidebarFrame, "BOTTOMLEFT", 8, 12)
+    AttachTooltip(quickResetPageBtn, L.TIP_RESET_PAGE)
 
-    -- Tab containers
-    generalTab = CreateFrame("Frame", nil, content)
-    generalTab:SetPoint("TOPLEFT", content, "TOPLEFT", 0, TAB_CONTENT_TOP_Y)
-    generalTab:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, TAB_CONTENT_TOP_Y)
-    generalTab:SetPoint("BOTTOM", content, "BOTTOM", 0, 44)
-    BuildGeneralTab(generalTab, hasTrade)
-
-    reagentsTab = CreateFrame("Frame", nil, content)
-    reagentsTab:SetPoint("TOPLEFT", content, "TOPLEFT", 0, TAB_CONTENT_TOP_Y)
-    reagentsTab:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, TAB_CONTENT_TOP_Y)
-    reagentsTab:SetPoint("BOTTOM", content, "BOTTOM", 0, 44)
-    reagentsTab:Hide()
-    BuildReagentsTab(reagentsTab)
-
-    -- Bottom action buttons
-    resetBtn = ns.Theme.CreateThemedButton(content, 140, 22, L.BTN_RESET_POS, function()
-        if ns.UI and ns.UI.ResetPosition then
-            ns.UI.ResetPosition()
+    quickViewBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_SWITCH_MINI, function()
+        if ns.UI and ns.UI.ToggleMinimized then
+            ns.UI.ToggleMinimized()
         end
     end)
-    resetBtn:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 14, 14)
+    quickViewBtn:SetPoint("BOTTOMLEFT", quickResetPageBtn, "TOPLEFT", 0, 6)
 
-    closeFooterBtn = ns.Theme.CreateThemedButton(content, 96, 22, L.BTN_CLOSE, function()
-        frame:Hide()
+    quickLockBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_LOCK_POS, function()
+        if ns.UI and ns.UI.ToggleLocked then
+            ns.UI.ToggleLocked()
+        end
+        Settings.Refresh()
     end)
-    closeFooterBtn:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -14, 14)
+    quickLockBtn:SetPoint("BOTTOMLEFT", quickViewBtn, "TOPLEFT", 0, 6)
+
+    quickSep = sidebarFrame:CreateTexture(nil, "ARTWORK")
+    quickSep:SetPoint("BOTTOMLEFT", quickLockBtn, "TOPLEFT", 2, 10)
+    quickSep:SetPoint("BOTTOMRIGHT", quickLockBtn, "TOPRIGHT", -2, 10)
+    quickSep:SetHeight(1)
+
+    -- Center scrollable content viewport
+    scrollFrame = CreateFrame("ScrollFrame", nil, content)
+    scrollFrame:SetPoint("TOPLEFT", sidebarFrame, "TOPRIGHT", 6, -4)
+    scrollFrame:SetPoint("BOTTOMLEFT", sidebarFrame, "BOTTOMRIGHT", 6, 8)
+    scrollFrame:SetWidth(BASE_WIDTH - SIDEBAR_WIDTH - 24)
+    scrollFrame:EnableMouseWheel(true)
+    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local viewH = self:GetHeight() or 1
+        local contentH = math.max(viewH, pageHeights[activeCategory] or viewH)
+        local maxScroll = math.max(0, contentH - viewH)
+        local nextScroll = (self:GetVerticalScroll() or 0) - (delta * SCROLL_STEP)
+        if nextScroll < 0 then
+            nextScroll = 0
+        elseif nextScroll > maxScroll then
+            nextScroll = maxScroll
+        end
+        self:SetVerticalScroll(nextScroll)
+        UpdateScrollbar()
+    end)
+
+    scrollChild = CreateFrame("Frame", nil, scrollFrame)
+    scrollChild:SetWidth(BASE_WIDTH - SIDEBAR_WIDTH - 36)
+    scrollChild:SetHeight(460)
+    scrollFrame:SetScrollChild(scrollChild)
+
+    scrollTrack = content:CreateTexture(nil, "BACKGROUND")
+    scrollTrack:SetPoint("TOPRIGHT", scrollFrame, "TOPRIGHT", -2, -4)
+    scrollTrack:SetPoint("BOTTOMRIGHT", scrollFrame, "BOTTOMRIGHT", -2, 4)
+    scrollTrack:SetWidth(4)
+    scrollTrack:Hide()
+
+    scrollThumb = content:CreateTexture(nil, "OVERLAY")
+    scrollThumb:SetPoint("TOP", scrollTrack, "TOP", 0, 0)
+    scrollThumb:SetWidth(4)
+    scrollThumb:SetHeight(40)
+    scrollThumb:Hide()
+
+    -- Create page containers
+    local pageIds = { "general", "appearance", "reagents", "profiles" }
+    if ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function" then
+        pageIds[#pageIds + 1] = "class"
+    end
+    for i = 1, #pageIds do
+        local pid = pageIds[i]
+        local pg = CreateFrame("Frame", nil, scrollChild)
+        pg:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+        pg:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, 0)
+        pg:SetHeight(800)
+        pg:Hide()
+        pages[pid] = pg
+    end
+
+    BuildGeneralPage(pages.general)
+    BuildAppearancePage(pages.appearance)
+    BuildReagentsPage(pages.reagents)
+    if pages.class then
+        BuildClassPage(pages.class)
+    end
+    BuildProfilesPage(pages.profiles)
+
+    -- Right collapsible Live Preview panel
+    BuildLivePreviewPanel(content)
 
     settingsFrame = frame
     ApplySettingsTheme()
@@ -1099,8 +2621,11 @@ end
 
 function Settings.Toggle(initialTab)
     local frame = EnsureSettingsFrame()
-    if initialTab == "general" or initialTab == "reagents" then
-        activeTab = initialTab
+    if initialTab and pages[initialTab] then
+        activeCategory = initialTab
+        if scrollFrame then
+            scrollFrame:SetVerticalScroll(0)
+        end
         Settings.Refresh()
         frame:Show()
         return
