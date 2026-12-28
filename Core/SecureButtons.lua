@@ -153,11 +153,12 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     end
 
     -- iconSpellID is optional: lets an unlearned spell still show its desaturated icon.
-    function btn:SetSpellAction(spellID, unit, iconSpellID)
+    -- iconTextureOverride is optional: lets a button show an active enchant/totem icon directly.
+    function btn:SetSpellAction(spellID, unit, iconSpellID, iconTextureOverride)
         self.currentSpellID = spellID
         self.displaySpellID = spellID or iconSpellID
         local meta = ns.SpellUtil.GetSpellMeta(self.displaySpellID)
-        self.icon:SetTexture(meta.iconID)
+        self.icon:SetTexture(iconTextureOverride or meta.iconID)
         self.icon:SetDesaturated(spellID == nil)
 
         if not ns.IsInCombat() then

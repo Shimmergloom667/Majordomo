@@ -3,6 +3,28 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.8.0] - 2026-12-28
+
+### Neues Klassenmodul: Schamane (`Modules/Shaman.lua`)
+- **Totem-Sets & 4 Element-Slots im Normal-Stil:**
+  - Nativer 1-Klick-Button für *Call of the Elements* (`66842`), *Call of the Ancestors* (`66843`) und *Call of the Spirits* (`66844`) per Rechtsklick-Auswahlmenü.
+  - 4 Element-Buttons (`Erde`, `Feuer`, `Wasser`, `Luft` in `SHAMAN_TOTEM_PRIORITIES`-Reihenfolge) mit dynamischer Erkennung über `GetMultiCastTotemSpells`, bidirektionaler Synchronisation mit Blizzards MultiCast-Slots (`133–144` via `SetMultiCastSpell`), situativer Aktiv-Anzeige (`ALT`) ohne Überschreiben des Standards, Hinweis bei fehlenden Quest-Totem-Items und automatischem Ausblenden noch ungelernter Slots.
+  - Kampfsichere Totem-Laufzeit-Timer über `UNIT_SPELLCAST_SUCCEEDED` + `GetTotemDuration` (ohne Zugriff auf geheime `GetTotemInfo`-Felder im Kampf).
+  - *Totemic Recall* (`36936`) & Forever-*Totemic Call* (`437009`) über gemeinsamen Auswahl-Button.
+- **Schilde, Waffenverzauberungen, Wiederbelebung & Reagenzien:**
+  - *Lightning Shield* (R1–R7) & Forever-*Water Shield* (`408510`) mit farbcodiertem Aufladungs-Badge (`3+` blau/ok, `2` gelb, `1` rot) und sekundengenauem Restzeit-Countdown.
+  - Waffenverzauberungen (*Rockbiter*, *Flametongue*, *Frostbrand*, *Windfury*) mit kampfsicherer Live-Erkennung über `C_Item.GetWeaponEnchantInfo` (60 min, aktives Icon) sowie Dual-Wield-Erkennung (MH + OH).
+  - *Ancestral Spirit* (R1–R5) mit Gruppen-/Raid-Toten-Scan sowie `ReagentManager`-Integration für *Ankh* (`17030`), *Shiny Fish Scales* (`17057`) und *Fish Oil* (`17058`).
+  - Neue Slash-Befehle `/md shield`, `/md imbue` und `/md totemset`; alle Schamanen-IDs & APIs empirisch in WoW Forever `1.60.1.71619` verifiziert, abgesichert durch `tests/Shaman_test.lua`.
+
+### Paladin (`Modules/Paladin.lua`)
+- **Raid- & Mehr-Paladin-Segen:** Berücksichtigt fremde Paladin-Segen in Gruppe & Raid, ersetzt nicht-optimale eigene Segen sofort durch den bevorzugten freien Segen, trennt Feral-Tank und Feral-DPS ohne Rollenraten und vermeidet unnötige Talent-Inspects bei einheitlichen Klassen (`HUNTER`, `ROGUE`, `PRIEST`, `MAGE`, `WARLOCK`) sowie eindeutigen Krieger-/Paladin-Rollen.
+- Behebt einen Bug im Paladin-Segen-Scan (`expirationTime`-Durchreichung in `GetUnitBuffsWithSource` sowie Raid-Schleifen-Verschachtelung in `SetSpec`).
+
+### Core, UI & Projekt
+- **Core-Erweiterungen:** `Core/BuffScanner.lua` reicht Buff-Aufladungen (`applications`) mit durch; `Core/Init.lua` ergänzt `PLAYER_TOTEM_UPDATE`-, `UPDATE_MULTI_CAST_ACTIONBAR`-, `UNIT_SPELLCAST_SUCCEEDED`- und `UNIT_INVENTORY_CHANGED`-Routing inkl. sicherem In-Combat-Display-Refresh; `Core/UI.lua` & `Core/SecureButtons.lua` unterstützen lückenloses Zeilen-Reflow für ausgeblendete Buttons, `iconTexture`-Überschreibung und `timer.keepBadge`.
+- **Lizenz & Roadmap:** Lizenz ab v0.8.0 auf **All Rights Reserved** umgestellt (`LICENSE`, `README.md`; frühere Releases bis v0.7.1 behalten für bestehende Kopien GPLv3). Gemeinsame Planungsnotiz für künftige UI-/Core-Verbesserungen ergänzt (`docs/shaman-and-ui-roadmap.md`).
+
 ## [0.7.1] - 2026-12-23
 
 ### Core & UI (Sekundengenaue Buff-Restlaufzeiten)

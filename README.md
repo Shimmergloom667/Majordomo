@@ -2,7 +2,7 @@
 
 # Majordomo
 
-Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin** und **Druid**:
+Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid** und **Shaman**:
 
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
@@ -12,6 +12,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - Klassenabhängiges Befüllen im Handelsfenster (Auto-Fill bei Gruppe/Whisper + manueller Button am Handelsfenster)
 - Paladin: Für Gruppen- und Raidmitglieder wird ein Segen anhand von Klasse, Skillung und vorhandenen Segen vorgeschlagen; gewirkt wird per Klick.
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
+- **Shaman:** Totem-Set-Button (*Call of the Elements/Ancestors/Spirits* ab L20/30/40) + 4 Element-Slots im *Normal*-Stil mit bidirektionaler Blizzard-MultiCast-Synchronisation (`133–144`) und kampfsicheren Laufzeit-Timern (`UNIT_SPELLCAST_SUCCEEDED` + `GetTotemDuration`), *Totemic Recall* / *Totemic Call* (`437009`), Schilde (*Lightning* / *Water Shield* `408510`) mit farbcodiertem Aufladungs-Badge, Waffenverzauberungen (MH + Dual-Wield OH, kampfsicher über `C_Item.GetWeaponEnchantInfo`), *Ancestral Spirit* (Toten-Scan) sowie Reagenzien-Tracking (*Ankh*, *Shiny Fish Scales*, *Fish Oil* — alle IDs live in Build `1.60.1.71619` verifiziert).
 - **Vorrats-Warnungen & Händler-Nachkauf (klassenübergreifend):** Individuell schaltbare Warnungen bei niedrigen Reagenzien (visuell, beim Unterschreiten, beim Betreten einer Hauptstadt, nach Casts unter Schwelle) über Chat sowie eigenen verschiebbaren Majordomo-Toast / Banner / Info-Text; Top-Up am Händler per 1-Klick-Button oder optionalem Auto Top-Up (Standard aus, Shift überspringt; Mage-Runen & Arcane Powder, Paladin-Symbole, Druiden-Beeren/Wurzeln/Samen)
 - Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
@@ -33,6 +34,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
 - `/md blessing <player|party1-4|raid1-40|target> <Spezialisierung|auto>` – Paladin-Spezialisierung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
 - `/md thorns [self|tank|all|off]` – Zielmodus für Dornen wechseln oder zyklisch durchschalten (Druid)
+- `/md shield` | `/md imbue [rockbiter|flametongue|frostbrand|windfury]` | `/md totemset [elements|ancestors|spirits]` – Schamanen-Schild, Waffenverzauberung bzw. Totem-Set wechseln (Shaman)
 - `/md status` | `/md version` – Status bzw. Version anzeigen
 
 ## Architektur
@@ -56,6 +58,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Modules/Mage.lua` – Magier-Zauber-/Item-/Portal-Tabellen und Klassen-Presets
 - `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen und Raids
 - `Modules/Druid.lua` – Mal/Gabe der Wildnis, Dornen (Zielmodi), Wiederbelebung (`Revive`/`Rebirth` + Samen) und Teleport: Mondlichtung
+- `Modules/Shaman.lua` – Totem-Sets & 4 Element-Slots (MultiCast-Sync + In-Combat-Timer), Totemic Recall/Call, Schilde (Aufladungen), Waffenverzauberungen (MH/OH), Geist der Ahnen & Reagenzien
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
 `/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,

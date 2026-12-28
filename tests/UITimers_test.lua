@@ -12,6 +12,7 @@ local trackedFooters = {}
 
 local function MakeFontString()
     local fs = { text = "", writes = 0 }
+    function fs.ClearAllPoints() end
     function fs.SetPoint() end
     function fs.SetJustifyH() end
     function fs.SetTextColor() end

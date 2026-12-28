@@ -61,6 +61,7 @@ local footerBg = nil
 local footerSep = nil
 local footerText = nil
 local footerTimer = nil -- { expirationTime = number, prefix = string|nil, lastBucket = number }
+local groupHeaderFS = nil
 local announceBtn = nil
 local autoTradeCheck = nil
 
@@ -563,10 +564,39 @@ local function ApplyLayoutMode()
         fullContainer:Show()
         footerBar:Show()
 
+        -- Hide all action section headers first; re-show and reflow only visible rows & their headers.
+        for i = 1, #sectionHeaders do
+            if sectionHeaders[i].actionSection then
+                sectionHeaders[i]:Hide()
+            end
+        end
+
+        local yOffset = -8
+        local shownSectionHeader = nil
+        local hasShownAction = false
+
         for i = 1, #actionButtons do
             local item = actionButtons[i]
             if item.visible ~= false then
+                if item.sectionHeader and item.sectionHeader ~= shownSectionHeader then
+                    if hasShownAction then
+                        yOffset = yOffset - 6
+                    end
+                    shownSectionHeader = item.sectionHeader
+                    if shownSectionHeader.ClearAllPoints then
+                        shownSectionHeader:ClearAllPoints()
+                    end
+                    shownSectionHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+                    shownSectionHeader:Show()
+                    yOffset = yOffset - 16
+                end
+                hasShownAction = true
+
+                item.rowFrame:ClearAllPoints()
+                item.rowFrame:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+                item.rowFrame:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
                 item.rowFrame:Show()
+
                 item.button:SetParent(item.rowFrame)
                 if item.button.SetButtonSize then
                     item.button:SetButtonSize(FULL_BUTTON_SIZE)
@@ -576,21 +606,37 @@ local function ApplyLayoutMode()
                 item.button:ClearAllPoints()
                 item.button:SetPoint("LEFT", item.rowFrame, "LEFT", 0, 0)
                 item.button:Show()
+
+                yOffset = yOffset - (FULL_BUTTON_SIZE + 8)
+            else
+                item.rowFrame:Hide()
+                item.button:Hide()
             end
         end
 
-        local fullHeight = mainFrame.fullHeight or 280
-        if not autoTradeCheck and not announceBtn then
-            for i = #actionButtons, 1, -1 do
-                local item = actionButtons[i]
-                if item.visible ~= false then break end
-                fullHeight = fullHeight - (FULL_BUTTON_SIZE + 8)
-                if item.sectionHeader and (i == 1 or actionButtons[i - 1].sectionHeader ~= item.sectionHeader) then
-                    fullHeight = fullHeight - 16
-                    if i > 1 then fullHeight = fullHeight - 6 end
-                end
+        if groupHeaderFS then
+            yOffset = yOffset - 6
+            if groupHeaderFS.ClearAllPoints then
+                groupHeaderFS:ClearAllPoints()
             end
+            groupHeaderFS:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+            groupHeaderFS:Show()
+            yOffset = yOffset - 20
         end
+        if autoTradeCheck then
+            autoTradeCheck:ClearAllPoints()
+            autoTradeCheck:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+            yOffset = yOffset - 26
+        end
+        if announceBtn then
+            announceBtn:ClearAllPoints()
+            announceBtn:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
+            announceBtn:SetPoint("TOPRIGHT", fullContainer, "TOPRIGHT", -12, yOffset)
+            yOffset = yOffset - 28
+        end
+
+        local fullHeight = HEADER_HEIGHT + math.abs(yOffset) + FOOTER_HEIGHT + 12
+        mainFrame.fullHeight = fullHeight
         mainFrame:SetSize(FULL_WIDTH, fullHeight)
     end
 
@@ -615,6 +661,7 @@ local function BuildModuleWidgets()
         utility = L.SECTION_UTILITY,
         auras = L.SECTION_AURAS,
         blessings = L.SECTION_BLESSINGS,
+        totems = L.SECTION_TOTEMS,
     }
 
     local yOffset = -8
@@ -682,6 +729,7 @@ local function BuildModuleWidgets()
         local groupHeader = fullContainer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         groupHeader:SetPoint("TOPLEFT", fullContainer, "TOPLEFT", 12, yOffset)
         groupHeader:SetText(hasTrade and L.SECTION_GROUP or L.SECTION_GROUP_ONLY)
+        groupHeaderFS = groupHeader
         sectionHeaders[#sectionHeaders + 1] = groupHeader
         yOffset = yOffset - 20
 
@@ -766,7 +814,7 @@ function UI.Refresh()
                 item.statusFS:SetTextColor(0.75, 0.78, 0.85)
             end
 
-            item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID)
+            item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)
             item.button:SetBorderState(desc.borderState or "normal")
             if desc.badgeColor then
                 item.button:SetBadge(desc.badge, desc.badgeColor[1], desc.badgeColor[2], desc.badgeColor[3])
@@ -861,11 +909,13 @@ function UI.UpdateTimers()
             if bucket ~= item.lastTimerBucket then
                 item.lastTimerBucket = bucket
                 local dur = ns.FormatDuration(rem)
-                local bc = item.timerBadgeColor
-                if bc then
-                    item.button:SetBadge(dur, bc[1], bc[2], bc[3])
-                else
-                    item.button:SetBadge(dur)
+                if not t.keepBadge then
+                    local bc = item.timerBadgeColor
+                    if bc then
+                        item.button:SetBadge(dur, bc[1], bc[2], bc[3])
+                    else
+                        item.button:SetBadge(dur)
+                    end
                 end
                 if item.statusFS and t.statusBase then
                     item.statusFS:SetText(string.format("%s (%s)", t.statusBase, dur))
