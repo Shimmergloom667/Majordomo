@@ -76,9 +76,6 @@ assert(loadfile("Modules" .. sep .. "Paladin.lua"))("Majordomo", ns)
 local paladin = ns.activeModule
 paladin.OnInitialize(ns)
 local cfg = ns.db.moduleConfig.PALADIN
-cfg.blessingSpecializations["party1-guid"] = "combat"
-cfg.blessingSpecializations["party3-guid"] = "discipline"
-cfg.blessingSpecializations["party4-guid"] = "arcane"
 
 local function buff(unit, id, remaining, source)
     buffs[unit] = { { spellId = id, expirationTime = clock + (remaining or 600), sourceUnit = source or "player" } }
@@ -108,6 +105,7 @@ buff("party3", 19742)
 buff("party4", 19742)
 action = blessing()
 assert(not action.spellID and action.statusText == ns.L.LABEL_ALL_BUFFED, "complete group is not recast")
+assert(inspectUnit == nil, "uniform classes and unambiguous roles must not trigger inspect")
 
 buff("party3", 19742, 100)
 action = blessing()
@@ -450,5 +448,70 @@ buffs.party1[1].sourceUnit = nil
 action = blessing()
 assert(not action.spellID and string.find(action.statusText, "buff scan unavailable", 1, true),
     "main button does not cast when the caster cannot be read")
+
+-- Uniform classes (same priority across all specs) and unambiguous roles must resolve without inspect.
+ns.SpecInspector.ResetCache()
+cfg.blessingSpecializations = {}
+timers = {}
+inspectUnit = nil
+local noInspectCases = {
+    { "HUNTER", "NONE", 19740 },
+    { "ROGUE", "NONE", 19740 },
+    { "PRIEST", "NONE", 19742 },
+    { "MAGE", "NONE", 19742 },
+    { "WARLOCK", "NONE", 20217 },
+    { "WARRIOR", "DAMAGER", 19740 },
+    { "WARRIOR", "TANK", 20217 },
+    { "SHAMAN", "HEALER", 19742 },
+    { "DRUID", "TANK", 20217 },
+    { "DRUID", "HEALER", 19742 },
+}
+for _, case in ipairs(noInspectCases) do
+    units.party1.class, units.party1.role = case[1], case[2]
+    buffs.party1 = nil
+    action = blessing()
+    assert(action.unit == "party1" and action.spellID == case[3],
+        "expected blessing without inspect for " .. case[1] .. " " .. case[2])
+    assert(inspectUnit == nil, "unexpected inspect for " .. case[1] .. " " .. case[2])
+end
+
+-- Ambiguous Druid DAMAGER inspects talent tree; feral + DAMAGER -> Might, feral + NONE -> unknown.
+Constants = { TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 } }
+C_Traits = {
+    HasValidInspectData = function() return true end,
+    GetConfigInfo = function(configID)
+        if configID == -1 then return { ID = -1, treeIDs = { 1300 } } end
+    end,
+    GetGroupDisplayInfoByTreeID = function(treeID)
+        if treeID == 1300 then
+            return {
+                { groupID = 1, skillLineID = 574, displayName = "Balance" },
+                { groupID = 2, skillLineID = 134, displayName = "Feral Combat" },
+                { groupID = 3, skillLineID = 573, displayName = "Restoration" },
+            }
+        end
+        return {}
+    end,
+    GetGroupCurrencyInfo = function()
+        return {
+            { traitNodeGroupID = 2, currencyInfos = { { spent = 31 } } },
+        }
+    end,
+}
+clock = 400
+units.party1.class, units.party1.role = "DRUID", "DAMAGER"
+buffs.party1 = nil
+action = blessing()
+assert(not action.spellID and string.find(action.statusText, "unknown specialization", 1, true),
+    "uninspected druid damager must not be guessed")
+assert(inspectUnit == "party1", "ambiguous druid damager triggers inspect")
+frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
+action = blessing()
+assert(action.unit == "party1" and action.spellID == 19740,
+    "inspected feral druid with DAMAGER role selects Might")
+units.party1.role = "NONE"
+action = blessing()
+assert(not action.spellID and string.find(action.statusText, "unknown specialization", 1, true),
+    "inspected feral druid without role must not guess tank vs dps")
 
 print("Paladin blessing tests passed")

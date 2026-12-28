@@ -65,7 +65,7 @@ do
     }
 
     local roleSpecs = {
-        WARRIOR = { TANK = "protection" },
+        WARRIOR = { TANK = "protection", DAMAGER = "arms" },
         PALADIN = { TANK = "protection", HEALER = "holy", DAMAGER = "retribution" },
         SHAMAN = { HEALER = "restoration" },
         DRUID = { TANK = "feraltank", HEALER = "restoration" },
@@ -75,6 +75,32 @@ do
         WARRIOR = { tank = "protection", damage = "arms" },
         DRUID = { feral = "feraldps" },
     }
+
+    local function SameOrder(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            if a[i] ~= b[i] then return false end
+        end
+        return true
+    end
+
+    -- Classes where every spec shares the exact same priority order need no inspect or role.
+    local uniformClassOrder = {}
+    for classFile, specs in pairs(priorities) do
+        local first = nil
+        local uniform = true
+        for _, order in pairs(specs) do
+            if not first then
+                first = order
+            elseif not SameOrder(first, order) then
+                uniform = false
+                break
+            end
+        end
+        if uniform and first then
+            uniformClassOrder[classFile] = first
+        end
+    end
 
     local function GetSpec(core, cfg, unit, classFile)
         local inspector = core.SpecInspector
@@ -88,6 +114,10 @@ do
         end
         if mappedManual and priorities[classFile][mappedManual] then
             return mappedManual
+        end
+
+        if role and roleSpecs[classFile] and roleSpecs[classFile][role] then
+            return roleSpecs[classFile][role]
         end
 
         if inspector then
@@ -104,7 +134,7 @@ do
                 return talentSpec
             end
         end
-        return role and roleSpecs[classFile] and roleSpecs[classFile][role] or nil
+        return nil
     end
 
     function PaladinBlessings.Init(core)
@@ -219,8 +249,11 @@ do
                 local _, classFile = UnitClass(unit)
                 local classPriorities = priorities[classFile]
                 local name = (UnitName and UnitName(unit)) or unit
-                local spec = classPriorities and GetSpec(core, cfg, unit, classFile)
-                local order = classPriorities and spec and classPriorities[spec]
+                local order = uniformClassOrder[classFile]
+                if not order and classPriorities then
+                    local spec = GetSpec(core, cfg, unit, classFile)
+                    order = spec and classPriorities[spec]
+                end
                 local problem
                 local key, ownAura, foreign = nil, nil, {}
                 if not order then
