@@ -1096,7 +1096,19 @@ function paladinModule.GetReagentSpecs(core)
 end
 
 function paladinModule.GetHelpLines()
-    return { L.HELP_PALADIN_FURY, L.HELP_PALADIN_BLESSING_SPEC, L.HELP_PALADIN_OATH }
+    return {
+        L.HELP_PALADIN_FURY,
+        L.HELP_PALADIN_BLESSING_SPEC,
+        L.HELP_PALADIN_BLESSING_UNITS,
+        L.HELP_PALADIN_BLESSING_FERAL,
+        L.HELP_PALADIN_OATH,
+    }
+end
+
+local function PrintBlessingHelp(core)
+    core.Print(L.HELP_PALADIN_BLESSING_SPEC)
+    core.Print(L.HELP_PALADIN_BLESSING_UNITS)
+    core.Print(L.HELP_PALADIN_BLESSING_FERAL)
 end
 
 function paladinModule.HandleSlashCommand(core, cmd, arg)
@@ -1136,7 +1148,7 @@ function paladinModule.HandleSlashCommand(core, cmd, arg)
         if core.IsInCombat() then
             core.Print(L.COMBAT_BLOCKED)
         elseif not unit or not spec or not cfg or not core.PaladinBlessings.SetSpec(core, cfg, unit, spec) then
-            core.Print(L.HELP_PALADIN_BLESSING_SPEC)
+            PrintBlessingHelp(core)
         else
             core.Print(string.format(L.PALADIN_BLESSING_SPEC_SET, unit, spec))
             core.RequestRefresh("PALADIN_BLESSING_SPEC")
