@@ -163,6 +163,9 @@ C_Traits = {
     end,
 }
 clock = 200
+for _, callback in ipairs(timers) do callback() end
+timers = {}
+inspectUnit = nil
 blessing()
 assert(inspectUnit == "party1", "ambiguous player is inspected")
 frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
@@ -432,8 +435,8 @@ for _, case in ipairs(priorityCases) do
     buff("party1", spellIds[case[3]], 600, "party2")
     assert(scan().nextBlessingKey == case[4], "incorrect second priority for " .. case[1])
     buffs.party1[2] = { spellId = spellIds[case[4]], expirationTime = clock + 600, sourceUnit = "party2" }
-    local result = scan()
-    assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSING_ALL_COVERED,
+    local caseResult = scan()
+    assert(not caseResult.nextUnit and caseResult.problems[1].reason == ns.L.PALADIN_BLESSING_ALL_COVERED,
         "both supported foreign priorities must suppress a third blessing for " .. case[1])
 end
 
