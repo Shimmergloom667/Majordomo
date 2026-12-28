@@ -47,4 +47,4 @@ Diese Liste wächst mit dem Projekt mit und wird bei Refactoring-Passes abgearbe
 - **`Core/ReagentManager.lua`:** Klassenübergreifende Reagenzien-Überwachung, individuell schaltbare Warn-Trigger (visuell, Unterschreiten, Hauptstadt, Post-Cast), thematisierter verschiebbarer Warn-Toast sowie Händler-Top-Up (Auto Top-Up + 1-Klick-Button am `MerchantFrame`). Angebunden über die optionale Modul-Methode `GetReagentSpecs(core)` in `Modules/Mage.lua`, `Modules/Paladin.lua` und `Modules/Druid.lua`.
 
 ### Offene mittelfristige Kandidaten
-- *(aktuell keine offenen Duplikate; neue Kandidaten bei Bedarf hier ergänzen)*
+- Gesammelte UI-/Core-Optimierungen (u. a. `Core/Toast.lua`, Laufzeit-Balken, Deckkraft/rahmenlose Mini-Leiste, Layout-/Keybind-Modus, Ready-Check-Wächter, Settings-Redesign, `Core/RaidAssign`) sowie die Planung für `Modules/Shaman.lua` sind dokumentiert in [`shaman-and-ui-roadmap.md`](shaman-and-ui-roadmap.md).
