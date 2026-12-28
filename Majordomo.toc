@@ -27,3 +27,4 @@ Core\UI.lua
 Modules\Mage.lua
 Modules\Paladin.lua
 Modules\Druid.lua
+Modules\Shaman.lua

@@ -640,7 +640,7 @@ end
 
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
-eventFrame:SetScript("OnEvent", function(self, event, arg1)
+eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
     if event == "ADDON_LOADED" and arg1 == addonName then
         self:UnregisterEvent("ADDON_LOADED")
         InitSavedVariables()
@@ -685,6 +685,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         self:RegisterEvent("PLAYER_REGEN_ENABLED")
         self:RegisterEvent("UNIT_AURA")
+        self:RegisterEvent("PLAYER_TOTEM_UPDATE")
+        self:RegisterEvent("UPDATE_MULTI_CAST_ACTIONBAR")
+        self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+        self:RegisterEvent("UNIT_INVENTORY_CHANGED")
 
         if C_Timer and C_Timer.NewTicker then
             C_Timer.NewTicker(5, function()
@@ -713,6 +717,36 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
     elseif event == "UNIT_AURA" then
         if IsRelevantAuraUnit(arg1) then
             ScheduleAuraRefresh()
+        end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if arg1 == "player" and ns.activeModule and type(ns.activeModule.OnPlayerSpellCast) == "function" then
+            local changed = ns.activeModule.OnPlayerSpellCast(ns, arg3)
+            if changed then
+                if ns.IsInCombat() then
+                    if ns.UI and ns.UI.Refresh then
+                        ns.UI.Refresh("COMBAT_CAST")
+                    end
+                else
+                    ns.RequestRefresh("UNIT_SPELLCAST_SUCCEEDED")
+                end
+            end
+        end
+    elseif event == "PLAYER_TOTEM_UPDATE" then
+        if ns.activeModule and type(ns.activeModule.OnTotemUpdate) == "function" then
+            local changed = ns.activeModule.OnTotemUpdate(ns, arg1)
+            if ns.IsInCombat() then
+                if changed and ns.UI and ns.UI.Refresh then
+                    ns.UI.Refresh("COMBAT_TOTEM")
+                end
+            else
+                ns.RequestRefresh("PLAYER_TOTEM_UPDATE")
+            end
+        elseif not ns.IsInCombat() then
+            ns.RequestRefresh("PLAYER_TOTEM_UPDATE")
+        end
+    elseif event == "UNIT_INVENTORY_CHANGED" then
+        if arg1 == "player" then
+            ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
         end
     else
         ns.RequestRefresh(event)

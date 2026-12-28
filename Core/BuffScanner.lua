@@ -129,6 +129,7 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
     local bestRemaining = nil
     local bestDuration = nil
     local bestExpirationTime = 0
+    local bestApplications = 0
     local matchedSpellId = nil
     local scanComplete = false
 
@@ -158,6 +159,11 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
                 if okDur and not IsSecret(durVal) and type(durVal) == "number" and durVal > 0 then
                     duration = durVal
                 end
+                local okApps, appsVal = pcall(function() return aura.applications end)
+                local applications = 0
+                if okApps and not IsSecret(appsVal) and type(appsVal) == "number" and appsVal > 0 then
+                    applications = appsVal
+                end
                 local remaining = 0
                 local expirationTime = 0
                 if okExp and not IsSecret(expTime) and type(expTime) == "number" then
@@ -172,6 +178,7 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
                     bestRemaining = remaining
                     bestDuration = duration
                     bestExpirationTime = expirationTime
+                    bestApplications = applications
                     matchedSpellId = spellId
                 end
             end
@@ -187,11 +194,12 @@ function BuffScanner.GetUnitBuffInfo(unit, validSpellIdSet, strict)
             remaining = bestRemaining or 0,
             duration = bestDuration or 0,
             expirationTime = bestExpirationTime or 0,
+            applications = bestApplications or 0,
             spellId = matchedSpellId,
         }
     end
 
-    return { active = false, remaining = 0, duration = 0, expirationTime = 0, spellId = nil }
+    return { active = false, remaining = 0, duration = 0, expirationTime = 0, applications = 0, spellId = nil }
 end
 
 function BuffScanner.ScanSelf(validSpellIdSet, thresholdSeconds)
@@ -210,6 +218,7 @@ function BuffScanner.ScanSelf(validSpellIdSet, thresholdSeconds)
         remaining = info.remaining,
         duration = info.duration or 0,
         expirationTime = info.expirationTime or 0,
+        applications = info.applications or 0,
         spellId = info.spellId,
     }
 end
