@@ -67,13 +67,10 @@ do
     local roleSpecs = {
         WARRIOR = { TANK = "protection", DAMAGER = "arms" },
         PALADIN = { TANK = "protection", HEALER = "holy", DAMAGER = "retribution" },
-        SHAMAN = { HEALER = "restoration" },
-        DRUID = { TANK = "feraltank", HEALER = "restoration" },
     }
 
     local manualSpecAlias = {
         WARRIOR = { tank = "protection", damage = "arms" },
-        DRUID = { feral = "feraldps" },
     }
 
     local function SameOrder(a, b)
@@ -110,7 +107,8 @@ do
         local aliasMap = manualSpecAlias[classFile]
         local mappedManual = manual and ((aliasMap and aliasMap[manual]) or manual) or nil
         if manual == "feral" and classFile == "DRUID" then
-            mappedManual = role == "TANK" and "feraltank" or "feraldps"
+            mappedManual = role == "TANK" and "feraltank"
+                or (role == "DAMAGER" and "feraldps" or nil)
         end
         if mappedManual and priorities[classFile][mappedManual] then
             return mappedManual
@@ -187,9 +185,10 @@ do
         local normalized = (aliasMap and aliasMap[spec]) or spec
         if classFile == "DRUID" and spec == "feral" then
             local role = inspector and inspector.GetAssignedRole(unit) or nil
-            normalized = role == "TANK" and "feraltank" or "feraldps"
+            normalized = role == "TANK" and "feraltank"
+                or (role == "DAMAGER" and "feraldps" or nil)
         end
-        if not priorities[classFile][normalized] or normalized == "default" then return false end
+        if not normalized or not priorities[classFile][normalized] or normalized == "default" then return false end
         cfg.blessingSpecializations[guid] = normalized
         return true
     end
@@ -305,12 +304,16 @@ do
                     if not problem then
                         local ownFresh = ownAura and (ownAura.remaining == math.huge
                             or ownAura.remaining >= core.BuffScanner.GetEffectiveThreshold(threshold, ownAura.duration))
-                        if not ownFresh then
-                            for _, candidate in ipairs(order) do
-                                if not foreign[candidate] then key = candidate; break end
-                            end
+                        local desired
+                        for _, candidate in ipairs(order) do
+                            if not foreign[candidate] then desired = candidate; break end
                         end
-                        if not ownFresh and not key then
+                        local ownMatchesDesired = ownFresh and desired
+                            and spellKeys[ownAura.spellId] == desired
+                        if desired and not ownMatchesDesired then
+                            key = desired
+                        end
+                        if not desired and not ownFresh then
                             problem = ns.L.PALADIN_BLESSING_ALL_COVERED
                         elseif key and not knownBlessings[key] then
                             problem = string.format(ns.L.PALADIN_BLESSING_UNLEARNED, ns.L[ns.activeModule.spells.blessings[key].labelKey])
@@ -322,6 +325,9 @@ do
                         result.totalEligible = result.totalEligible + 1
                         if key then
                             local isExpiring = ownAura ~= nil
+                                and not (ownAura.remaining == math.huge
+                                    or ownAura.remaining >= core.BuffScanner.GetEffectiveThreshold(
+                                        threshold, ownAura.duration))
                             local entry = {
                                 unit = unit,
                                 name = name,

@@ -96,7 +96,8 @@ action = blessing()
 assert(action.unit == "party1" and action.spellID == 19740, "rogue needs Might")
 buff("party1", 20217)
 action = blessing()
-assert(action.unit == "party2" and action.spellID == 20217, "own unexpired blessing is kept")
+assert(action.unit == "party1" and action.spellID == 19740,
+    "own unexpired non-preferred blessing is replaced")
 buff("party1", 19740)
 action = blessing()
 assert(action.unit == "party2" and action.spellID == 20217, "warrior tank needs Kings")
@@ -169,6 +170,10 @@ assert(inspectUnit == "party1", "ambiguous player is inspected")
 frames[1].handler(frames[1], "INSPECT_READY", "party1-guid")
 action = blessing()
 assert(action.unit == "party1" and action.spellID == 19740, "C_Traits inspect result selects enhancement (Might)")
+units.party1.role = "HEALER"
+action = blessing()
+assert(action.unit == "party1" and action.spellID == 19740,
+    "inspected enhancement remains Might when assigned the healer role")
 
 buffs.party1 = "error"
 action = blessing()
@@ -367,7 +372,10 @@ assert(not result.nextUnit and result.problems[1].reason == ns.L.PALADIN_BLESSIN
     "both supported foreign blessings produce a warning instead of a third blessing")
 buff("party1", 20217, 600)
 result = scan()
-assert(not result.nextUnit and #result.problems == 0, "fresh own lower-priority blessing is preserved")
+assert(result.nextBlessingKey == "MIGHT",
+    "fresh own lower-priority blessing is replaced when the preferred blessing is free")
+assert(result.missingUnits[1].isExpiring == false and result.actuallyMissingCount == 1,
+    "a fresh non-preferred own blessing is counted as actually missing the desired blessing")
 buff("party1", 20217, 10)
 result = scan()
 assert(result.nextBlessingKey == "MIGHT" and result.expiringCount == 1,
@@ -462,9 +470,6 @@ local noInspectCases = {
     { "WARLOCK", "NONE", 20217 },
     { "WARRIOR", "DAMAGER", 19740 },
     { "WARRIOR", "TANK", 20217 },
-    { "SHAMAN", "HEALER", 19742 },
-    { "DRUID", "TANK", 20217 },
-    { "DRUID", "HEALER", 19742 },
 }
 for _, case in ipairs(noInspectCases) do
     units.party1.class, units.party1.role = case[1], case[2]
@@ -513,5 +518,10 @@ units.party1.role = "NONE"
 action = blessing()
 assert(not action.spellID and string.find(action.statusText, "unknown specialization", 1, true),
     "inspected feral druid without role must not guess tank vs dps")
+assert(not ns.PaladinBlessings.SetSpec(ns, cfg, "party1", "feral"),
+    "legacy feral specialization must not guess dps without a role")
+units.party1.role = "DAMAGER"
+assert(ns.PaladinBlessings.SetSpec(ns, cfg, "party1", "feral"),
+    "legacy feral specialization uses an explicit damager role")
 
 print("Paladin blessing tests passed")
