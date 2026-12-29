@@ -453,6 +453,7 @@ function druidModule.GetActionDescriptors(core)
             statusColor = wildState.statusColor,
             borderState = wildState.borderState,
             timer = wildState.timer,
+            partyStates = wildState.partyStates,
             options = wildOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "SINGLE" or opt.key == "GROUP") then
@@ -495,6 +496,7 @@ function druidModule.GetActionDescriptors(core)
             statusColor = thornsState.statusColor,
             borderState = thornsState.borderState,
             timer = thornsState.timer,
+            partyStates = thornsState.partyStates,
             options = thornsOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and VALID_THORNS_MODES[opt.key] then
@@ -531,6 +533,7 @@ function druidModule.GetActionDescriptors(core)
             statusText = rezStatus,
             statusColor = rezColor,
             borderState = rezBorder,
+            trackCooldown = (st.effectiveRezMode == "REBIRTH"),
             options = rezOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "REVIVE" or opt.key == "REBIRTH") then

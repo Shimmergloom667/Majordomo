@@ -258,11 +258,15 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
     local nextFallback = nil
     local playerRemaining = nil
     local playerExpirationTime = nil
+    local playerDuration = nil
     local playerMissing = false
     local playerActuallyMissing = false
     local playerExpiring = false
     local minRemaining = nil
     local minExpirationTime = nil
+    local minDuration = nil
+    local isPartyOnly = (IsInGroup and IsInGroup()) and (not (IsInRaid and IsInRaid()))
+    local partyStates = isPartyOnly and {} or nil
 
     for i = 1, #units do
         local unit = units[i]
@@ -279,16 +283,30 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
                     if isSelf then
                         playerRemaining = buffInfo.remaining
                         playerExpirationTime = buffInfo.expirationTime
+                        playerDuration = buffInfo.duration
                     end
                     if buffInfo.remaining and (not minRemaining or buffInfo.remaining < minRemaining) then
                         minRemaining = buffInfo.remaining
                         minExpirationTime = buffInfo.expirationTime
+                        minDuration = buffInfo.duration
                     end
                 end
                 local effThreshold = BuffScanner.GetEffectiveThreshold(threshold, buffInfo and buffInfo.duration)
                 local isExpiring = (buffInfo and buffInfo.active) and true or false
                 local needsBuff = (not buffInfo) or (not buffInfo.active)
                     or (buffInfo.remaining ~= math.huge and buffInfo.remaining < effThreshold)
+
+                if partyStates then
+                    local pIdx = tonumber(string.match(unit, "^party(%d+)$"))
+                    if pIdx and pIdx >= 1 and pIdx <= 4 then
+                        partyStates[pIdx] = {
+                            index = pIdx,
+                            unit = unit,
+                            classFile = classFile,
+                            covered = not needsBuff,
+                        }
+                    end
+                end
 
                 if needsBuff then
                     if isExpiring then
@@ -341,11 +359,14 @@ function BuffScanner.ScanGroup(validSpellIdSet, eligibleFilter, thresholdSeconds
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
         playerExpirationTime = playerExpirationTime,
+        playerDuration = playerDuration,
         playerMissing = playerMissing,
         playerActuallyMissing = playerActuallyMissing,
         playerExpiring = playerExpiring,
         minRemaining = minRemaining,
         minExpirationTime = minExpirationTime,
+        minDuration = minDuration,
+        partyStates = partyStates,
     }
 end
 
@@ -370,11 +391,15 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
     local nextFallback = nil
     local playerRemaining = nil
     local playerExpirationTime = nil
+    local playerDuration = nil
     local playerMissing = false
     local playerActuallyMissing = false
     local playerExpiring = false
     local minRemaining = nil
     local minExpirationTime = nil
+    local minDuration = nil
+    local isPartyOnly = (IsInGroup and IsInGroup()) and (not (IsInRaid and IsInRaid()))
+    local partyStates = isPartyOnly and {} or nil
 
     for i = 1, #units do
         local unit = units[i]
@@ -392,16 +417,30 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
                     if isSelf then
                         playerRemaining = buffInfo.remaining
                         playerExpirationTime = buffInfo.expirationTime
+                        playerDuration = buffInfo.duration
                     end
                     if buffInfo.remaining and (not minRemaining or buffInfo.remaining < minRemaining) then
                         minRemaining = buffInfo.remaining
                         minExpirationTime = buffInfo.expirationTime
+                        minDuration = buffInfo.duration
                     end
                 end
                 local effThreshold = BuffScanner.GetEffectiveThreshold(threshold, buffInfo and buffInfo.duration)
                 local isExpiring = (buffInfo and buffInfo.active) and true or false
                 local needsBuff = (not buffInfo) or (not buffInfo.active)
                     or (buffInfo.remaining ~= math.huge and buffInfo.remaining < effThreshold)
+
+                if partyStates then
+                    local pIdx = tonumber(string.match(unit, "^party(%d+)$"))
+                    if pIdx and pIdx >= 1 and pIdx <= 4 then
+                        partyStates[pIdx] = {
+                            index = pIdx,
+                            unit = unit,
+                            classFile = classFile,
+                            covered = not needsBuff,
+                        }
+                    end
+                end
 
                 if needsBuff then
                     if isExpiring then
@@ -461,11 +500,14 @@ function BuffScanner.ScanGroupByClass(spellSetByClass, defaultSpellSet, threshol
         nextUnitVisible = chosen and chosen.isVisible or false,
         playerRemaining = playerRemaining,
         playerExpirationTime = playerExpirationTime,
+        playerDuration = playerDuration,
         playerMissing = playerMissing,
         playerActuallyMissing = playerActuallyMissing,
         playerExpiring = playerExpiring,
         minRemaining = minRemaining,
         minExpirationTime = minExpirationTime,
+        minDuration = minDuration,
+        partyStates = partyStates,
     }
 end
 

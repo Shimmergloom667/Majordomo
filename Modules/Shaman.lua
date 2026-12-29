@@ -905,6 +905,45 @@ function shamanModule.RefreshState(core)
     end
 end
 
+local ELEMENT_BAR_COLORS = {
+    EARTH = { 0.72, 0.52, 0.28 },
+    FIRE = { 0.95, 0.36, 0.20 },
+    WATER = { 0.28, 0.66, 0.96 },
+    AIR = { 0.80, 0.88, 0.96 },
+}
+
+local function BuildTotemPartyStates(core)
+    if core.IsInCombat() then
+        return nil
+    end
+    if not (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid()) then
+        return nil
+    end
+    local count = GetNumSubgroupMembers and GetNumSubgroupMembers() or 0
+    if type(count) ~= "number" or count <= 0 then
+        return nil
+    end
+    local states = {}
+    for i = 1, math.min(4, count) do
+        local unit = "party" .. i
+        if UnitExists and UnitExists(unit)
+            and (not UnitIsDeadOrGhost or not UnitIsDeadOrGhost(unit))
+            and (not UnitIsConnected or UnitIsConnected(unit))
+        then
+            local _, classFile = UnitClass(unit)
+            local inRange = core.BuffScanner and core.BuffScanner.IsUnitInRange
+                and core.BuffScanner.IsUnitInRange(unit, nil, false) or false
+            states[i] = {
+                index = i,
+                unit = unit,
+                classFile = classFile,
+                covered = inRange,
+            }
+        end
+    end
+    return states
+end
+
 local function BuildElementDescriptor(core, st, cfg, elemKey)
     local def = ELEMENT_DEFS[elemKey]
     local C = core.ActionUtil.COLORS
@@ -949,8 +988,11 @@ local function BuildElementDescriptor(core, st, cfg, elemKey)
                 statusColor = C.ok
             end
             if active.expirationTime and active.expirationTime > 0 then
+                local durTotal = (type(active.duration) == "number" and active.duration > 0)
+                    and active.duration or TOTEM_DEFAULT_DURATION
                 timer = {
                     expirationTime = active.expirationTime,
+                    duration = durTotal,
                     statusBase = baseText,
                 }
             end
@@ -1002,6 +1044,9 @@ local function BuildElementDescriptor(core, st, cfg, elemKey)
         statusText = statusText,
         statusColor = statusColor,
         borderState = borderState,
+        barColor = ELEMENT_BAR_COLORS[elemKey],
+        partyStates = isActive and BuildTotemPartyStates(core) or nil,
+        trackCooldown = true,
         timer = timer,
         options = options,
         onSelectOption = function(opt, didCast)
@@ -1206,6 +1251,7 @@ function shamanModule.GetActionDescriptors(core)
                 if hasTimed and shieldScan.expirationTime and shieldScan.expirationTime > 0 then
                     shieldTimer = {
                         expirationTime = shieldScan.expirationTime,
+                        duration = shieldScan.duration or 600,
                         statusBase = baseText,
                         keepBadge = true,
                     }
@@ -1217,6 +1263,7 @@ function shamanModule.GetActionDescriptors(core)
                 if hasTimed and shieldScan.expirationTime and shieldScan.expirationTime > 0 then
                     shieldTimer = {
                         expirationTime = shieldScan.expirationTime,
+                        duration = shieldScan.duration or 600,
                         statusBase = baseText,
                     }
                 end
@@ -1307,7 +1354,11 @@ function shamanModule.GetActionDescriptors(core)
                 imbueBadge = dur
                 imbueIconTexture = mh.icon or oh.icon
                 if minExp and minExp > 0 then
-                    imbueTimer = { expirationTime = minExp, statusBase = L.LABEL_ACTIVE }
+                    imbueTimer = {
+                        expirationTime = minExp,
+                        duration = math.max(3600, minRem),
+                        statusBase = L.LABEL_ACTIVE,
+                    }
                 end
             elseif (not mh.active) and (not oh.active) then
                 imbueBorder = "alert"
@@ -1339,7 +1390,11 @@ function shamanModule.GetActionDescriptors(core)
                 imbueBadge = dur
                 imbueIconTexture = mh.icon
                 if mh.expirationTime and mh.expirationTime > 0 then
-                    imbueTimer = { expirationTime = mh.expirationTime, statusBase = L.LABEL_ACTIVE }
+                    imbueTimer = {
+                        expirationTime = mh.expirationTime,
+                        duration = math.max(3600, mh.remaining or 0),
+                        statusBase = L.LABEL_ACTIVE,
+                    }
                 end
             else
                 imbueBorder = "alert"

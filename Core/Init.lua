@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 9
+local DB_SCHEMA_VERSION = 10
 
 ns.modules = {}
 ns.activeModule = nil
@@ -189,6 +189,30 @@ local function InitSavedVariables()
     else
         local pct = math.floor((db.ui.fullScale * 100) + 0.5)
         db.ui.fullScale = math.max(70, math.min(150, pct)) / 100
+    end
+    if db.ui.miniFrameless == nil then
+        db.ui.miniFrameless = false
+    end
+    if type(db.ui.idleOpacity) ~= "number" then
+        db.ui.idleOpacity = 100
+    else
+        local op = math.floor(db.ui.idleOpacity + 0.5)
+        db.ui.idleOpacity = math.max(30, math.min(100, op))
+    end
+    if db.ui.autoHighlight == nil then
+        db.ui.autoHighlight = true
+    end
+    if db.ui.showDurationBar == nil then
+        db.ui.showDurationBar = true
+    end
+    if db.ui.showCooldownSweep == nil then
+        db.ui.showCooldownSweep = true
+    end
+    if db.ui.partyDotsMode ~= "off" and db.ui.partyDotsMode ~= "all" and db.ui.partyDotsMode ~= "missing" then
+        db.ui.partyDotsMode = "all"
+    end
+    if db.ui.pulseOnWarn == nil then
+        db.ui.pulseOnWarn = false
     end
     if type(db.ui.minimap) ~= "table" then
         db.ui.minimap = {}
@@ -689,6 +713,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         self:RegisterEvent("UPDATE_MULTI_CAST_ACTIONBAR")
         self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         self:RegisterEvent("UNIT_INVENTORY_CHANGED")
+        self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 
         if C_Timer and C_Timer.NewTicker then
             C_Timer.NewTicker(5, function()
@@ -747,6 +772,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
     elseif event == "UNIT_INVENTORY_CHANGED" then
         if arg1 == "player" then
             ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
+        end
+    elseif event == "SPELL_UPDATE_COOLDOWN" then
+        if ns.UI and ns.UI.UpdateCooldowns then
+            ns.UI.UpdateCooldowns()
         end
     else
         ns.RequestRefresh(event)

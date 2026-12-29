@@ -91,6 +91,13 @@ srcDb.ui.miniButtonSize = 44
 srcDb.ui.miniGap = 3
 srcDb.ui.miniPad = 2
 srcDb.ui.fullScale = 1.25
+srcDb.ui.miniFrameless = true
+srcDb.ui.idleOpacity = 60
+srcDb.ui.autoHighlight = false
+srcDb.ui.showDurationBar = false
+srcDb.ui.showCooldownSweep = false
+srcDb.ui.partyDotsMode = "missing"
+srcDb.ui.pulseOnWarn = true
 srcDb.ui.minimap = { hide = true, minimapPos = 180 }
 srcDb.ui.fullPos = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 111, y = -222 }
 srcDb.ui.miniPos = { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -50, y = 80 }
@@ -133,6 +140,13 @@ assert(dstDb.ui.miniButtonSize == 44, "Mini button size must be imported")
 assert(dstDb.ui.miniGap == 3, "Mini gap must be imported")
 assert(dstDb.ui.miniPad == 2, "Mini pad must be imported")
 assert(math.abs(dstDb.ui.fullScale - 1.25) < 0.0001, "Full scale must be imported")
+assert(dstDb.ui.miniFrameless == true, "miniFrameless must be imported")
+assert(dstDb.ui.idleOpacity == 60, "idleOpacity must be imported")
+assert(dstDb.ui.autoHighlight == false, "autoHighlight must be imported")
+assert(dstDb.ui.showDurationBar == false, "showDurationBar must be imported")
+assert(dstDb.ui.showCooldownSweep == false, "showCooldownSweep must be imported")
+assert(dstDb.ui.partyDotsMode == "missing", "partyDotsMode must be imported")
+assert(dstDb.ui.pulseOnWarn == true, "pulseOnWarn must be imported")
 assert(dstDb.ui.minimap.hide == true, "Minimap hide must be imported")
 assert(dstDb.buffRefreshThreshold == 600, "Buff threshold must be imported")
 assert(dstDb.reagents.autoBuy == true, "Reagent autoBuy must be imported")

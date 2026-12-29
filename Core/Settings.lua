@@ -98,6 +98,15 @@ local sizeSlider = nil
 local gapSlider = nil
 local padSlider = nil
 local scaleSlider = nil
+local miniFramelessToggle = nil
+local opacitySlider = nil
+local autoHighlightToggle = nil
+local indicatorsCard = nil
+local durationBarToggle = nil
+local cooldownSweepToggle = nil
+local partyDotsLbl = nil
+local partyDotsButtons = {}
+local pulseWarnToggle = nil
 local appearanceLayoutY = {}
 
 -- Reagents page widgets
@@ -620,6 +629,10 @@ local function RefreshLivePreview()
     local pp = GetPreviewPalette()
     local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
     local isLocked = (ns.db and ns.db.ui and ns.db.ui.locked) and true or false
+    local isFrameless = (ns.UI and ns.UI.IsMiniFrameless and ns.UI.IsMiniFrameless()) or false
+    local idleOpacity = (ns.UI and ns.UI.GetIdleOpacity and ns.UI.GetIdleOpacity()) or 100
+    local showDurBar = (ns.UI and ns.UI.IsDurationBarEnabled and ns.UI.IsDurationBarEnabled()) ~= false
+    local partyDotsMode = (ns.UI and ns.UI.GetPartyDotsMode and ns.UI.GetPartyDotsMode()) or "all"
     local orient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
     local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
     local btnSize = (ns.UI and ns.UI.GetMiniButtonSize and ns.UI.GetMiniButtonSize()) or 32
@@ -636,8 +649,14 @@ local function RefreshLivePreview()
     local viewLabel = isMini and L.SETTINGS_VIEW_MINI or L.SETTINGS_VIEW_FULL
     previewSubFS:SetText(string.format("%s · %s", themeLabel, viewLabel))
 
-    previewMockBox:SetBackdropColor(pp.bg[1], pp.bg[2], pp.bg[3], pp.bg[4])
-    previewMockBox:SetBackdropBorderColor(pp.border[1], pp.border[2], pp.border[3], pp.border[4])
+    if isMini and isFrameless then
+        previewMockBox:SetBackdropColor(0, 0, 0, 0)
+        previewMockBox:SetBackdropBorderColor(0, 0, 0, 0)
+    else
+        previewMockBox:SetBackdropColor(pp.bg[1], pp.bg[2], pp.bg[3], pp.bg[4])
+        previewMockBox:SetBackdropBorderColor(pp.border[1], pp.border[2], pp.border[3], pp.border[4])
+    end
+    previewMockBox:SetAlpha(math.max(0.30, math.min(1.0, idleOpacity / 100)))
 
     local items = CollectPreviewItems()
 
@@ -660,24 +679,61 @@ local function RefreshLivePreview()
         local cols = (orient == "vertical") and math.ceil(count / perLine) or perLine
         local rows = (orient == "vertical") and perLine or math.ceil(count / perLine)
 
+        local hideChrome = isFrameless and isLocked
         local gripT = isLocked and 0 or 8
-        local expT = 12
+        local expT = hideChrome and 0 or 12
+        local effPad = hideChrome and 0 or pad
         local rawW, rawH
         if orient == "vertical" then
-            rawW = cols * btnSize + math.max(0, cols - 1) * gap + pad * 2
-            rawH = rows * btnSize + math.max(0, rows - 1) * gap + pad * 2 + gripT + expT + (isLocked and 4 or 8)
+            rawW = cols * btnSize + math.max(0, cols - 1) * gap + effPad * 2
+            rawH = rows * btnSize + math.max(0, rows - 1) * gap + effPad * 2 + gripT + expT + (hideChrome and 0 or (isLocked and 4 or 8))
         else
-            rawW = cols * btnSize + math.max(0, cols - 1) * gap + pad * 2 + gripT + expT + (isLocked and 4 or 8)
-            rawH = rows * btnSize + math.max(0, rows - 1) * gap + pad * 2
+            rawW = cols * btnSize + math.max(0, cols - 1) * gap + effPad * 2 + gripT + expT + (hideChrome and 0 or (isLocked and 4 or 8))
+            rawH = rows * btnSize + math.max(0, rows - 1) * gap + effPad * 2
         end
 
         local maxStageW, maxStageH = 204, 210
         local ratio = math.min(1, maxStageW / math.max(1, rawW), maxStageH / math.max(1, rawH))
         local sBtn = math.max(14, math.floor(btnSize * ratio))
         local sGap = math.max(1, math.floor(gap * ratio))
-        local sPad = math.max(2, math.floor(pad * ratio))
+        local sPad = hideChrome and 0 or math.max(2, math.floor(effPad * ratio))
         local sGrip = isLocked and 0 or math.max(5, math.floor(gripT * ratio))
-        local sExp = math.max(8, math.floor(expT * ratio))
+        local sExp = hideChrome and 0 or math.max(8, math.floor(expT * ratio))
+
+        local function DecoratePreviewIcon(slot, idx)
+            if slot.durBar then
+                if showDurBar and (idx == 1 or idx == 2) then
+                    slot.durBar:SetWidth(math.max(2, math.floor((sBtn - 2) * (idx == 1 and 0.72 or 0.35))))
+                    if idx == 1 then
+                        slot.durBar:SetColorTexture(0.24, 0.78, 0.44, 0.95)
+                    else
+                        slot.durBar:SetColorTexture(0.95, 0.72, 0.18, 0.95)
+                    end
+                    slot.durBar:Show()
+                else
+                    slot.durBar:Hide()
+                end
+            end
+            if slot.dots then
+                local showDots = (partyDotsMode ~= "off") and (idx == 1)
+                for d = 1, 4 do
+                    if showDots and (partyDotsMode == "all" or d == 2) then
+                        if d == 2 then
+                            slot.dots[d]:SetColorTexture(0.95, 0.22, 0.22, 1.0)
+                        elseif d == 1 then
+                            slot.dots[d]:SetColorTexture(0.78, 0.61, 0.43, 1.0)
+                        elseif d == 3 then
+                            slot.dots[d]:SetColorTexture(0.25, 0.78, 0.92, 1.0)
+                        else
+                            slot.dots[d]:SetColorTexture(1.00, 0.49, 0.04, 1.0)
+                        end
+                        slot.dots[d]:Show()
+                    else
+                        slot.dots[d]:Hide()
+                    end
+                end
+            end
+        end
 
         local boxW, boxH
         if orient == "vertical" then
@@ -685,7 +741,7 @@ local function RefreshLivePreview()
             local gH = rows * sBtn + math.max(0, rows - 1) * sGap
             local startY = sPad + (isLocked and 0 or (sGrip + sGap))
             boxW = gW + sPad * 2
-            boxH = startY + gH + sGap + sExp + sPad
+            boxH = startY + gH + (hideChrome and 0 or (sGap + sExp)) + sPad
 
             if isLocked then
                 previewMockGrip:Hide()
@@ -707,19 +763,24 @@ local function RefreshLivePreview()
                 slot.tex:SetTexture(items[i].icon)
                 local br, bg, bb, ba = BorderColorForState(items[i].borderState, pp.accent)
                 slot:SetBackdropBorderColor(br, bg, bb, ba)
+                DecoratePreviewIcon(slot, i)
                 slot:Show()
             end
 
-            previewMockExpand:SetSize(math.min(gW, sBtn), sExp)
-            previewMockExpand:ClearAllPoints()
-            previewMockExpand:SetPoint("BOTTOM", previewMockBox, "BOTTOM", 0, sPad)
-            previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
-            previewMockExpand:Show()
+            if hideChrome then
+                previewMockExpand:Hide()
+            else
+                previewMockExpand:SetSize(math.min(gW, sBtn), sExp)
+                previewMockExpand:ClearAllPoints()
+                previewMockExpand:SetPoint("BOTTOM", previewMockBox, "BOTTOM", 0, sPad)
+                previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
+                previewMockExpand:Show()
+            end
         else
             local gW = cols * sBtn + math.max(0, cols - 1) * sGap
             local gH = rows * sBtn + math.max(0, rows - 1) * sGap
             local startX = sPad + (isLocked and 0 or (sGrip + sGap))
-            boxW = startX + gW + sGap + sExp + sPad
+            boxW = startX + gW + (hideChrome and 0 or (sGap + sExp)) + sPad
             boxH = gH + sPad * 2
 
             if isLocked then
@@ -742,14 +803,19 @@ local function RefreshLivePreview()
                 slot.tex:SetTexture(items[i].icon)
                 local br, bg, bb, ba = BorderColorForState(items[i].borderState, pp.accent)
                 slot:SetBackdropBorderColor(br, bg, bb, ba)
+                DecoratePreviewIcon(slot, i)
                 slot:Show()
             end
 
-            previewMockExpand:SetSize(sExp, math.min(gH, sBtn))
-            previewMockExpand:ClearAllPoints()
-            previewMockExpand:SetPoint("RIGHT", previewMockBox, "RIGHT", -sPad, 0)
-            previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
-            previewMockExpand:Show()
+            if hideChrome then
+                previewMockExpand:Hide()
+            else
+                previewMockExpand:SetSize(sExp, math.min(gH, sBtn))
+                previewMockExpand:ClearAllPoints()
+                previewMockExpand:SetPoint("RIGHT", previewMockBox, "RIGHT", -sPad, 0)
+                previewMockExpand:SetColorTexture(pp.accent[1], pp.accent[2], pp.accent[3], 0.35)
+                previewMockExpand:Show()
+            end
         end
 
         previewMockBox:SetSize(math.max(40, boxW), math.max(30, boxH))
@@ -1526,9 +1592,106 @@ local function BuildAppearancePage(parent)
     })
     scaleSlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     allSliders[#allSliders + 1] = scaleSlider
+    ly = ly - 30
+
+    miniFramelessToggle = AddToggle(layoutCard.body, L.CHK_MINI_FRAMELESS, function(_, checked)
+        if ns.UI and ns.UI.SetMiniFrameless then
+            ns.UI.SetMiniFrameless(checked)
+        end
+    end, L.TIP_MINI_FRAMELESS)
+    miniFramelessToggle:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
+    ly = ly - 28
+
+    opacitySlider = ns.Theme.CreateThemedSlider(layoutCard.body, {
+        label = L.SETTINGS_IDLE_OPACITY,
+        min = limits.opacityMin or 30,
+        max = limits.opacityMax or 100,
+        step = 5,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
+        tooltip = L.TIP_IDLE_OPACITY,
+        parseValue = function(raw)
+            local cleaned = string.gsub(strtrim and strtrim(raw or "") or (raw or ""), "%%$", "")
+            local n = tonumber(cleaned)
+            if not n then
+                return nil
+            end
+            return math.floor(n + 0.5)
+        end,
+        onChange = function(val)
+            if ns.UI and ns.UI.SetIdleOpacity then
+                ns.UI.SetIdleOpacity(val)
+            end
+        end,
+    })
+    opacitySlider:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
+    allSliders[#allSliders + 1] = opacitySlider
+    ly = ly - 28
+
+    autoHighlightToggle = AddToggle(layoutCard.body, L.CHK_AUTO_HIGHLIGHT, function(_, checked)
+        if ns.UI and ns.UI.SetAutoHighlight then
+            ns.UI.SetAutoHighlight(checked)
+        end
+    end)
+    autoHighlightToggle:SetPoint("TOPLEFT", layoutCard.body, "TOPLEFT", 0, ly)
     ly = ly - 26
 
     layoutCard:SetBodyHeight(math.abs(ly))
+
+    -- Card 5: Button Indicators & Effects
+    indicatorsCard = AddSectionCard(parent, L.SETTINGS_CARD_INDICATORS)
+    local iy = 0
+
+    durationBarToggle = AddToggle(indicatorsCard.body, L.CHK_DURATION_BAR, function(_, checked)
+        if ns.UI and ns.UI.SetDurationBar then
+            ns.UI.SetDurationBar(checked)
+        end
+    end)
+    durationBarToggle:SetPoint("TOPLEFT", indicatorsCard.body, "TOPLEFT", 0, iy)
+    iy = iy - 28
+
+    cooldownSweepToggle = AddToggle(indicatorsCard.body, L.CHK_COOLDOWN_SWEEP, function(_, checked)
+        if ns.UI and ns.UI.SetCooldownSweep then
+            ns.UI.SetCooldownSweep(checked)
+        end
+    end)
+    cooldownSweepToggle:SetPoint("TOPLEFT", indicatorsCard.body, "TOPLEFT", 0, iy)
+    iy = iy - 28
+
+    partyDotsLbl = indicatorsCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    partyDotsLbl:SetPoint("TOPLEFT", indicatorsCard.body, "TOPLEFT", 0, iy - 3)
+    partyDotsLbl:SetText(L.SETTINGS_PARTY_DOTS)
+    iy = iy - 22
+
+    local dotSpecs = {
+        { id = "off", label = L.PARTY_DOTS_OFF },
+        { id = "all", label = L.PARTY_DOTS_ALL },
+        { id = "missing", label = L.PARTY_DOTS_MISSING },
+    }
+    local dBtnW = 141
+    local dBtnGap = 10
+    for i = 1, #dotSpecs do
+        local spec = dotSpecs[i]
+        local b = ns.Theme.CreateThemedButton(indicatorsCard.body, dBtnW, 22, spec.label, function()
+            if ns.UI and ns.UI.SetPartyDotsMode then
+                ns.UI.SetPartyDotsMode(spec.id)
+            end
+        end)
+        b:SetPoint("TOPLEFT", indicatorsCard.body, "TOPLEFT", (i - 1) * (dBtnW + dBtnGap), iy)
+        partyDotsButtons[spec.id] = b
+    end
+    iy = iy - 32
+
+    pulseWarnToggle = AddToggle(indicatorsCard.body, L.CHK_PULSE_WARN, function(_, checked)
+        if ns.UI and ns.UI.SetPulseOnWarn then
+            ns.UI.SetPulseOnWarn(checked)
+        end
+    end)
+    pulseWarnToggle:SetPoint("TOPLEFT", indicatorsCard.body, "TOPLEFT", 0, iy)
+    iy = iy - 26
+
+    indicatorsCard:SetBodyHeight(math.abs(iy))
 end
 
 local function UpdateAppearanceDynamicLayout(showMenuDirs)
@@ -1545,7 +1708,14 @@ local function UpdateAppearanceDynamicLayout(showMenuDirs)
     local layoutTop = (appearanceLayoutY.menuCardTop or -260) - menuCard:GetHeight() - 12
     layoutCard:ClearAllPoints()
     layoutCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, layoutTop)
-    pageHeights.appearance = math.abs(layoutTop) + layoutCard:GetHeight() + 16
+    local nextBottom = math.abs(layoutTop) + layoutCard:GetHeight()
+    if indicatorsCard then
+        local indTop = -(nextBottom + 12)
+        indicatorsCard:ClearAllPoints()
+        indicatorsCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, indTop)
+        nextBottom = math.abs(indTop) + indicatorsCard:GetHeight()
+    end
+    pageHeights.appearance = nextBottom + 16
 end
 
 local function BuildReagentsPage(parent)
@@ -1918,6 +2088,29 @@ local function BuildLivePreviewPanel(parent)
         tex:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -1, 1)
         tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         slot.tex = tex
+
+        local durBar = slot:CreateTexture(nil, "OVERLAY")
+        durBar:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 1, 1)
+        durBar:SetHeight(2)
+        durBar:SetWidth(10)
+        durBar:Hide()
+        slot.durBar = durBar
+
+        local dotPts = {
+            { "TOPLEFT", 2, -2 },
+            { "TOPRIGHT", -2, -2 },
+            { "BOTTOMLEFT", 2, 4 },
+            { "BOTTOMRIGHT", -2, 4 },
+        }
+        slot.dots = {}
+        for d = 1, 4 do
+            local dot = slot:CreateTexture(nil, "OVERLAY")
+            dot:SetSize(3, 3)
+            dot:SetPoint(dotPts[d][1], slot, dotPts[d][1], dotPts[d][2], dotPts[d][3])
+            dot:Hide()
+            slot.dots[d] = dot
+        end
+
         slot:Hide()
         previewIcons[i] = slot
     end
@@ -2191,7 +2384,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl }
+    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl }
     for i = 1, #textLabels do
         if textLabels[i] then
             textLabels[i]:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
@@ -2373,6 +2566,30 @@ function Settings.Refresh()
     end
     if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
         scaleSlider:SetValue(ns.UI.GetFullScalePercent())
+    end
+    if miniFramelessToggle and ns.UI and ns.UI.IsMiniFrameless then
+        miniFramelessToggle:SetChecked(ns.UI.IsMiniFrameless())
+    end
+    if opacitySlider and ns.UI and ns.UI.GetIdleOpacity then
+        opacitySlider:SetValue(ns.UI.GetIdleOpacity())
+    end
+    if autoHighlightToggle and ns.UI and ns.UI.IsAutoHighlightEnabled then
+        autoHighlightToggle:SetChecked(ns.UI.IsAutoHighlightEnabled())
+    end
+    if durationBarToggle and ns.UI and ns.UI.IsDurationBarEnabled then
+        durationBarToggle:SetChecked(ns.UI.IsDurationBarEnabled())
+    end
+    if cooldownSweepToggle and ns.UI and ns.UI.IsCooldownSweepEnabled then
+        cooldownSweepToggle:SetChecked(ns.UI.IsCooldownSweepEnabled())
+    end
+    if ns.UI and ns.UI.GetPartyDotsMode then
+        local mode = ns.UI.GetPartyDotsMode()
+        for id, btn in pairs(partyDotsButtons) do
+            ns.Theme.PaintThemedButton(btn, mode == id, false)
+        end
+    end
+    if pulseWarnToggle and ns.UI and ns.UI.IsPulseOnWarnEnabled then
+        pulseWarnToggle:SetChecked(ns.UI.IsPulseOnWarnEnabled())
     end
 
     -- Reagents page state

@@ -42,6 +42,7 @@ read_globals = {
     "InspectFrame",
     "MerchantFrame",
     "Minimap",
+    "RAID_CLASS_COLORS",
     "RaidNotice_AddMessage",
     "RaidWarningFrame",
     "RaidWarningUtil",

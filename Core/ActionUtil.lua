@@ -44,10 +44,11 @@ function ActionUtil.EvaluateItemStock(spell, count, lowThreshold)
     }
 end
 
-local function MakeTimer(expirationTime, statusBase)
+local function MakeTimer(expirationTime, statusBase, duration)
     if type(expirationTime) == "number" and expirationTime > 0 then
         return {
             expirationTime = expirationTime,
+            duration = (type(duration) == "number" and duration > 0) and duration or 0,
             statusBase = statusBase,
         }
     end
@@ -72,7 +73,7 @@ function ActionUtil.EvaluateSelfBuff(core, spell, scan, opts)
         local hasTimedDur = (dur ~= "" and dur ~= "--")
         local statusText = hasTimedDur and string.format("%s (%s)", L.LABEL_ACTIVE, dur) or L.LABEL_ACTIVE
         local badge = hasTimedDur and dur or ""
-        local timer = hasTimedDur and MakeTimer(scan.expirationTime, L.LABEL_ACTIVE) or nil
+        local timer = hasTimedDur and MakeTimer(scan.expirationTime, L.LABEL_ACTIVE, scan.duration) or nil
         if scan.needsRefresh then
             return {
                 borderState = "warn",
@@ -165,18 +166,22 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
             statusText = statusText,
             badge = tostring(groupScan.missingCount),
             badgeColor = selfActuallyMissing and ActionUtil.COLORS.badgeAlert or ActionUtil.COLORS.warn,
+            partyStates = groupScan.partyStates,
         }
     end
 
     local rem = nil
     local expTime = nil
+    local durTotal = nil
     if groupScan then
         if groupScan.playerRemaining ~= nil then
             rem = groupScan.playerRemaining
             expTime = groupScan.playerExpirationTime
+            durTotal = groupScan.playerDuration
         else
             rem = groupScan.minRemaining
             expTime = groupScan.minExpirationTime
+            durTotal = groupScan.minDuration
         end
     end
     local dur = rem and core.FormatDuration(rem) or ""
@@ -185,7 +190,7 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
     local baseText = isSolo and L.LABEL_ACTIVE or L.LABEL_ALL_BUFFED
     local statusText = hasTimedDur and string.format("%s (%s)", baseText, dur) or baseText
     local badge = hasTimedDur and dur or ""
-    local timer = hasTimedDur and MakeTimer(expTime, baseText) or nil
+    local timer = hasTimedDur and MakeTimer(expTime, baseText, durTotal) or nil
 
     return {
         unit = "player",
@@ -195,6 +200,7 @@ function ActionUtil.EvaluateGroupBuff(core, spell, groupScan, opts)
         badge = badge,
         badgeColor = nil,
         timer = timer,
+        partyStates = groupScan and groupScan.partyStates or nil,
     }
 end
 

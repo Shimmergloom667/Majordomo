@@ -379,6 +379,21 @@ local enUS = {
     PROFILE_IMPORT_OK = "Profile imported and applied.",
     PROFILE_IMPORT_INVALID = "Invalid or corrupted profile string (expected MD1:...).",
     PROFILE_UNAVAILABLE = "C_EncodingUtil is not available in this client.",
+
+    -- Wave 1 bar & button indicators
+    SETTINGS_CARD_INDICATORS = "Button Indicators & Effects",
+    CHK_MINI_FRAMELESS = "Hide frame & background (Mini-Bar)",
+    TIP_MINI_FRAMELESS = "Hides the border and background in Mini-Bar mode. When position is also locked, the expand button hides too so icons float flush like an action bar.",
+    SETTINGS_IDLE_OPACITY = "Idle opacity (%)",
+    TIP_IDLE_OPACITY = "Window opacity when idle (30-100%, default: 100).",
+    CHK_AUTO_HIGHLIGHT = "Full opacity on warning, activity, or hover",
+    CHK_DURATION_BAR = "Show slim duration bar on icons",
+    CHK_COOLDOWN_SWEEP = "Show native cooldown clock sweep",
+    SETTINGS_PARTY_DOTS = "Party status corner dots (party1-4):",
+    PARTY_DOTS_OFF = "Off",
+    PARTY_DOTS_ALL = "All",
+    PARTY_DOTS_MISSING = "Missing only",
+    CHK_PULSE_WARN = "Subtle pulse animation on warning/expiring",
 }
 
 local deDE = {
@@ -760,6 +775,21 @@ local deDE = {
     PROFILE_IMPORT_OK = "Profil importiert und angewendet.",
     PROFILE_IMPORT_INVALID = "Ungültiger oder beschädigter Profil-String (erwartet MD1:...).",
     PROFILE_UNAVAILABLE = "C_EncodingUtil ist in diesem Client nicht verfügbar.",
+
+    -- Wave 1 bar & button indicators
+    SETTINGS_CARD_INDICATORS = "Button-Anzeigen & Effekte",
+    CHK_MINI_FRAMELESS = "Rahmen & Hintergrund ausblenden (Mini-Leiste)",
+    TIP_MINI_FRAMELESS = "Blendet Rahmen und Hintergrund im Mini-Modus aus. Bei gesperrter Position verschwindet auch der '+'-Button, damit die Leiste bündig wie eine ActionBar sitzt.",
+    SETTINGS_IDLE_OPACITY = "Ruhe-Deckkraft (%)",
+    TIP_IDLE_OPACITY = "Deckkraft des Fensters im Ruhezustand (30-100%, Standard: 100).",
+    CHK_AUTO_HIGHLIGHT = "Volle Deckkraft bei Warnung, Aktivität oder Hover",
+    CHK_DURATION_BAR = "Schlanken Laufzeit-Balken auf Icons anzeigen",
+    CHK_COOLDOWN_SWEEP = "Nativen Cooldown-Sweep anzeigen",
+    SETTINGS_PARTY_DOTS = "Gruppen-Eckpunkte auf Icons (Gruppe):",
+    PARTY_DOTS_OFF = "Aus",
+    PARTY_DOTS_ALL = "Alle",
+    PARTY_DOTS_MISSING = "Nur fehlende",
+    CHK_PULSE_WARN = "Dezent pulsieren bei Warnung / Ablauf",
 }
 
 local clientLocale = GetLocale and GetLocale() or "enUS"

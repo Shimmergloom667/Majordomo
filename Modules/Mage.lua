@@ -514,6 +514,7 @@ function mageModule.GetActionDescriptors(core)
             statusColor = intState.statusColor,
             borderState = intState.borderState,
             timer = intState.timer,
+            partyStates = intState.partyStates,
             options = intOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and (opt.key == "SINGLE" or opt.key == "GROUP") then

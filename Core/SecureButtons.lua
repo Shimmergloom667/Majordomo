@@ -12,6 +12,37 @@ local BORDER_COLORS = {
     disabled = { 0.22, 0.22, 0.25, 0.70 },
 }
 
+local FALLBACK_CLASS_COLORS = {
+    WARRIOR = { 0.78, 0.61, 0.43 },
+    PALADIN = { 0.96, 0.55, 0.73 },
+    HUNTER = { 0.67, 0.83, 0.45 },
+    ROGUE = { 1.00, 0.96, 0.41 },
+    PRIEST = { 1.00, 1.00, 1.00 },
+    SHAMAN = { 0.00, 0.44, 0.87 },
+    MAGE = { 0.25, 0.78, 0.92 },
+    WARLOCK = { 0.53, 0.53, 0.93 },
+    DRUID = { 1.00, 0.49, 0.04 },
+}
+
+local DOT_CORNERS = {
+    { point = "TOPLEFT", x = 3, y = -3 },
+    { point = "TOPRIGHT", x = -3, y = -3 },
+    { point = "BOTTOMLEFT", x = 3, y = 5 },
+    { point = "BOTTOMRIGHT", x = -3, y = 5 },
+}
+
+local function GetClassRGB(classFile)
+    if classFile and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[classFile] then
+        local c = RAID_CLASS_COLORS[classFile]
+        return c.r or 0.75, c.g or 0.85, c.b or 1.0
+    end
+    local fb = classFile and FALLBACK_CLASS_COLORS[classFile]
+    if fb then
+        return fb[1], fb[2], fb[3]
+    end
+    return 0.45, 0.85, 0.55
+end
+
 local function CreateBorderEdges(frame)
     local edges = {}
     local function MakeEdge()
@@ -43,6 +74,91 @@ local function CreateBorderEdges(frame)
     return edges
 end
 
+local function CreatePartyDots(btn)
+    local dots = {}
+    for i = 1, 4 do
+        local c = DOT_CORNERS[i]
+        local holder = CreateFrame("Frame", nil, btn)
+        holder:SetFrameLevel(btn:GetFrameLevel() + 4)
+        holder:SetSize(7, 7)
+        holder:SetPoint(c.point, btn, c.point, c.x, c.y)
+        holder:EnableMouse(false)
+
+        local rim = holder:CreateTexture(nil, "BACKGROUND")
+        rim:SetAllPoints()
+        rim:SetColorTexture(0.03, 0.03, 0.04, 0.95)
+
+        local fill = holder:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+        fill:SetColorTexture(0.95, 0.25, 0.25, 1.0)
+
+        holder.rim = rim
+        holder.fill = fill
+        holder:Hide()
+        dots[i] = holder
+    end
+    return dots
+end
+
+local function CreatePulseOverlay(btn)
+    local glow = CreateFrame("Frame", nil, btn)
+    glow:SetAllPoints(btn)
+    glow:SetFrameLevel(btn:GetFrameLevel() + 5)
+    glow:EnableMouse(false)
+    glow:Hide()
+
+    local t = glow:CreateTexture(nil, "OVERLAY")
+    t:SetPoint("TOPLEFT", glow, "TOPLEFT", 0, 0)
+    t:SetPoint("TOPRIGHT", glow, "TOPRIGHT", 0, 0)
+    t:SetHeight(2.5)
+    t:SetBlendMode("ADD")
+
+    local b = glow:CreateTexture(nil, "OVERLAY")
+    b:SetPoint("BOTTOMLEFT", glow, "BOTTOMLEFT", 0, 0)
+    b:SetPoint("BOTTOMRIGHT", glow, "BOTTOMRIGHT", 0, 0)
+    b:SetHeight(2.5)
+    b:SetBlendMode("ADD")
+
+    local l = glow:CreateTexture(nil, "OVERLAY")
+    l:SetPoint("TOPLEFT", glow, "TOPLEFT", 0, 0)
+    l:SetPoint("BOTTOMLEFT", glow, "BOTTOMLEFT", 0, 0)
+    l:SetWidth(2.5)
+    l:SetBlendMode("ADD")
+
+    local r = glow:CreateTexture(nil, "OVERLAY")
+    r:SetPoint("TOPRIGHT", glow, "TOPRIGHT", 0, 0)
+    r:SetPoint("BOTTOMRIGHT", glow, "BOTTOMRIGHT", 0, 0)
+    r:SetWidth(2.5)
+    r:SetBlendMode("ADD")
+
+    glow.edges = { t, b, l, r }
+
+    if glow.CreateAnimationGroup then
+        local okAg, ag = pcall(glow.CreateAnimationGroup, glow)
+        if okAg and ag then
+            ag:SetLooping("REPEAT")
+            local a1 = ag:CreateAnimation("Alpha")
+            a1:SetFromAlpha(0.18)
+            a1:SetToAlpha(0.92)
+            a1:SetDuration(0.70)
+            a1:SetOrder(1)
+            a1:SetSmoothing("IN_OUT")
+
+            local a2 = ag:CreateAnimation("Alpha")
+            a2:SetFromAlpha(0.92)
+            a2:SetToAlpha(0.18)
+            a2:SetDuration(0.70)
+            a2:SetOrder(2)
+            a2:SetSmoothing("IN_OUT")
+
+            glow.anim = ag
+        end
+    end
+
+    return glow
+end
+
 function SecureButtons.CreateActionButton(parent, globalName, size)
     local btnSize = size or 36
     local btn = CreateFrame("Button", globalName, parent, "SecureActionButtonTemplate")
@@ -62,8 +178,52 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     icon:SetTexture(134400)
     btn.icon = icon
 
+    -- Native Blizzard Cooldown clock sweep (kept below badges/borders).
+    local okCd, cd = pcall(CreateFrame, "Cooldown", nil, btn, "CooldownFrameTemplate")
+    if okCd and cd then
+        cd:SetPoint("TOPLEFT", btn, "TOPLEFT", 2, -2)
+        cd:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+        cd:SetFrameLevel(btn:GetFrameLevel() + 1)
+        if cd.SetDrawEdge then
+            cd:SetDrawEdge(false)
+        end
+        if cd.SetHideCountdownNumbers then
+            cd:SetHideCountdownNumbers(true)
+        end
+        btn.cooldown = cd
+    end
+
+    -- Slim 3-px duration progress bar along the bottom edge.
+    local durBarFrame = CreateFrame("Frame", nil, btn)
+    durBarFrame:SetFrameLevel(btn:GetFrameLevel() + 3)
+    durBarFrame:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 2, 2)
+    durBarFrame:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+    durBarFrame:SetHeight(3)
+    durBarFrame:EnableMouse(false)
+    durBarFrame:Hide()
+
+    local durBarBg = durBarFrame:CreateTexture(nil, "BACKGROUND")
+    durBarBg:SetAllPoints()
+    durBarBg:SetColorTexture(0.03, 0.03, 0.04, 0.80)
+
+    local durBarFill = durBarFrame:CreateTexture(nil, "ARTWORK")
+    durBarFill:SetPoint("TOPLEFT", durBarFrame, "TOPLEFT", 0, 0)
+    durBarFill:SetPoint("BOTTOMLEFT", durBarFrame, "BOTTOMLEFT", 0, 0)
+    durBarFill:SetWidth(1)
+    durBarFill:SetColorTexture(0.24, 0.78, 0.44, 0.95)
+
+    btn.durBarFrame = durBarFrame
+    btn.durBarFill = durBarFill
+
+    -- Overlay container above cooldown & duration bar for crisp text badges & pips.
+    local overlay = CreateFrame("Frame", nil, btn)
+    overlay:SetAllPoints(btn)
+    overlay:SetFrameLevel(btn:GetFrameLevel() + 4)
+    overlay:EnableMouse(false)
+    btn.overlay = overlay
+
     -- Classic Blizzard ActionButton slot bezel (shown only in Blizzard theme)
-    local blizzSlot = btn:CreateTexture(nil, "OVERLAY")
+    local blizzSlot = overlay:CreateTexture(nil, "OVERLAY")
     blizzSlot:SetTexture("Interface\\Buttons\\UI-Quickslot2")
     blizzSlot:SetPoint("CENTER", btn, "CENTER", 0, -1)
     blizzSlot:SetSize(btnSize * 1.66, btnSize * 1.66)
@@ -76,33 +236,37 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     highlight:SetColorTexture(1, 1, 1, 0.18)
     highlight:SetBlendMode("ADD")
 
-    local countText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    countText:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 2)
+    local countText = overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    countText:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -3, 3)
     countText:SetJustifyH("RIGHT")
     btn.countText = countText
 
-    local topText = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local topText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     topText:SetPoint("TOPLEFT", btn, "TOPLEFT", 3, -2)
     topText:SetJustifyH("LEFT")
     btn.topText = topText
 
     -- Subtle corner pip indicating that right-click opens a selection menu (top-right stays clear of badges).
-    local menuPip = btn:CreateTexture(nil, "OVERLAY")
+    local menuPip = overlay:CreateTexture(nil, "OVERLAY")
     menuPip:SetSize(5, 5)
     menuPip:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -3, -3)
     menuPip:SetColorTexture(0.55, 0.78, 1.0, 0.95)
     menuPip:Hide()
     btn.menuPip = menuPip
 
-    btn.borders = CreateBorderEdges(btn)
+    btn.partyDots = CreatePartyDots(btn)
+    btn.pulseOverlay = CreatePulseOverlay(btn)
+    btn.borders = CreateBorderEdges(overlay)
     btn.buttonSize = btnSize
     btn.currentSpellID = nil
     btn.displaySpellID = nil
+    btn.trackCooldown = false
     btn.tooltipBuilder = nil
     btn.onRightClick = nil
     btn.onLeftPostClick = nil
     btn.dragTarget = nil
     btn.onDragStop = nil
+    btn.onHoverChange = nil
 
     btn:RegisterForDrag("LeftButton")
     btn:SetScript("OnDragStart", function(self)
@@ -129,6 +293,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     end)
 
     function btn:SetBorderState(state)
+        self.borderState = state or "normal"
         local c = BORDER_COLORS[state] or BORDER_COLORS.normal
         if state == "selected" and ns.Theme and ns.Theme.GetPalette then
             local p = ns.Theme.GetPalette()
@@ -149,6 +314,119 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             self.menuPip:Show()
         else
             self.menuPip:Hide()
+        end
+    end
+
+    function btn:SetDurationBar(fraction, r, g, b)
+        if not (self.durBarFrame and self.durBarFill) then
+            return
+        end
+        if type(fraction) ~= "number" or fraction <= 0 then
+            self.durBarFrame:Hide()
+            return
+        end
+        if fraction > 1 then
+            fraction = 1
+        end
+        local innerW = math.max(4, (self.buttonSize or btnSize) - 4)
+        self.durBarFill:SetWidth(math.max(1, math.floor((innerW * fraction) + 0.5)))
+        if r and g and b then
+            self.durBarFill:SetColorTexture(r, g, b, 0.96)
+        else
+            self.durBarFill:SetColorTexture(0.24, 0.78, 0.44, 0.96)
+        end
+        self.durBarFrame:Show()
+    end
+
+    function btn:UpdateCooldown(enabled)
+        local cdFrame = self.cooldown
+        if not cdFrame then
+            return
+        end
+        if not enabled or not self.currentSpellID then
+            if cdFrame.Clear then
+                cdFrame:Clear()
+            end
+            return
+        end
+        if not (C_Spell and type(C_Spell.GetSpellCooldown) == "function") then
+            return
+        end
+        local ok, info = pcall(C_Spell.GetSpellCooldown, self.currentSpellID)
+        if not ok or type(info) ~= "table" or (ns.IsSecret and ns.IsSecret(info)) then
+            return
+        end
+        local startTime = info.startTime
+        local duration = info.duration
+        local isStartSecret = ns.IsSecret and ns.IsSecret(startTime)
+        local isDurSecret = ns.IsSecret and ns.IsSecret(duration)
+        if isStartSecret or isDurSecret then
+            if self.trackCooldown and cdFrame.SetCooldown then
+                pcall(cdFrame.SetCooldown, cdFrame, startTime, duration)
+            end
+            return
+        end
+        if type(startTime) == "number" and type(duration) == "number" and startTime > 0 and duration > 1.5 then
+            if cdFrame.SetCooldown then
+                pcall(cdFrame.SetCooldown, cdFrame, startTime, duration)
+            end
+        elseif cdFrame.Clear then
+            cdFrame:Clear()
+        end
+    end
+
+    function btn:SetPartyDots(partyStates, mode)
+        if not self.partyDots then
+            return
+        end
+        if mode == "off" or type(partyStates) ~= "table" then
+            for i = 1, 4 do
+                self.partyDots[i]:Hide()
+            end
+            return
+        end
+        for i = 1, 4 do
+            local dot = self.partyDots[i]
+            local entry = partyStates[i]
+            if entry then
+                if entry.covered then
+                    if mode == "all" then
+                        local r, g, b = GetClassRGB(entry.classFile)
+                        dot.fill:SetColorTexture(r, g, b, 1.0)
+                        dot:Show()
+                    else
+                        dot:Hide()
+                    end
+                else
+                    dot.fill:SetColorTexture(0.95, 0.22, 0.22, 1.0)
+                    dot:Show()
+                end
+            else
+                dot:Hide()
+            end
+        end
+    end
+
+    function btn:SetPulse(enabled, state)
+        local glow = self.pulseOverlay
+        if not glow then
+            return
+        end
+        local shouldPulse = enabled and (state == "warn" or state == "alert")
+        if shouldPulse then
+            local c = (state == "alert") and BORDER_COLORS.alert or BORDER_COLORS.warn
+            for i = 1, #glow.edges do
+                glow.edges[i]:SetColorTexture(c[1], c[2], c[3], 0.95)
+            end
+            glow:Show()
+            if glow.anim and glow.anim.IsPlaying and not glow.anim:IsPlaying() then
+                glow.anim:Play()
+            end
+        else
+            if glow.anim and glow.anim.IsPlaying and glow.anim:IsPlaying() then
+                glow.anim:Stop()
+            end
+            glow:Hide()
         end
     end
 
@@ -215,6 +493,9 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     end)
 
     btn:SetScript("OnEnter", function(self)
+        if type(self.onHoverChange) == "function" then
+            self.onHoverChange(true)
+        end
         if not GameTooltip then
             return
         end
@@ -229,7 +510,10 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         GameTooltip:Show()
     end)
 
-    btn:SetScript("OnLeave", function()
+    btn:SetScript("OnLeave", function(self)
+        if type(self.onHoverChange) == "function" then
+            self.onHoverChange(false)
+        end
         if GameTooltip then
             GameTooltip:Hide()
         end
@@ -262,6 +546,13 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         if self.menuPip then
             local pipSize = math.max(4, math.min(8, math.floor((sz * 0.14) + 0.5)))
             self.menuPip:SetSize(pipSize, pipSize)
+        end
+
+        if self.partyDots then
+            local dotSize = math.max(5, math.min(9, math.floor((sz * 0.18) + 0.5)))
+            for i = 1, 4 do
+                self.partyDots[i]:SetSize(dotSize, dotSize)
+            end
         end
     end
 

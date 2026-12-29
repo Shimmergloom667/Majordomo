@@ -138,4 +138,50 @@ UI.ResetPosition()
 assert(ui.fullPos.point == "CENTER" and ui.fullPos.x == 0 and ui.fullPos.y == 0, "ResetPosition should reset fullPos")
 assert(ui.miniPos.point == "CENTER" and ui.miniPos.x == 0 and ui.miniPos.y == 0, "ResetPosition should reset miniPos")
 
+-- Wave 1 options: frameless, idleOpacity clamping, autoHighlight, durationBar, cooldownSweep, partyDotsMode, pulseOnWarn
+assert(UI.IsMiniFrameless() == false, "Default miniFrameless should be false")
+assert(UI.GetIdleOpacity() == 100, "Default idleOpacity should be 100")
+assert(UI.IsAutoHighlightEnabled() == true, "Default autoHighlight should be true")
+assert(UI.IsDurationBarEnabled() == true, "Default showDurationBar should be true")
+assert(UI.IsCooldownSweepEnabled() == true, "Default showCooldownSweep should be true")
+assert(UI.GetPartyDotsMode() == "all", "Default partyDotsMode should be all")
+assert(UI.IsPulseOnWarnEnabled() == false, "Default pulseOnWarn should be false")
+
+UI.SetMiniFrameless(true)
+assert(UI.IsMiniFrameless() == true, "SetMiniFrameless(true) should persist")
+UI.SetIdleOpacity(10)
+assert(UI.GetIdleOpacity() == 30, "idleOpacity must clamp to min 30")
+UI.SetIdleOpacity(150)
+assert(UI.GetIdleOpacity() == 100, "idleOpacity must clamp to max 100")
+UI.SetIdleOpacity(65)
+assert(UI.GetIdleOpacity() == 65, "idleOpacity should store 65")
+UI.SetAutoHighlight(false)
+assert(UI.IsAutoHighlightEnabled() == false, "SetAutoHighlight(false) should persist")
+UI.SetDurationBar(false)
+assert(UI.IsDurationBarEnabled() == false, "SetDurationBar(false) should persist")
+UI.SetCooldownSweep(false)
+assert(UI.IsCooldownSweepEnabled() == false, "SetCooldownSweep(false) should persist")
+UI.SetPartyDotsMode("missing")
+assert(UI.GetPartyDotsMode() == "missing", "SetPartyDotsMode('missing') should persist")
+UI.SetPartyDotsMode("invalid_mode")
+assert(UI.GetPartyDotsMode() == "missing", "Invalid partyDotsMode must be ignored")
+UI.SetPulseOnWarn(true)
+assert(UI.IsPulseOnWarnEnabled() == true, "SetPulseOnWarn(true) should persist")
+
+-- Combat lockdown blocks frameless change while minimized
+ui.minimized = true
+env.inCombat = true
+UI.SetMiniFrameless(false)
+assert(UI.IsMiniFrameless() == true, "SetMiniFrameless must be blocked in combat while minimized")
+env.inCombat = false
+
+UI.ResetLayout(false)
+assert(UI.IsMiniFrameless() == false, "ResetLayout should reset miniFrameless")
+assert(UI.GetIdleOpacity() == 100, "ResetLayout should reset idleOpacity")
+assert(UI.IsAutoHighlightEnabled() == true, "ResetLayout should reset autoHighlight")
+assert(UI.IsDurationBarEnabled() == true, "ResetLayout should reset showDurationBar")
+assert(UI.IsCooldownSweepEnabled() == true, "ResetLayout should reset showCooldownSweep")
+assert(UI.GetPartyDotsMode() == "all", "ResetLayout should reset partyDotsMode")
+assert(UI.IsPulseOnWarnEnabled() == false, "ResetLayout should reset pulseOnWarn")
+
 print("UI layout & scaling tests passed")

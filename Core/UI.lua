@@ -17,6 +17,10 @@ local MINI_GAP_MAX = 16
 local FULL_SCALE_DEFAULT = 1.0
 local FULL_SCALE_PCT_MIN = 70
 local FULL_SCALE_PCT_MAX = 150
+local OPACITY_MIN = 30
+local OPACITY_MAX = 100
+local OPACITY_DEFAULT = 100
+local VALID_PARTY_DOTS = { off = true, all = true, missing = true }
 local MINI_GRIP_THICKNESS = 14
 local MINI_EXPAND_THICKNESS = 20
 local MINI_MAX_PER_LINE_LIMIT = 12
@@ -39,6 +43,9 @@ UI.LIMITS = {
     fullScalePctMax = FULL_SCALE_PCT_MAX,
     fullScalePctDefault = 100,
     miniMaxPerLineLimit = MINI_MAX_PER_LINE_LIMIT,
+    opacityMin = OPACITY_MIN,
+    opacityMax = OPACITY_MAX,
+    opacityDefault = OPACITY_DEFAULT,
 }
 
 local mainFrame = nil
@@ -68,6 +75,35 @@ local autoTradeCheck = nil
 local actionButtons = {} -- list of { key, button, rowFrame, titleFS, statusFS, section }
 local sectionHeaders = {}
 local lastAnnounceTime = 0
+local hoverCount = 0
+
+local function UpdateItemDurationBar(item, now, enabled)
+    if not (item and item.button and item.button.SetDurationBar) then
+        return
+    end
+    local t = item.timer
+    if (not enabled) or (not t) or type(t.duration) ~= "number" or t.duration <= 0 or type(t.expirationTime) ~= "number" or t.expirationTime <= 0 then
+        item.button:SetDurationBar(nil)
+        return
+    end
+    local rem = math.max(0, t.expirationTime - now)
+    if rem <= 0 then
+        item.button:SetDurationBar(nil)
+        return
+    end
+    local frac = math.max(0, math.min(1, rem / t.duration))
+    local c = item.barColor
+    if not c then
+        if item.borderState == "alert" then
+            c = { 0.92, 0.28, 0.28 }
+        elseif item.borderState == "warn" then
+            c = { 0.95, 0.72, 0.18 }
+        else
+            c = { 0.24, 0.78, 0.44 }
+        end
+    end
+    item.button:SetDurationBar(frac, c[1], c[2], c[3])
+end
 
 -- Maps a duration in seconds to a discrete bucket matching ns.FormatDuration output.
 -- Allows UI.UpdateTimers() to skip string formatting and SetText when nothing changed.
@@ -180,6 +216,13 @@ local function ApplyUITheme()
             UI.SetShown(false)
         end,
     })
+
+    if isMinimized and UI.IsMiniFrameless() then
+        if mainFrame._mdModernBg then mainFrame._mdModernBg:Hide() end
+        if mainFrame._mdEuiBg then mainFrame._mdEuiBg:Hide() end
+        if mainFrame._mdBlizzCompactBg then mainFrame._mdBlizzCompactBg:Hide() end
+        if mainFrame._mdBlizzWindowBg then mainFrame._mdBlizzWindowBg:Hide() end
+    end
 
     local useBlizzHeader = p.isBlizzard and (not isMinimized)
     local inset = useBlizzHeader and 4 or (p.inset or 1)
@@ -353,6 +396,92 @@ function UI.GetFullScalePercent()
     return math.floor((UI.GetFullScale() * 100) + 0.5)
 end
 
+function UI.IsMiniFrameless()
+    return (ns.db and ns.db.ui and ns.db.ui.miniFrameless) and true or false
+end
+
+function UI.GetIdleOpacity()
+    local val = ns.db and ns.db.ui and ns.db.ui.idleOpacity
+    return ClampInt(val, OPACITY_MIN, OPACITY_MAX, OPACITY_DEFAULT)
+end
+
+function UI.IsAutoHighlightEnabled()
+    if ns.db and ns.db.ui and ns.db.ui.autoHighlight == false then
+        return false
+    end
+    return true
+end
+
+function UI.IsDurationBarEnabled()
+    if ns.db and ns.db.ui and ns.db.ui.showDurationBar == false then
+        return false
+    end
+    return true
+end
+
+function UI.IsCooldownSweepEnabled()
+    if ns.db and ns.db.ui and ns.db.ui.showCooldownSweep == false then
+        return false
+    end
+    return true
+end
+
+function UI.GetPartyDotsMode()
+    local mode = ns.db and ns.db.ui and ns.db.ui.partyDotsMode
+    if VALID_PARTY_DOTS[mode] then
+        return mode
+    end
+    return "all"
+end
+
+function UI.IsPulseOnWarnEnabled()
+    return (ns.db and ns.db.ui and ns.db.ui.pulseOnWarn) and true or false
+end
+
+function UI.UpdateOpacity()
+    if not (mainFrame and mainFrame.SetAlpha) then
+        return
+    end
+    local idle = UI.GetIdleOpacity()
+    if idle >= 100 or hoverCount > 0 then
+        mainFrame:SetAlpha(1.0)
+        return
+    end
+    if UI.IsAutoHighlightEnabled() then
+        local now = GetTime and GetTime() or 0
+        for i = 1, #actionButtons do
+            local item = actionButtons[i]
+            if item.visible ~= false then
+                if item.borderState == "warn" or item.borderState == "alert" then
+                    mainFrame:SetAlpha(1.0)
+                    return
+                end
+                local t = item.timer
+                if t and type(t.expirationTime) == "number" and t.expirationTime > now
+                    and type(t.duration) == "number" and t.duration > 0 and t.duration <= 300
+                then
+                    mainFrame:SetAlpha(1.0)
+                    return
+                end
+            end
+        end
+    end
+    mainFrame:SetAlpha(idle / 100)
+end
+
+function UI.UpdateCooldowns()
+    if not mainFrame then
+        return
+    end
+    local enabled = UI.IsCooldownSweepEnabled()
+    for i = 1, #actionButtons do
+        local item = actionButtons[i]
+        if item.visible ~= false and item.button and item.button.UpdateCooldown then
+            item.button:UpdateCooldown(enabled)
+        end
+    end
+end
+
 function UI.GetMiniOrientation()
     if ns.db and ns.db.ui and ns.db.ui.miniOrientation == "vertical" then
         return "vertical"
@@ -440,15 +569,21 @@ local function ApplyLayoutMode()
         headerBar:Hide()
         fullContainer:Hide()
         footerBar:Hide()
-        miniExpandBtn:Show()
 
         local orient, cols, rows = UI.GetMiniGridInfo()
         local count = #visibleButtons
         local btnSize = UI.GetMiniButtonSize()
         local gap = UI.GetMiniGap()
-        local pad = UI.GetMiniPad()
+        local hideChrome = UI.IsMiniFrameless() and (ns.db.ui.locked and true or false)
+        local pad = hideChrome and 0 or UI.GetMiniPad()
         local gripGap = math.max(2, gap)
         local expandGap = math.max(2, gap)
+
+        if hideChrome then
+            miniExpandBtn:Hide()
+        else
+            miniExpandBtn:Show()
+        end
 
         if orient == "vertical" then
             local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or btnSize
@@ -489,13 +624,17 @@ local function ApplyLayoutMode()
                 item.button:Show()
             end
 
-            local expandY = gridStartY + ((rows > 0) and (gridH + expandGap) or 0)
-            miniExpandBtn:SetSize(btnSize, MINI_EXPAND_THICKNESS)
-            miniExpandBtn:ClearAllPoints()
-            miniExpandBtn:SetPoint("TOP", contentLayer, "TOP", 0, -expandY)
-
             local totalWidth = gridW + (pad * 2)
-            local totalHeight = expandY + MINI_EXPAND_THICKNESS + pad
+            local totalHeight
+            if hideChrome then
+                totalHeight = math.max(btnSize, gridStartY + gridH + pad)
+            else
+                local expandY = gridStartY + ((rows > 0) and (gridH + expandGap) or 0)
+                miniExpandBtn:SetSize(btnSize, MINI_EXPAND_THICKNESS)
+                miniExpandBtn:ClearAllPoints()
+                miniExpandBtn:SetPoint("TOP", contentLayer, "TOP", 0, -expandY)
+                totalHeight = expandY + MINI_EXPAND_THICKNESS + pad
+            end
             mainFrame:SetSize(totalWidth, totalHeight)
         else
             local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or 0
@@ -536,12 +675,16 @@ local function ApplyLayoutMode()
                 item.button:Show()
             end
 
-            local expandX = gridStartX + ((cols > 0) and (gridW + expandGap) or 0)
-            miniExpandBtn:SetSize(MINI_EXPAND_THICKNESS, btnSize)
-            miniExpandBtn:ClearAllPoints()
-            miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", expandX, 0)
-
-            local totalWidth = expandX + MINI_EXPAND_THICKNESS + pad
+            local totalWidth
+            if hideChrome then
+                totalWidth = math.max(btnSize, gridStartX + gridW + pad)
+            else
+                local expandX = gridStartX + ((cols > 0) and (gridW + expandGap) or 0)
+                miniExpandBtn:SetSize(MINI_EXPAND_THICKNESS, btnSize)
+                miniExpandBtn:ClearAllPoints()
+                miniExpandBtn:SetPoint("LEFT", contentLayer, "LEFT", expandX, 0)
+                totalWidth = expandX + MINI_EXPAND_THICKNESS + pad
+            end
             local totalHeight = gridH + (pad * 2)
             mainFrame:SetSize(totalWidth, totalHeight)
         end
@@ -641,6 +784,7 @@ local function ApplyLayoutMode()
     end
 
     ApplyUITheme()
+    UI.UpdateOpacity()
 
     if ns.db.ui.shown then
         mainFrame:Show()
@@ -694,6 +838,10 @@ local function BuildModuleWidgets()
         btn:SetPoint("LEFT", row, "LEFT", 0, 0)
         btn.dragTarget = mainFrame
         btn.onDragStop = SaveFramePosition
+        btn.onHoverChange = function(entered)
+            hoverCount = math.max(0, hoverCount + (entered and 1 or -1))
+            UI.UpdateOpacity()
+        end
 
         local titleFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         titleFS:SetPoint("TOPLEFT", row, "TOPLEFT", FULL_BUTTON_SIZE + 8, -3)
@@ -793,6 +941,11 @@ function UI.Refresh()
 
     local now = GetTime and GetTime() or 0
     local visibilityChanged = false
+    local durBarEnabled = UI.IsDurationBarEnabled()
+    local cdSweepEnabled = UI.IsCooldownSweepEnabled()
+    local partyDotsMode = UI.GetPartyDotsMode()
+    local pulseEnabled = UI.IsPulseOnWarnEnabled()
+
     for i = 1, #actionButtons do
         local item = actionButtons[i]
         local desc = byKey[item.key]
@@ -806,6 +959,8 @@ function UI.Refresh()
                     visibilityChanged = true
                 end
             end
+            item.borderState = desc.borderState or "normal"
+            item.barColor = desc.barColor
             item.titleFS:SetText(desc.label or desc.key)
             item.statusFS:SetText(desc.statusText or "")
             if desc.statusColor then
@@ -814,8 +969,9 @@ function UI.Refresh()
                 item.statusFS:SetTextColor(0.75, 0.78, 0.85)
             end
 
+            item.button.trackCooldown = desc.trackCooldown and true or false
             item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)
-            item.button:SetBorderState(desc.borderState or "normal")
+            item.button:SetBorderState(item.borderState)
             if desc.badgeColor then
                 item.button:SetBadge(desc.badge, desc.badgeColor[1], desc.badgeColor[2], desc.badgeColor[3])
             else
@@ -833,6 +989,17 @@ function UI.Refresh()
                 item.lastTimerBucket = nil
             end
 
+            UpdateItemDurationBar(item, now, durBarEnabled)
+            if item.button.UpdateCooldown then
+                item.button:UpdateCooldown(cdSweepEnabled)
+            end
+            if item.button.SetPartyDots then
+                item.button:SetPartyDots(desc.partyStates, partyDotsMode)
+            end
+            if item.button.SetPulse then
+                item.button:SetPulse(pulseEnabled, item.borderState)
+            end
+
             local hasOptions = type(desc.options) == "table" and #desc.options > 0
             item.button:SetHasMenu(hasOptions)
             if hasOptions then
@@ -848,9 +1015,17 @@ function UI.Refresh()
             item.timer = nil
             item.timerBadgeColor = nil
             item.lastTimerBucket = nil
+            UpdateItemDurationBar(item, now, false)
+            if item.button.SetPartyDots then
+                item.button:SetPartyDots(nil, "off")
+            end
+            if item.button.SetPulse then
+                item.button:SetPulse(false, "normal")
+            end
         end
     end
     if visibilityChanged then ApplyLayoutMode() end
+    UI.UpdateOpacity()
 
     if autoTradeCheck and ns.TradeManager and ns.TradeManager.IsAutoTradeEnabled then
         autoTradeCheck:SetChecked(ns.TradeManager.IsAutoTradeEnabled())
@@ -897,6 +1072,7 @@ function UI.UpdateTimers()
         return
     end
     local now = GetTime and GetTime() or 0
+    local durBarEnabled = UI.IsDurationBarEnabled()
     for i = 1, #actionButtons do
         local item = actionButtons[i]
         local t = item.timer
@@ -905,6 +1081,7 @@ function UI.UpdateTimers()
             if rem < 0 then
                 rem = 0
             end
+            UpdateItemDurationBar(item, now, durBarEnabled)
             local bucket = GetDurationBucket(rem)
             if bucket ~= item.lastTimerBucket then
                 item.lastTimerBucket = bucket
@@ -923,6 +1100,7 @@ function UI.UpdateTimers()
             end
         end
     end
+    UI.UpdateOpacity()
 
     if footerText and footerTimer and (not ns.IsInCombat()) then
         local rem = footerTimer.expirationTime - now
@@ -1180,6 +1358,96 @@ function UI.SetFullScalePercent(pct, announce)
     end
 end
 
+function UI.SetMiniFrameless(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.db.ui.minimized and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.miniFrameless = enabled and true or false
+    if ns.db.ui.minimized then
+        ApplyLayoutMode()
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetIdleOpacity(pct)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    local n = tonumber(pct)
+    if not n then
+        return
+    end
+    ns.db.ui.idleOpacity = ClampInt(n, OPACITY_MIN, OPACITY_MAX, OPACITY_DEFAULT)
+    UI.UpdateOpacity()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetAutoHighlight(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    ns.db.ui.autoHighlight = enabled and true or false
+    UI.UpdateOpacity()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetDurationBar(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    ns.db.ui.showDurationBar = enabled and true or false
+    UI.Refresh()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetCooldownSweep(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    ns.db.ui.showCooldownSweep = enabled and true or false
+    UI.UpdateCooldowns()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetPartyDotsMode(mode)
+    if not (ns.db and ns.db.ui) or not VALID_PARTY_DOTS[mode] then
+        return
+    end
+    ns.db.ui.partyDotsMode = mode
+    UI.Refresh()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetPulseOnWarn(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    ns.db.ui.pulseOnWarn = enabled and true or false
+    UI.Refresh()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
 function UI.ResetLayout(announce)
     if not (ns.db and ns.db.ui) then
         return
@@ -1197,6 +1465,13 @@ function UI.ResetLayout(announce)
     ns.db.ui.miniGap = MINI_GAP_DEFAULT
     ns.db.ui.miniPad = MINI_PAD_DEFAULT
     ns.db.ui.fullScale = FULL_SCALE_DEFAULT
+    ns.db.ui.miniFrameless = false
+    ns.db.ui.idleOpacity = OPACITY_DEFAULT
+    ns.db.ui.autoHighlight = true
+    ns.db.ui.showDurationBar = true
+    ns.db.ui.showCooldownSweep = true
+    ns.db.ui.partyDotsMode = "all"
+    ns.db.ui.pulseOnWarn = false
     if ns.FlyoutMenu and ns.FlyoutMenu.ResetDirections then
         ns.FlyoutMenu.ResetDirections()
     else
@@ -1274,6 +1549,14 @@ function UI.Init()
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SaveFramePosition()
+    end)
+    frame:SetScript("OnEnter", function()
+        hoverCount = hoverCount + 1
+        UI.UpdateOpacity()
+    end)
+    frame:SetScript("OnLeave", function()
+        hoverCount = math.max(0, hoverCount - 1)
+        UI.UpdateOpacity()
     end)
 
     -- Content layer always sits above the dual theme backdrops.

@@ -918,6 +918,7 @@ function paladinModule.GetActionDescriptors(core)
             statusColor = blessingState.statusColor,
             borderState = blessingState.borderState,
             timer = blessingState.timer,
+            partyStates = blessingState.partyStates,
             options = blessingOptions,
             onSelectOption = function(opt, didCast)
                 if cfg and opt.key and paladinModule.spells.blessings[opt.key] then

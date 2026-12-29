@@ -12,6 +12,7 @@ local VALID_DIR_LR = { left = true, right = true }
 local VALID_DIR_UD = { up = true, down = true }
 local VALID_ORIENT = { horizontal = true, vertical = true }
 local VALID_SCREEN = { off = true, toast = true, banner = true, errors = true }
+local VALID_PARTY_DOTS = { off = true, all = true, missing = true }
 local VALID_POINTS = {
     TOPLEFT = true, TOP = true, TOPRIGHT = true,
     LEFT = true, CENTER = true, RIGHT = true,
@@ -86,6 +87,13 @@ function ProfileUtil.BuildSnapshot(db, opts)
         miniGap = ClampInt(ui.miniGap, 0, 16, 5),
         miniPad = ClampInt(ui.miniPad, 0, 16, 7),
         fullScalePct = ClampInt((type(ui.fullScale) == "number" and ui.fullScale * 100 or 100), 70, 150, 100),
+        miniFrameless = ui.miniFrameless and true or false,
+        idleOpacity = ClampInt(ui.idleOpacity, 30, 100, 100),
+        autoHighlight = ui.autoHighlight ~= false,
+        showDurationBar = ui.showDurationBar ~= false,
+        showCooldownSweep = ui.showCooldownSweep ~= false,
+        partyDotsMode = VALID_PARTY_DOTS[ui.partyDotsMode] and ui.partyDotsMode or "all",
+        pulseOnWarn = ui.pulseOnWarn and true or false,
         minimapHide = (type(ui.minimap) == "table" and ui.minimap.hide) and true or false,
     }
     if uiSnap.miniMaxPerLine < 2 then
@@ -249,6 +257,27 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
     end
     if type(srcUI.fullScalePct) == "number" then
         ui.fullScale = ClampInt(srcUI.fullScalePct, 70, 150, 100) / 100
+    end
+    if type(srcUI.miniFrameless) == "boolean" then
+        ui.miniFrameless = srcUI.miniFrameless
+    end
+    if type(srcUI.idleOpacity) == "number" then
+        ui.idleOpacity = ClampInt(srcUI.idleOpacity, 30, 100, 100)
+    end
+    if type(srcUI.autoHighlight) == "boolean" then
+        ui.autoHighlight = srcUI.autoHighlight
+    end
+    if type(srcUI.showDurationBar) == "boolean" then
+        ui.showDurationBar = srcUI.showDurationBar
+    end
+    if type(srcUI.showCooldownSweep) == "boolean" then
+        ui.showCooldownSweep = srcUI.showCooldownSweep
+    end
+    if VALID_PARTY_DOTS[srcUI.partyDotsMode] then
+        ui.partyDotsMode = srcUI.partyDotsMode
+    end
+    if type(srcUI.pulseOnWarn) == "boolean" then
+        ui.pulseOnWarn = srcUI.pulseOnWarn
     end
     if type(srcUI.minimapHide) == "boolean" then
         if type(ui.minimap) ~= "table" then
