@@ -162,7 +162,9 @@ local enUS = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Toggle Righteous Fury reminder (tank mode)",
-    HELP_PALADIN_BLESSING_SPEC = "/md blessing <player|party1-4|raid1-40|target> <specialization|auto>. Feral: feraldps or feraltank.",
+    HELP_PALADIN_BLESSING_SPEC = "Usage: /md blessing target <specialization|auto>",
+    HELP_PALADIN_BLESSING_UNITS = "Units: player, party1-4, raid1-40, or target",
+    HELP_PALADIN_BLESSING_FERAL = "Feral specializations: feraldps or feraltank",
     HELP_PALADIN_OATH = "/md oath target|auto - Select a group tank or restore automatic selection",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Blessing",
@@ -663,7 +665,9 @@ local deDE = {
 
     -- Paladin module strings (starter skeleton)
     HELP_PALADIN_FURY = "/md fury - Zorn-der-Gerechtigkeit-Hinweis (Tank-Modus) umschalten",
-    HELP_PALADIN_BLESSING_SPEC = "/md blessing <player|party1-4|raid1-40|target> <Skillung|auto>. Feral: feraldps oder feraltank.",
+    HELP_PALADIN_BLESSING_SPEC = "Verwendung: /md blessing target <Skillung|auto>",
+    HELP_PALADIN_BLESSING_UNITS = "Ziele: player, party1-4, raid1-40 oder target",
+    HELP_PALADIN_BLESSING_FERAL = "Feral-Skillungen: feraldps oder feraltank",
     HELP_PALADIN_OATH = "/md oath target|auto - Gruppentank auswählen oder automatische Auswahl nutzen",
     LABEL_AURA = "Aura",
     LABEL_BLESSING = "Segen",
