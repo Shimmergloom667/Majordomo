@@ -23,6 +23,7 @@ local vendorButton = nil
 local wasInCapital = false
 local lastStateByItem = {}
 local suppressCrossUntil = {}
+local suppressAllCrossUntil = 0
 local activeRestockJob = nil
 
 local function GetDB()
@@ -424,12 +425,27 @@ function ReagentManager.Refresh(reason)
     local specs = ReagentManager.GetActiveSpecs()
     local now = (type(GetTime) == "function") and GetTime() or 0
 
+    -- Continent transitions / loading screens temporarily report 0 bag items before the server syncs bags.
+    -- Suppress threshold-crossing alerts during this grace window and avoid poisoning cached states with 0.
+    if reason == "PLAYER_ENTERING_WORLD" then
+        suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 3.0)
+        initialized = false
+        return
+    end
+    if reason == "ADDON_LOADED" then
+        suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 2.0)
+    end
+
+    local inLoadingGrace = (now < suppressAllCrossUntil)
+
     for i = 1, #specs do
         local ev = ReagentManager.EvaluateSpec(specs[i])
         local prev = lastStateByItem[ev.itemID]
-        lastStateByItem[ev.itemID] = ev.state
+        if (not inLoadingGrace) or (ev.count > 0) then
+            lastStateByItem[ev.itemID] = ev.state
+        end
 
-        if initialized and rdb and rdb.warnOnThresholdCross and prev then
+        if initialized and (not inLoadingGrace) and rdb and rdb.warnOnThresholdCross and prev then
             local dropped = (prev == "ok" and (ev.state == "low" or ev.state == "empty"))
                 or (prev == "low" and ev.state == "empty")
             local suppressed = suppressCrossUntil[ev.itemID] and suppressCrossUntil[ev.itemID] > now
@@ -440,7 +456,7 @@ function ReagentManager.Refresh(reason)
         end
     end
 
-    if not initialized and #specs > 0 then
+    if (not initialized) and (not inLoadingGrace) and #specs > 0 then
         initialized = true
     end
 
@@ -1063,6 +1079,9 @@ function ReagentManager.Init()
                 ReagentManager.UpdateVendorButton()
             end
         elseif event == "PLAYER_ENTERING_WORLD" then
+            local now = (type(GetTime) == "function") and GetTime() or 0
+            suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 3.0)
+            initialized = false
             if C_Timer and type(C_Timer.After) == "function" then
                 C_Timer.After(1.0, function()
                     ReagentManager.CheckCapitalWarning(false)

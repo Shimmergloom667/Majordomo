@@ -193,4 +193,23 @@ local spacePlan = RM.BuildMerchantPlan()
 assert(spacePlan.limitedBySpace and #spacePlan.entries == 0,
     "Plan must cap purchases when free bag slots + partial stack cannot fit another pack")
 
+-- Loading screen / continent transfer regression: temporary 0 bag counts during PLAYER_ENTERING_WORLD
+-- must NOT trigger false "Out of ..." warnings.
+env.clock = 2000
+env.itemCounts[21177] = 10 -- low (< 20)
+RM.Refresh("BAG_UPDATE_DELAYED")
+env.prints = {}
+env.itemCounts[21177] = 0 -- transient empty inventory right after loading screen
+RM.Refresh("PLAYER_ENTERING_WORLD")
+env.clock = 2001 -- still within 3s loading grace window
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 0, "Transient 0 counts right after loading screen must not emit false empty warning")
+env.itemCounts[21177] = 10 -- bags finish syncing
+env.clock = 2004 -- grace window over
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 0, "Restored real stock after loading screen must not warn")
+env.itemCounts[21177] = 0 -- genuine depletion later
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 1, "Genuine depletion after grace window must still trigger warning")
+
 print("ReagentManager tests passed")
