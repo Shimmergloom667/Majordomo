@@ -453,6 +453,22 @@ local enUS = {
     READYCHECK_ISSUES_TITLE = "Ready Check: %d open",
     READYCHECK_OK_TITLE = "Ready Check",
     READYCHECK_OK_MSG = "All buffs and supplies are ready!",
+
+    -- Wave 3b: clickable Cleansing Grid
+    LAYOUT_ANCHOR_DISPEL_GRID = "Cleansing Grid",
+    DISPEL_GRID_STATUS_NORMAL = "Normal",
+    DISPEL_CLICK_LEFT = "Left-Click",
+    DISPEL_CLICK_RIGHT = "Right-Click",
+    DISPEL_CLICK_CTRL_LEFT = "Ctrl-Left-Click",
+    DISPEL_CLICK_MIDDLE = "Middle-Click",
+    DISPEL_CLICK_CTRL_MIDDLE = "Ctrl-Middle-Click",
+    DISPEL_ACTION_TARGET = "Target Unit",
+    DISPEL_ACTION_FOCUS = "Focus Unit",
+    SETTINGS_CARD_DISPEL_GRID = "Cleansing Grid (Click Squares)",
+    CHK_DISPEL_GRID_ENABLED = "Show clickable Cleansing Grid",
+    SETTINGS_DISPEL_GRID_SIZE = "Square size (px)",
+    SETTINGS_DISPEL_GRID_OPACITY = "Idle opacity (%)",
+    SETTINGS_DISPEL_GRID_HINT = "Compact combat-safe squares (1 per party/raid member). Lights up in debuff color (L/R click hint) when dispellable. Move via /md unlock or Alt+Drag.",
 }
 
 local deDE = {
@@ -908,6 +924,22 @@ local deDE = {
     READYCHECK_ISSUES_TITLE = "Ready Check: %d offen",
     READYCHECK_OK_TITLE = "Ready Check",
     READYCHECK_OK_MSG = "Alle Buffs und Vorräte sind bereit!",
+
+    -- Wave 3b: clickable Cleansing Grid
+    LAYOUT_ANCHOR_DISPEL_GRID = "Cleansing-Grid",
+    DISPEL_GRID_STATUS_NORMAL = "Normal",
+    DISPEL_CLICK_LEFT = "Linksklick",
+    DISPEL_CLICK_RIGHT = "Rechtsklick",
+    DISPEL_CLICK_CTRL_LEFT = "Strg+Linksklick",
+    DISPEL_CLICK_MIDDLE = "Mittelklick",
+    DISPEL_CLICK_CTRL_MIDDLE = "Strg+Mittelklick",
+    DISPEL_ACTION_TARGET = "Ziel anvisieren",
+    DISPEL_ACTION_FOCUS = "Fokus setzen",
+    SETTINGS_CARD_DISPEL_GRID = "Cleansing-Grid (Klick-Quadrate)",
+    CHK_DISPEL_GRID_ENABLED = "Klickbares Cleansing-Grid anzeigen",
+    SETTINGS_DISPEL_GRID_SIZE = "Quadrat-Größe (px)",
+    SETTINGS_DISPEL_GRID_OPACITY = "Ruhe-Deckkraft (%)",
+    SETTINGS_DISPEL_GRID_HINT = "Kompakte, kampfsichere Quadrate (1 pro Gruppen-/Raid-Mitglied). Leuchtet bei Debuff farbig auf (L/R-Klickhinweis). Verschiebbar per /md unlock oder Alt+Ziehen.",
 }
 
 local clientLocale = GetLocale and GetLocale() or "enUS"

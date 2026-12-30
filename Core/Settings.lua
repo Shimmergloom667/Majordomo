@@ -144,6 +144,10 @@ local readyCheckChannelLbl = nil
 local readyCheckChannelButtons = {}
 local readyCheckChatToggle = nil
 local testReadyCheckBtn = nil
+local dispelGridToggle = nil
+local dispelGridSizeSlider = nil
+local dispelGridOpacitySlider = nil
+local dispelGridHintFS = nil
 
 -- Profiles page widgets
 local includePosToggle = nil
@@ -1973,7 +1977,76 @@ local function BuildAlertsPage(parent)
     dispelCard:SetBodyHeight(math.abs(dy))
     y = y - dispelCard:GetHeight() - 12
 
-    -- Card 2: Ready-Check Guard
+    -- Card 2: Cleansing Grid (clickable micro-squares)
+    local gridCard = AddSectionCard(parent, L.SETTINGS_CARD_DISPEL_GRID)
+    gridCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    local gy = 0
+    dispelGridToggle = AddToggle(gridCard.body, L.CHK_DISPEL_GRID_ENABLED, function(_, checked)
+        if ns.DispelGrid and ns.DispelGrid.SetEnabled then
+            ns.DispelGrid.SetEnabled(checked)
+        end
+    end)
+    dispelGridToggle:SetPoint("TOPLEFT", gridCard.body, "TOPLEFT", 0, gy)
+    gy = gy - 28
+
+    local gLimits = (ns.DispelGrid and ns.DispelGrid.LIMITS) or {}
+    dispelGridSizeSlider = ns.Theme.CreateThemedSlider(gridCard.body, {
+        label = L.SETTINGS_DISPEL_GRID_SIZE,
+        min = gLimits.sizeMin or 18,
+        max = gLimits.sizeMax or 36,
+        step = 1,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
+        onChange = function(val)
+            if ns.DispelGrid and ns.DispelGrid.SetCellSize then
+                ns.DispelGrid.SetCellSize(val)
+            end
+        end,
+    })
+    dispelGridSizeSlider:SetPoint("TOPLEFT", gridCard.body, "TOPLEFT", 0, gy)
+    allSliders[#allSliders + 1] = dispelGridSizeSlider
+    gy = gy - 28
+
+    dispelGridOpacitySlider = ns.Theme.CreateThemedSlider(gridCard.body, {
+        label = L.SETTINGS_DISPEL_GRID_OPACITY,
+        min = gLimits.opacityMin or 15,
+        max = gLimits.opacityMax or 100,
+        step = 5,
+        width = CARD_INNER_W,
+        sliderWidth = 170,
+        editWidth = 50,
+        parseValue = function(raw)
+            local cleaned = string.gsub(strtrim and strtrim(raw or "") or (raw or ""), "%%$", "")
+            local n = tonumber(cleaned)
+            if not n then
+                return nil
+            end
+            return math.floor(n + 0.5)
+        end,
+        onChange = function(val)
+            if ns.DispelGrid and ns.DispelGrid.SetIdleOpacity then
+                ns.DispelGrid.SetIdleOpacity(val)
+            end
+        end,
+    })
+    dispelGridOpacitySlider:SetPoint("TOPLEFT", gridCard.body, "TOPLEFT", 0, gy)
+    allSliders[#allSliders + 1] = dispelGridOpacitySlider
+    gy = gy - 28
+
+    dispelGridHintFS = gridCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dispelGridHintFS:SetPoint("TOPLEFT", gridCard.body, "TOPLEFT", 0, gy)
+    dispelGridHintFS:SetPoint("TOPRIGHT", gridCard.body, "TOPRIGHT", 0, gy)
+    dispelGridHintFS:SetJustifyH("LEFT")
+    dispelGridHintFS:SetWordWrap(true)
+    dispelGridHintFS:SetText(L.SETTINGS_DISPEL_GRID_HINT)
+    gy = gy - 32
+
+    gridCard:SetBodyHeight(math.abs(gy))
+    y = y - gridCard:GetHeight() - 12
+
+    -- Card 3: Ready-Check Guard
     local rcCard = AddSectionCard(parent, L.SETTINGS_CARD_READYCHECK)
     rcCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
 
@@ -2560,6 +2633,15 @@ local function ResetCurrentPage()
             adb.readyCheckEnabled = true
             adb.readyCheckChannel = "toast"
             adb.readyCheckChat = false
+            adb.dispelGridEnabled = true
+            adb.dispelGridSize = 24
+            adb.dispelGridIdleOpacity = 35
+        end
+        if ns.DispelGrid and ns.DispelGrid.ResetPosition then
+            ns.DispelGrid.ResetPosition()
+        end
+        if ns.DispelGrid and ns.DispelGrid.RebuildRoster then
+            ns.DispelGrid.RebuildRoster()
         end
         ns.Print(L.SETTINGS_PAGE_RESET_DONE)
     elseif activeCategory == "class" then
@@ -2705,7 +2787,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS, visibleActionsHintFS, dispelCapsFS }
+    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS, visibleActionsHintFS, dispelCapsFS, dispelGridHintFS }
     for i = 1, #mutedLabels do
         if mutedLabels[i] then
             mutedLabels[i]:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
@@ -2955,6 +3037,15 @@ function Settings.Refresh()
         end
         if readyCheckChatToggle then
             readyCheckChatToggle:SetChecked(adb.readyCheckChat and true or false)
+        end
+        if dispelGridToggle and ns.DispelGrid and ns.DispelGrid.IsEnabled then
+            dispelGridToggle:SetChecked(ns.DispelGrid.IsEnabled())
+        end
+        if dispelGridSizeSlider and ns.DispelGrid and ns.DispelGrid.GetCellSize then
+            dispelGridSizeSlider:SetValue(ns.DispelGrid.GetCellSize())
+        end
+        if dispelGridOpacitySlider and ns.DispelGrid and ns.DispelGrid.GetIdleOpacity then
+            dispelGridOpacitySlider:SetValue(ns.DispelGrid.GetIdleOpacity())
         end
     end
 

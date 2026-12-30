@@ -129,6 +129,10 @@ local function GetAnchorSpecs()
     if ns.UI and ns.UI.GetMiniDimensions then
         miniW, miniH = ns.UI.GetMiniDimensions()
     end
+    local gridW, gridH = 96, 36
+    if ns.DispelGrid and ns.DispelGrid.GetDimensions then
+        gridW, gridH = ns.DispelGrid.GetDimensions()
+    end
 
     return {
         {
@@ -187,6 +191,25 @@ local function GetAnchorSpecs()
                 end
             end,
             defaultPos = { point = "TOP", relativePoint = "TOP", x = 0, y = -180 },
+        },
+        {
+            id = "dispelGrid",
+            label = L.LAYOUT_ANCHOR_DISPEL_GRID,
+            width = math.max(116, gridW),
+            height = math.max(38, gridH),
+            getPos = function()
+                return ns.db and ns.db.alerts and ns.db.alerts.dispelGridPos
+                    or { point = "CENTER", relativePoint = "CENTER", x = -220, y = -80 }
+            end,
+            setPos = function(pos)
+                if ns.db and ns.db.alerts then
+                    ns.db.alerts.dispelGridPos = pos
+                    if ns.DispelGrid and ns.DispelGrid.RestorePosition then
+                        ns.DispelGrid.RestorePosition()
+                    end
+                end
+            end,
+            defaultPos = { point = "CENTER", relativePoint = "CENTER", x = -220, y = -80 },
         },
     }
 end

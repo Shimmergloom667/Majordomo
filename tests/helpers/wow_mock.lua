@@ -104,7 +104,7 @@ function WowMock.New(opts)
         modules = {},
         activeModule = nil,
         db = {
-            schemaVersion = 12,
+            schemaVersion = 13,
             buffRefreshThreshold = 300,
             enabledModules = {},
             moduleConfig = {},
@@ -119,6 +119,10 @@ function WowMock.New(opts)
                 readyCheckEnabled = true,
                 readyCheckChannel = "toast",
                 readyCheckChat = false,
+                dispelGridEnabled = true,
+                dispelGridSize = 24,
+                dispelGridIdleOpacity = 35,
+                dispelGridPos = { point = "CENTER", relativePoint = "CENTER", x = -220, y = -80 },
             },
             reagents = {
                 autoBuy = false,

@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 12
+local DB_SCHEMA_VERSION = 13
 
 ns.modules = {}
 ns.activeModule = nil
@@ -312,6 +312,25 @@ local function InitSavedVariables()
     if adb.readyCheckChat == nil then
         adb.readyCheckChat = false
     end
+    if adb.dispelGridEnabled == nil then
+        adb.dispelGridEnabled = true
+    end
+    if type(adb.dispelGridSize) ~= "number" then
+        adb.dispelGridSize = 24
+    else
+        adb.dispelGridSize = math.max(18, math.min(36, math.floor(adb.dispelGridSize + 0.5)))
+    end
+    if type(adb.dispelGridIdleOpacity) ~= "number" then
+        adb.dispelGridIdleOpacity = 35
+    else
+        adb.dispelGridIdleOpacity = math.max(15, math.min(100, math.floor(adb.dispelGridIdleOpacity + 0.5)))
+    end
+    adb.dispelGridPos = NormalizePos(adb.dispelGridPos, {
+        point = "CENTER",
+        relativePoint = "CENTER",
+        x = -220,
+        y = -80,
+    })
     if db.onboardingCompleted == nil then
         db.onboardingCompleted = false
     end
@@ -770,6 +789,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.DispelAlert and ns.DispelAlert.Init then
             ns.DispelAlert.Init()
         end
+        if ns.DispelGrid and ns.DispelGrid.Init then
+            ns.DispelGrid.Init()
+        end
         if ns.KeybindMode and ns.KeybindMode.Init then
             ns.KeybindMode.Init()
         end
@@ -838,11 +860,17 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.KeybindMode and ns.KeybindMode.HasPendingApply and ns.KeybindMode.HasPendingApply() then
             ns.KeybindMode.ApplyAll()
         end
+        if ns.DispelGrid and ns.DispelGrid.HasPendingRebuild and ns.DispelGrid.HasPendingRebuild() then
+            ns.DispelGrid.RebuildRoster()
+        end
         ns.RequestRefresh("PLAYER_REGEN_ENABLED")
     elseif event == "UNIT_AURA" then
         if IsRelevantAuraUnit(arg1) then
             if ns.DispelAlert and ns.DispelAlert.HandleUnitAura then
                 ns.DispelAlert.HandleUnitAura(arg1)
+            end
+            if ns.DispelGrid and ns.DispelGrid.UpdateUnit then
+                ns.DispelGrid.UpdateUnit(arg1)
             end
             ScheduleAuraRefresh()
         end
@@ -885,6 +913,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
             ns.UI.UpdateCooldowns()
         end
     else
+        if (event == "GROUP_ROSTER_UPDATE" or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD")
+            and ns.DispelGrid and ns.DispelGrid.RebuildRoster
+        then
+            ns.DispelGrid.RebuildRoster()
+        end
         ns.RequestRefresh(event)
     end
 end)

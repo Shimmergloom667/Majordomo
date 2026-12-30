@@ -11,10 +11,12 @@ env:LoadFile("Core/SpellUtil.lua")
 env:LoadFile("Core/Toast.lua")
 env:LoadFile("Core/ReadyCheck.lua")
 env:LoadFile("Core/DispelAlert.lua")
+env:LoadFile("Core/DispelGrid.lua")
 
 local Toast = env.ns.Toast
 local ReadyCheck = env.ns.ReadyCheck
 local DispelAlert = env.ns.DispelAlert
+local DispelGrid = env.ns.DispelGrid
 
 -- 1. Toast.Emit dispatches to chat + errors + banner
 env.prints = {}
@@ -193,4 +195,47 @@ local okIssues = ReadyCheck.Run(true)
 assert(#okIssues == 0 and #emitted == 1 and emitted[1].severity == "ok", "ReadyCheck test with 0 issues should emit ok toast")
 
 Toast.Emit = origEmit
-print("Wave 3 alerts (Toast, DispelAlert, ReadyCheck) tests passed")
+
+-- 5. DispelGrid BuildClickPlan per class + clamping + combat protection
+local function MakeKnown(set)
+    return function(sid) return set[sid] == true end
+end
+
+local shamanPlan = DispelGrid.BuildClickPlan("SHAMAN", MakeKnown({ [526] = true, [2870] = true, [370] = true }))
+assert(shamanPlan.hasAny == true, "Shaman plan should be active")
+assert(shamanPlan.left == 526 and shamanPlan.leftTypes.Poison, "Shaman left should be Cure Poison")
+assert(shamanPlan.right == 2870 and shamanPlan.rightTypes.Disease, "Shaman right should be Cure Disease")
+assert(shamanPlan.ctrlLeft == 370 and shamanPlan.ctrlLeftUnit == "target", "Shaman ctrl-left should be Purge on target")
+
+local druidPlan = DispelGrid.BuildClickPlan("DRUID", MakeKnown({ [2893] = true, [2782] = true }))
+assert(druidPlan.hasAny and druidPlan.left == 2893 and druidPlan.right == 2782, "Druid should prefer Abolish Poison + Remove Curse")
+
+local paladinPlan = DispelGrid.BuildClickPlan("PALADIN", MakeKnown({ [4987] = true }))
+assert(paladinPlan.hasAny and paladinPlan.left == 4987 and paladinPlan.leftTypes.Magic and paladinPlan.leftTypes.Poison,
+    "Paladin Cleanse should cover Poison, Disease, Magic on left-click")
+
+local magePlan = DispelGrid.BuildClickPlan("MAGE", MakeKnown({ [475] = true }))
+assert(magePlan.hasAny and magePlan.left == 475 and magePlan.right == nil, "Mage left should be Remove Lesser Curse")
+
+local warriorPlan = DispelGrid.BuildClickPlan("WARRIOR", MakeKnown({}))
+assert(warriorPlan.hasAny == false, "Warrior must not enable DispelGrid")
+
+-- Clamping & combat guard
+assert(DispelGrid.IsEnabled() == true, "DispelGrid should be enabled by default")
+DispelGrid.SetCellSize(99)
+assert(DispelGrid.GetCellSize() == 36, "Cell size must clamp to max 36")
+DispelGrid.SetCellSize(5)
+assert(DispelGrid.GetCellSize() == 18, "Cell size must clamp to min 18")
+DispelGrid.SetIdleOpacity(5)
+assert(DispelGrid.GetIdleOpacity() == 15, "Idle opacity must clamp to min 15")
+DispelGrid.SetIdleOpacity(200)
+assert(DispelGrid.GetIdleOpacity() == 100, "Idle opacity must clamp to max 100")
+
+env.inCombat = true
+DispelGrid.SetEnabled(false)
+assert(DispelGrid.IsEnabled() == true, "SetEnabled must be blocked during combat")
+assert(DispelGrid.RebuildRoster() == false and DispelGrid.HasPendingRebuild() == true,
+    "RebuildRoster must defer during combat")
+env.inCombat = false
+
+print("Wave 3 alerts (Toast, DispelAlert, ReadyCheck, DispelGrid) tests passed")

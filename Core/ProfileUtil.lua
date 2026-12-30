@@ -185,7 +185,13 @@ function ProfileUtil.BuildSnapshot(db, opts)
         readyCheckEnabled = adb.readyCheckEnabled ~= false,
         readyCheckChannel = VALID_SCREEN[adb.readyCheckChannel] and adb.readyCheckChannel or "toast",
         readyCheckChat = adb.readyCheckChat and true or false,
+        dispelGridEnabled = adb.dispelGridEnabled ~= false,
+        dispelGridSize = ClampInt(adb.dispelGridSize, 18, 36, 24),
+        dispelGridIdleOpacity = ClampInt(adb.dispelGridIdleOpacity, 15, 100, 35),
     }
+    if opts.includePositions then
+        alertsSnap.dispelGridPos = SanitizePos(adb.dispelGridPos)
+    end
 
     return {
         v = FORMAT_VERSION,
@@ -442,6 +448,21 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
         if type(srcA.readyCheckChat) == "boolean" then
             adb.readyCheckChat = srcA.readyCheckChat
         end
+        if type(srcA.dispelGridEnabled) == "boolean" then
+            adb.dispelGridEnabled = srcA.dispelGridEnabled
+        end
+        if type(srcA.dispelGridSize) == "number" then
+            adb.dispelGridSize = ClampInt(srcA.dispelGridSize, 18, 36, 24)
+        end
+        if type(srcA.dispelGridIdleOpacity) == "number" then
+            adb.dispelGridIdleOpacity = ClampInt(srcA.dispelGridIdleOpacity, 15, 100, 35)
+        end
+        if opts.applyPositions ~= false then
+            local gp = SanitizePos(srcA.dispelGridPos)
+            if gp then
+                adb.dispelGridPos = gp
+            end
+        end
     end
 
     if type(data.hiddenActions) == "table" then
@@ -510,6 +531,9 @@ function ProfileUtil.Import(rawString, opts)
     end
     if ns.ReagentManager and ns.ReagentManager.RestoreToastPosition then
         ns.ReagentManager.RestoreToastPosition()
+    end
+    if ns.DispelGrid and ns.DispelGrid.RebuildRoster then
+        ns.DispelGrid.RebuildRoster()
     end
     if ns.RequestRefresh then
         ns.RequestRefresh("PROFILE_IMPORT")

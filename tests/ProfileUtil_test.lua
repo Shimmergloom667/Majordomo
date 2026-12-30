@@ -112,6 +112,9 @@ srcDb.alerts = {
     readyCheckEnabled = false,
     readyCheckChannel = "errors",
     readyCheckChat = true,
+    dispelGridEnabled = false,
+    dispelGridSize = 30,
+    dispelGridIdleOpacity = 50,
 }
 srcDb.ui.minimap = { hide = true, minimapPos = 180 }
 srcDb.ui.fullPos = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 111, y = -222 }
@@ -170,6 +173,8 @@ assert(dstDb.keybinds.SHAMAN and dstDb.keybinds.SHAMAN.totem_earth == "SHIFT-Q",
 assert(dstDb.alerts.dispelEnabled == false and dstDb.alerts.dispelScope == "self", "dispel alert config must be imported")
 assert(dstDb.alerts.dispelChannel == "banner" and dstDb.alerts.dispelSound == false, "dispel channel/sound must be imported")
 assert(dstDb.alerts.readyCheckEnabled == false and dstDb.alerts.readyCheckChannel == "errors", "readyCheck config must be imported")
+assert(dstDb.alerts.dispelGridEnabled == false and dstDb.alerts.dispelGridSize == 30 and dstDb.alerts.dispelGridIdleOpacity == 50,
+    "dispelGrid config must be imported")
 assert(dstDb.ui.minimap.hide == true, "Minimap hide must be imported")
 assert(dstDb.buffRefreshThreshold == 600, "Buff threshold must be imported")
 assert(dstDb.reagents.autoBuy == true, "Reagent autoBuy must be imported")
