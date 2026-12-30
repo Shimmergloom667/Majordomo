@@ -20,7 +20,11 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 
 - `/md` – Fenster ein-/ausblenden
 - `/md show` | `/md hide` | `/md mini` – Fenster anzeigen, ausblenden oder zur Mini-Leiste minimieren
-- `/md config` – Einstellungsfenster öffnen
+- `/md config` – Einstellungsfenster öffnen (inkl. Live-Vorschau & Profil-Export/-Import)
+- `/md setup` – 5-Schritte-Einrichtungstour öffnen
+- `/md unlock` – Layout-/Verschiebe-Modus für alle Majordomo-Anker öffnen
+- `/md bind` – Hover-Keybind-Modus für Majordomo-Buttons öffnen
+- `/md readycheck` – Ready-Check-Prüfung manuell auslösen
 - `/md theme modern|blizzard|ellesmere` – UI-Look wechseln
 - `/md menu radial|flyout|expand | full left|right | mini up|down|left|right` – Auswahlmenü-Stil & -Richtung wechseln
 - `/md bar horizontal|vertical|auto|2-12|size 24-64|gap 0-16|pad 0-16|reset` – Mini-Leiste ausrichten, Umbruch, Icon-Größe, Abstand oder Außenrand setzen
@@ -40,7 +44,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v9), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v14), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner

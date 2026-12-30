@@ -3,6 +3,32 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.9.0] - 2026-12-30
+
+### Settings-Redesign, Profile & Onboarding (`Core/Settings.lua`, `Core/ProfileUtil.lua`, `Core/Onboarding.lua`)
+- **Neues Einstellungsfenster mit linker Sidebar & Live-Vorschau:**
+  - 6 schlanke Kategorien (*Allgemein*, *Aussehen & Leiste*, *Vorräte & Händler*, *Warnungen & Ready Check*, *`<Aktive Klasse>`*, *Profile*), scrollbare gruppierte Sektions-Karten, moderne flache Toggle-Switches (`Theme.CreateThemedToggle`) und Quick-Buttons (*Layout entsperren*, *Keybind-Modus*, *Ansicht wechseln*, *Seite zurücksetzen*).
+  - Reine `CreateTexture()`-Mini-Skizzen-Karten für Themes (*Modern / Blizzard / EllesmereUI*), Ansicht (*Vollfenster / Mini-Leiste*) und Auswahlmenü-Stile (*Radial / Flyout / Expand-Bar*) inkl. Hover-Vorschau im zuklappbaren rechten **`[Preview]`**-Panel.
+  - Deklarative klassenspezifische Einstellungen (`GetSettingsControls` / `ResetModuleSettings`) für alle 4 Klassenmodule (*Mage*, *Paladin*, *Druid*, *Shaman*).
+- **Profil-Export & -Import (`Core/ProfileUtil.lua`):** Über WoW Forevers natives `C_EncodingUtil` (`SerializeCBOR` + `CompressString` mit `Zlib`-Prüfsumme + `EncodeBase64`, Prefix `MD1:`) ohne Fremd-Bibliotheken — mit Whitelist-Validierung, Bereichs-Clamping, Kampf-Schutz und optionalen Bildschirmpositionen.
+- **5-Schritte-Onboarding-Tour (`/md setup`, `Core/Onboarding.lua`):** Einmaliges Willkommens-/Setup-Fenster (`lastSeenTourVersion`, nie im Kampf, klares Opt-in) mit 3-Spalten-Wizard und Live-Vorschau für Look, Leiste & Menü, Vorräte, Warnungen/Cleansing-Grid und Schnellzugriffen.
+
+### Leiste, Buttons, Layout- & Keybind-Modus (`Core/UI.lua`, `Core/SecureButtons.lua`, `Core/LayoutMode.lua`, `Core/KeybindMode.lua`)
+- **Rahmenlose Mini-Leiste & Deckkraft:** Hintergrund/Rahmen im Mini-Modus ausblendbar (bei gesperrter Position verschwinden auch Grip, Padding und `+`, sodass die Leiste bündig wie eine ActionBar sitzt); Ruhe-Deckkraft (`30–100 %`) mit Auto-Highlight auf 100 % bei Warnung, Aktivität oder Mouseover.
+- **Button-Anzeigen & Effekte:** Schlanker 3-px-Laufzeit-Balken (`Duration Bar`, beim Schamanen in Elementfarben), nativer Blizzard-`Cooldown`-Sweep (`SPELL_UPDATE_COOLDOWN` mit `IsSecret`-Guard & GCD-Filter), 4-Eckpunkte-Gruppenanzeige (`party1..4`, Klassenfarbe vs. Rot, Modus *Aus / Alle / Nur fehlende*) und optionales GPU-Pulsieren (`AnimationGroup`) bei Warnung/Ablauf.
+- **Sichtbare Aktionen & Sichtbarkeits-Regeln:** Generisches 2-Spalten-Toggle-Grid pro Klasse (`hiddenActions[moduleId][key]`) sowie kampfsichere Sichtbarkeits-Regeln (*Solo anzeigen*, *In Gruppe/Raid anzeigen*, *Im Kampf ausblenden*) über WoWs `RegisterStateDriver`.
+- **Layout-Modus (`/md unlock`) & Hover-Keybinds (`/md bind`):** Top-Steuerleiste (*Einrasten*, *Raster*, *Alle zurücksetzen*, *Fertig*) mit beschrifteten Drag-Boxen inkl. eigenem Reset für Vollfenster, Mini-Leiste, Warn-Toast und Cleansing-Grid; Hover-Keybind-Modus via `SetOverrideBindingClick` (inkl. Modifier, Maustasten & Mausrad, `Esc` löscht Bindung).
+
+### Warnungen, Dispel-Hilfe, Cleansing-Grid & Bugfixes (`Core/Toast.lua`, `Core/DispelAlert.lua`, `Core/DispelGrid.lua`, `Core/ReadyCheck.lua`)
+- **Wiederverwendbares `Core/Toast.lua`:** Aus `Core/ReagentManager.lua` extrahiert mit farbcodierten Akzentleisten und flexiblem Kanal-Routing (`Toast` / `Banner` / `Info-Text` / `Aus` + optional Chat).
+- **Kampfsicherer Dispel-Alert & klickbares Cleansing-Grid (`Core/DispelAlert.lua`, `Core/DispelGrid.lua`):**
+  - Automatische Erkennung gelernter Reinigungszauber (*Shaman*, *Druid*, *Paladin*, *Mage*, *Priest*) und sofortige Warnung bei reinigbaren Debuffs über `UNIT_AURA` (`HARMFUL|RAID_PLAYER_DISPELLABLE` + Fallback & Secret-Guard) auch mitten im Kampf.
+  - Standardmäßig aktives, minimalistisches **Cleansing-Grid** aus festen `SecureActionButtonTemplate`-Quadraten (1 pro Gruppen-/Raid-Mitglied, farbcodiert bei Debuff mit `L`/`R`-Klickhinweis, klassenspezifischer Klick-Belegung inkl. *Purge* auf `Strg+Links`, Tooltip-Legende und eigenem `/md unlock`-Anker).
+- **Ready-Check-Wächter (`Core/ReadyCheck.lua`):** Kampfsicherer Check auf `READY_CHECK` (und `/md readycheck`) für offene Buff-Warnungen und knappe/leere Reagenzien.
+- **Reagenzien-Fix (`Core/ReagentManager.lua`):** 3-Sekunden-Grace-Window nach `PLAYER_ENTERING_WORLD` verhindert falsche `Out of ... (0/20)`-Warnungen bei kurzzeitig noch unsynchronisierten Taschen nach Ladebildschirmen/Kontinentwechseln.
+- **Paladin (`Modules/Paladin.lua`):** Kürzere, lokalisierte `/md blessing`-Hilfetexte.
+- **Tests & Schema:** DB-Schema auf `v14` migriert (non-destruktiv), 468 paritätisch geprüfte `enUS`/`deDE`-Keys, 19/19 Lua-5.1-Testsuites und `luacheck` mit 0 Warnungen.
+
 ## [0.8.0] - 2026-12-28
 
 ### Neues Klassenmodul: Schamane (`Modules/Shaman.lua`)
