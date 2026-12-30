@@ -94,6 +94,9 @@ function ProfileUtil.BuildSnapshot(db, opts)
         showCooldownSweep = ui.showCooldownSweep ~= false,
         partyDotsMode = VALID_PARTY_DOTS[ui.partyDotsMode] and ui.partyDotsMode or "all",
         pulseOnWarn = ui.pulseOnWarn and true or false,
+        showSolo = ui.showSolo ~= false,
+        showGroup = ui.showGroup ~= false,
+        hideInCombat = ui.hideInCombat and true or false,
         minimapHide = (type(ui.minimap) == "table" and ui.minimap.hide) and true or false,
     }
     if uiSnap.miniMaxPerLine < 2 then
@@ -133,11 +136,51 @@ function ProfileUtil.BuildSnapshot(db, opts)
 
     local threshold = ClampInt(db.buffRefreshThreshold, 0, 3600, 300)
 
+    local hiddenSnap = {}
+    if type(db.hiddenActions) == "table" then
+        for modId, tbl in pairs(db.hiddenActions) do
+            if type(modId) == "string" and type(tbl) == "table" then
+                local copy = {}
+                local hasAny = false
+                for k, v in pairs(tbl) do
+                    if type(k) == "string" and v == true then
+                        copy[k] = true
+                        hasAny = true
+                    end
+                end
+                if hasAny then
+                    hiddenSnap[modId] = copy
+                end
+            end
+        end
+    end
+
+    local bindsSnap = {}
+    if type(db.keybinds) == "table" then
+        for modId, tbl in pairs(db.keybinds) do
+            if type(modId) == "string" and type(tbl) == "table" then
+                local copy = {}
+                local hasAny = false
+                for k, v in pairs(tbl) do
+                    if type(k) == "string" and type(v) == "string" and v ~= "" then
+                        copy[k] = v
+                        hasAny = true
+                    end
+                end
+                if hasAny then
+                    bindsSnap[modId] = copy
+                end
+            end
+        end
+    end
+
     return {
         v = FORMAT_VERSION,
         ui = uiSnap,
         buffRefreshThreshold = threshold,
         reagents = reagentsSnap,
+        hiddenActions = hiddenSnap,
+        keybinds = bindsSnap,
     }
 end
 
@@ -279,6 +322,15 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
     if type(srcUI.pulseOnWarn) == "boolean" then
         ui.pulseOnWarn = srcUI.pulseOnWarn
     end
+    if type(srcUI.showSolo) == "boolean" then
+        ui.showSolo = srcUI.showSolo
+    end
+    if type(srcUI.showGroup) == "boolean" then
+        ui.showGroup = srcUI.showGroup
+    end
+    if type(srcUI.hideInCombat) == "boolean" then
+        ui.hideInCombat = srcUI.hideInCombat
+    end
     if type(srcUI.minimapHide) == "boolean" then
         if type(ui.minimap) ~= "table" then
             ui.minimap = {}
@@ -346,6 +398,40 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
         end
     end
 
+    if type(data.hiddenActions) == "table" then
+        if type(db.hiddenActions) ~= "table" then
+            db.hiddenActions = {}
+        end
+        for modId, tbl in pairs(data.hiddenActions) do
+            if type(modId) == "string" and type(tbl) == "table" then
+                local clean = {}
+                for k, v in pairs(tbl) do
+                    if type(k) == "string" and v == true then
+                        clean[k] = true
+                    end
+                end
+                db.hiddenActions[modId] = clean
+            end
+        end
+    end
+
+    if type(data.keybinds) == "table" then
+        if type(db.keybinds) ~= "table" then
+            db.keybinds = {}
+        end
+        for modId, tbl in pairs(data.keybinds) do
+            if type(modId) == "string" and type(tbl) == "table" then
+                local clean = {}
+                for k, v in pairs(tbl) do
+                    if type(k) == "string" and type(v) == "string" and v ~= "" and #v <= 32 then
+                        clean[k] = v
+                    end
+                end
+                db.keybinds[modId] = clean
+            end
+        end
+    end
+
     return true, nil
 end
 
@@ -372,6 +458,12 @@ function ProfileUtil.Import(rawString, opts)
         ns.UI.ApplyImportedLayout()
     elseif ns.UI and ns.UI.SetShown and ns.db and ns.db.ui then
         ns.UI.SetShown(ns.db.ui.shown)
+    end
+    if ns.KeybindMode and ns.KeybindMode.ApplyAll then
+        ns.KeybindMode.ApplyAll()
+    end
+    if ns.ReagentManager and ns.ReagentManager.RestoreToastPosition then
+        ns.ReagentManager.RestoreToastPosition()
     end
     if ns.RequestRefresh then
         ns.RequestRefresh("PROFILE_IMPORT")

@@ -98,6 +98,11 @@ srcDb.ui.showDurationBar = false
 srcDb.ui.showCooldownSweep = false
 srcDb.ui.partyDotsMode = "missing"
 srcDb.ui.pulseOnWarn = true
+srcDb.ui.showSolo = false
+srcDb.ui.showGroup = true
+srcDb.ui.hideInCombat = true
+srcDb.hiddenActions = { SHAMAN = { recall = true } }
+srcDb.keybinds = { SHAMAN = { totem_earth = "SHIFT-Q" } }
 srcDb.ui.minimap = { hide = true, minimapPos = 180 }
 srcDb.ui.fullPos = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 111, y = -222 }
 srcDb.ui.miniPos = { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -50, y = 80 }
@@ -147,6 +152,11 @@ assert(dstDb.ui.showDurationBar == false, "showDurationBar must be imported")
 assert(dstDb.ui.showCooldownSweep == false, "showCooldownSweep must be imported")
 assert(dstDb.ui.partyDotsMode == "missing", "partyDotsMode must be imported")
 assert(dstDb.ui.pulseOnWarn == true, "pulseOnWarn must be imported")
+assert(dstDb.ui.showSolo == false, "showSolo must be imported")
+assert(dstDb.ui.showGroup == true, "showGroup must be imported")
+assert(dstDb.ui.hideInCombat == true, "hideInCombat must be imported")
+assert(dstDb.hiddenActions.SHAMAN and dstDb.hiddenActions.SHAMAN.recall == true, "hiddenActions must be imported")
+assert(dstDb.keybinds.SHAMAN and dstDb.keybinds.SHAMAN.totem_earth == "SHIFT-Q", "keybinds must be imported")
 assert(dstDb.ui.minimap.hide == true, "Minimap hide must be imported")
 assert(dstDb.buffRefreshThreshold == 600, "Buff threshold must be imported")
 assert(dstDb.reagents.autoBuy == true, "Reagent autoBuy must be imported")

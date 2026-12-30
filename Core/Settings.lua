@@ -53,7 +53,8 @@ local brandSep = nil
 local navButtons = {}
 local navOrder = {}
 local quickSep = nil
-local quickLockBtn = nil
+local quickUnlockBtn = nil
+local quickBindBtn = nil
 local quickViewBtn = nil
 local quickResetPageBtn = nil
 
@@ -73,6 +74,9 @@ local showWindowToggle = nil
 local lockWindowToggle = nil
 local minimapToggle = nil
 local resetPosBtn = nil
+local showSoloToggle = nil
+local showGroupToggle = nil
+local hideInCombatToggle = nil
 local thresholdButtons = {}
 local threshLbl = nil
 local threshHintFS = nil
@@ -122,6 +126,8 @@ local reagentRows = {}
 
 -- Class page widgets
 local classControls = {} -- list of { spec, kind, widget, buttons, labelFS, infoFS }
+local visibleActionPills = {} -- list of { key, button, icon, labelFS }
+local visibleActionsHintFS = nil
 
 -- Profiles page widgets
 local includePosToggle = nil
@@ -528,10 +534,13 @@ local function CollectPreviewItems()
     local items = {}
     if ns.activeModule and type(ns.activeModule.GetActionDescriptors) == "function" then
         local ok, descs = pcall(ns.activeModule.GetActionDescriptors, ns)
+        local modId = ns.activeModule.id
         if ok and type(descs) == "table" then
             for i = 1, #descs do
                 local d = descs[i]
-                if d and d.visible ~= false then
+                local userHidden = (d and modId and ns.UI and ns.UI.IsActionHidden)
+                    and ns.UI.IsActionHidden(modId, d.key) or false
+                if d and d.visible ~= false and not userHidden then
                     local icon = d.iconTexture
                     if not icon and ns.SpellUtil and ns.SpellUtil.GetSpellMeta then
                         local meta = ns.SpellUtil.GetSpellMeta(d.spellID or d.iconSpellID)
@@ -1242,7 +1251,39 @@ local function BuildGeneralPage(parent)
     winCard:SetBodyHeight(math.abs(wy))
     y = y - winCard:GetHeight() - 12
 
-    -- Card 2: Buff Monitoring
+    -- Card 2: Visibility Rules
+    local visCard = AddSectionCard(parent, L.SETTINGS_CARD_VISIBILITY)
+    visCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    local vy = 0
+
+    showSoloToggle = AddToggle(visCard.body, L.CHK_SHOW_SOLO, function(_, checked)
+        if ns.UI and ns.UI.SetShowSolo then
+            ns.UI.SetShowSolo(checked)
+        end
+    end)
+    showSoloToggle:SetPoint("TOPLEFT", visCard.body, "TOPLEFT", 0, vy)
+    vy = vy - 28
+
+    showGroupToggle = AddToggle(visCard.body, L.CHK_SHOW_GROUP, function(_, checked)
+        if ns.UI and ns.UI.SetShowGroup then
+            ns.UI.SetShowGroup(checked)
+        end
+    end)
+    showGroupToggle:SetPoint("TOPLEFT", visCard.body, "TOPLEFT", 0, vy)
+    vy = vy - 28
+
+    hideInCombatToggle = AddToggle(visCard.body, L.CHK_HIDE_IN_COMBAT, function(_, checked)
+        if ns.UI and ns.UI.SetHideInCombat then
+            ns.UI.SetHideInCombat(checked)
+        end
+    end, L.TIP_HIDE_IN_COMBAT)
+    hideInCombatToggle:SetPoint("TOPLEFT", visCard.body, "TOPLEFT", 0, vy)
+    vy = vy - 26
+
+    visCard:SetBodyHeight(math.abs(vy))
+    y = y - visCard:GetHeight() - 12
+
+    -- Card 3: Buff Monitoring
     local buffCard = AddSectionCard(parent, L.SETTINGS_CARD_BUFFS)
     buffCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
     local by = 0
@@ -1818,8 +1859,89 @@ local function BuildReagentsPage(parent)
 end
 
 local function BuildClassPage(parent)
-    if not (ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function") then
+    if not ns.activeModule then
         pageHeights.class = 80
+        return
+    end
+    local y = -12
+    local modId = ns.activeModule.id
+
+    -- Card 1: Generic Visible Actions Toggle-Grid (2-column icon pills)
+    if type(ns.activeModule.GetActionDescriptors) == "function" then
+        local okD, descs = pcall(ns.activeModule.GetActionDescriptors, ns)
+        if okD and type(descs) == "table" and #descs > 0 then
+            local visCard = AddSectionCard(parent, L.SETTINGS_CARD_VISIBLE_ACTIONS)
+            visCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+            local pillW = 217
+            local pillH = 30
+            local pillGapX = 10
+            local pillGapY = 6
+            for i = 1, #descs do
+                local d = descs[i]
+                local col = (i - 1) % 2
+                local row = math.floor((i - 1) / 2)
+                local pill = CreateFrame("Button", nil, visCard.body, "BackdropTemplate")
+                pill:SetSize(pillW, pillH)
+                pill:SetPoint("TOPLEFT", visCard.body, "TOPLEFT", col * (pillW + pillGapX), -(row * (pillH + pillGapY)))
+                pill:SetBackdrop(FLAT_BACKDROP)
+
+                local hl = pill:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetPoint("TOPLEFT", pill, "TOPLEFT", 1, -1)
+                hl:SetPoint("BOTTOMRIGHT", pill, "BOTTOMRIGHT", -1, 1)
+                hl:SetColorTexture(1, 1, 1, 0.08)
+
+                local iconTex = pill:CreateTexture(nil, "ARTWORK")
+                iconTex:SetSize(20, 20)
+                iconTex:SetPoint("LEFT", pill, "LEFT", 6, 0)
+                iconTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                local iconID = d.iconTexture
+                if not iconID and ns.SpellUtil and ns.SpellUtil.GetSpellMeta then
+                    local meta = ns.SpellUtil.GetSpellMeta(d.spellID or d.iconSpellID)
+                    iconID = meta and meta.iconID
+                end
+                iconTex:SetTexture(iconID or 134400)
+
+                local lbl = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                lbl:SetPoint("LEFT", iconTex, "RIGHT", 8, 0)
+                lbl:SetPoint("RIGHT", pill, "RIGHT", -8, 0)
+                lbl:SetJustifyH("LEFT")
+                lbl:SetWordWrap(false)
+                lbl:SetText(d.label or d.key)
+
+                local actionKey = d.key
+                pill:SetScript("OnClick", function()
+                    if ns.UI and ns.UI.IsActionHidden and ns.UI.SetActionHidden then
+                        local curHidden = ns.UI.IsActionHidden(modId, actionKey)
+                        ns.UI.SetActionHidden(modId, actionKey, not curHidden)
+                    end
+                end)
+
+                visibleActionPills[#visibleActionPills + 1] = {
+                    key = actionKey,
+                    button = pill,
+                    icon = iconTex,
+                    labelFS = lbl,
+                }
+            end
+
+            local rowsUsed = math.ceil(#descs / 2)
+            local gridH = rowsUsed * pillH + math.max(0, rowsUsed - 1) * pillGapY
+
+            visibleActionsHintFS = visCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            visibleActionsHintFS:SetPoint("TOPLEFT", visCard.body, "TOPLEFT", 0, -(gridH + 8))
+            visibleActionsHintFS:SetPoint("TOPRIGHT", visCard.body, "TOPRIGHT", 0, -(gridH + 8))
+            visibleActionsHintFS:SetJustifyH("LEFT")
+            visibleActionsHintFS:SetWordWrap(true)
+            visibleActionsHintFS:SetText(L.SETTINGS_VISIBLE_ACTIONS_HINT)
+
+            visCard:SetBodyHeight(gridH + 34)
+            y = y - visCard:GetHeight() - 12
+        end
+    end
+
+    if type(ns.activeModule.GetSettingsControls) ~= "function" then
+        pageHeights.class = math.abs(y) + 8
         return
     end
     local specs = ns.activeModule.GetSettingsControls(ns) or {}
@@ -1836,7 +1958,6 @@ local function BuildClassPage(parent)
         groupByTitle[sec].items[#groupByTitle[sec].items + 1] = sp
     end
 
-    local y = -12
     for g = 1, #groups do
         local grp = groups[g]
         local card = AddSectionCard(parent, grp.title)
@@ -2221,6 +2342,11 @@ local function ResetCurrentPage()
     if activeCategory == "general" then
         if ns.db then
             ns.db.buffRefreshThreshold = 300
+            if ns.db.ui then
+                ns.db.ui.showSolo = true
+                ns.db.ui.showGroup = true
+                ns.db.ui.hideInCombat = false
+            end
         end
         if ns.MinimapButton and ns.MinimapButton.SetShown then
             ns.MinimapButton.SetShown(true, false)
@@ -2257,10 +2383,15 @@ local function ResetCurrentPage()
         ns.RequestRefresh("REAGENT_RESET")
         ns.Print(L.SETTINGS_PAGE_RESET_DONE)
     elseif activeCategory == "class" then
+        if ns.db and type(ns.db.hiddenActions) == "table" and ns.activeModule and ns.activeModule.id then
+            ns.db.hiddenActions[ns.activeModule.id] = {}
+        end
         if ns.activeModule and type(ns.activeModule.ResetModuleSettings) == "function" then
             ns.activeModule.ResetModuleSettings(ns)
-            ns.Print(L.SETTINGS_PAGE_RESET_DONE)
+        elseif ns.RequestRefresh then
+            ns.RequestRefresh("MODULE_SETTINGS_RESET")
         end
+        ns.Print(L.SETTINGS_PAGE_RESET_DONE)
     elseif activeCategory == "profiles" then
         includeProfilePositions = false
         if profileEditBox then
@@ -2392,7 +2523,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS }
+    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS, visibleActionsHintFS }
     for i = 1, #mutedLabels do
         if mutedLabels[i] then
             mutedLabels[i]:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
@@ -2471,9 +2602,13 @@ function Settings.Refresh()
     -- Sidebar quick buttons
     local isLocked = (ns.db and ns.db.ui and ns.db.ui.locked) and true or false
     local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
-    if quickLockBtn then
-        quickLockBtn:SetText(isLocked and L.BTN_UNLOCK_POS or L.BTN_LOCK_POS)
-        ns.Theme.PaintThemedButton(quickLockBtn, isLocked, false)
+    local isLayoutActive = (ns.LayoutMode and ns.LayoutMode.IsActive and ns.LayoutMode.IsActive()) or false
+    local isBindActive = (ns.KeybindMode and ns.KeybindMode.IsActive and ns.KeybindMode.IsActive()) or false
+    if quickUnlockBtn then
+        ns.Theme.PaintThemedButton(quickUnlockBtn, isLayoutActive, false)
+    end
+    if quickBindBtn then
+        ns.Theme.PaintThemedButton(quickBindBtn, isBindActive, false)
     end
     if quickViewBtn then
         quickViewBtn:SetText(isMini and L.BTN_SWITCH_FULL or L.BTN_SWITCH_MINI)
@@ -2498,6 +2633,15 @@ function Settings.Refresh()
     end
     if minimapToggle and ns.MinimapButton and ns.MinimapButton.IsShown then
         minimapToggle:SetChecked(ns.MinimapButton.IsShown())
+    end
+    if showSoloToggle and ns.UI and ns.UI.IsShowSolo then
+        showSoloToggle:SetChecked(ns.UI.IsShowSolo())
+    end
+    if showGroupToggle and ns.UI and ns.UI.IsShowGroup then
+        showGroupToggle:SetChecked(ns.UI.IsShowGroup())
+    end
+    if hideInCombatToggle and ns.UI and ns.UI.IsHideInCombat then
+        hideInCombatToggle:SetChecked(ns.UI.IsHideInCombat())
     end
     local threshold = (ns.db and ns.db.buffRefreshThreshold) or 300
     for secs, btn in pairs(thresholdButtons) do
@@ -2596,6 +2740,26 @@ function Settings.Refresh()
     RefreshReagentsPage()
 
     -- Class page state
+    local modId = ns.activeModule and ns.activeModule.id
+    for i = 1, #visibleActionPills do
+        local pill = visibleActionPills[i]
+        local isHidden = (modId and ns.UI and ns.UI.IsActionHidden)
+            and ns.UI.IsActionHidden(modId, pill.key) or false
+        if isHidden then
+            pill.button:SetBackdropColor(0.08, 0.09, 0.11, 0.55)
+            pill.button:SetBackdropBorderColor(0.24, 0.26, 0.30, 0.55)
+            pill.icon:SetDesaturated(true)
+            pill.icon:SetAlpha(0.45)
+            pill.labelFS:SetTextColor(0.48, 0.50, 0.56)
+        else
+            pill.button:SetBackdropColor(p.btnActive[1] * 0.38, p.btnActive[2] * 0.38, p.btnActive[3] * 0.38, 0.85)
+            pill.button:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.92)
+            pill.icon:SetDesaturated(false)
+            pill.icon:SetAlpha(1.0)
+            pill.labelFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        end
+        ns.Theme.ApplyFont(pill.labelFS, 11)
+    end
     for i = 1, #classControls do
         local cc = classControls[i]
         if cc.kind == "toggle" and cc.widget and type(cc.spec.get) == "function" then
@@ -2755,17 +2919,23 @@ local function EnsureSettingsFrame()
     end)
     quickViewBtn:SetPoint("BOTTOMLEFT", quickResetPageBtn, "TOPLEFT", 0, 6)
 
-    quickLockBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_LOCK_POS, function()
-        if ns.UI and ns.UI.ToggleLocked then
-            ns.UI.ToggleLocked()
+    quickBindBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_KEYBIND_MODE, function()
+        if ns.KeybindMode and ns.KeybindMode.Toggle then
+            ns.KeybindMode.Toggle()
         end
-        Settings.Refresh()
     end)
-    quickLockBtn:SetPoint("BOTTOMLEFT", quickViewBtn, "TOPLEFT", 0, 6)
+    quickBindBtn:SetPoint("BOTTOMLEFT", quickViewBtn, "TOPLEFT", 0, 6)
+
+    quickUnlockBtn = ns.Theme.CreateThemedButton(sidebarFrame, SIDEBAR_WIDTH - 16, 22, L.BTN_LAYOUT_UNLOCK, function()
+        if ns.LayoutMode and ns.LayoutMode.Toggle then
+            ns.LayoutMode.Toggle()
+        end
+    end)
+    quickUnlockBtn:SetPoint("BOTTOMLEFT", quickBindBtn, "TOPLEFT", 0, 6)
 
     quickSep = sidebarFrame:CreateTexture(nil, "ARTWORK")
-    quickSep:SetPoint("BOTTOMLEFT", quickLockBtn, "TOPLEFT", 2, 10)
-    quickSep:SetPoint("BOTTOMRIGHT", quickLockBtn, "TOPRIGHT", -2, 10)
+    quickSep:SetPoint("BOTTOMLEFT", quickUnlockBtn, "TOPLEFT", 2, 10)
+    quickSep:SetPoint("BOTTOMRIGHT", quickUnlockBtn, "TOPRIGHT", -2, 10)
     quickSep:SetHeight(1)
 
     -- Center scrollable content viewport

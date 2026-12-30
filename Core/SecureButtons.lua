@@ -246,6 +246,12 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     topText:SetJustifyH("LEFT")
     btn.topText = topText
 
+    local keybindText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    keybindText:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 3, 5)
+    keybindText:SetJustifyH("LEFT")
+    keybindText:SetTextColor(1.0, 0.92, 0.58)
+    btn.keybindText = keybindText
+
     -- Subtle corner pip indicating that right-click opens a selection menu (top-right stays clear of badges).
     local menuPip = overlay:CreateTexture(nil, "OVERLAY")
     menuPip:SetSize(5, 5)
@@ -475,6 +481,12 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         end
     end
 
+    function btn:SetKeybindText(text)
+        if self.keybindText then
+            self.keybindText:SetText(text or "")
+        end
+    end
+
     btn:HookScript("PostClick", function(self, mouseButton, down)
         if mouseButton == "RightButton" and not down and type(self.onRightClick) == "function" then
             if ns.IsInCombat() then
@@ -540,6 +552,15 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             local flags = (curFlags and curFlags ~= "" and curFlags) or "OUTLINE"
             if path then
                 pcall(self.topText.SetFont, self.topText, path, topSize, flags)
+            end
+        end
+
+        if self.keybindText and self.keybindText.GetFont and self.keybindText.SetFont then
+            local curPath, _, curFlags = self.keybindText:GetFont()
+            local path = fontOverride or curPath
+            local flags = (curFlags and curFlags ~= "" and curFlags) or "OUTLINE"
+            if path then
+                pcall(self.keybindText.SetFont, self.keybindText, path, topSize, flags)
             end
         end
 

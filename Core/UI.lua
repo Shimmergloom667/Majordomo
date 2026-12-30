@@ -438,6 +438,175 @@ function UI.IsPulseOnWarnEnabled()
     return (ns.db and ns.db.ui and ns.db.ui.pulseOnWarn) and true or false
 end
 
+function UI.IsShowSolo()
+    if ns.db and ns.db.ui and ns.db.ui.showSolo == false then
+        return false
+    end
+    return true
+end
+
+function UI.IsShowGroup()
+    if ns.db and ns.db.ui and ns.db.ui.showGroup == false then
+        return false
+    end
+    return true
+end
+
+function UI.IsHideInCombat()
+    return (ns.db and ns.db.ui and ns.db.ui.hideInCombat) and true or false
+end
+
+function UI.IsActionHidden(moduleId, actionKey)
+    if not (ns.db and type(ns.db.hiddenActions) == "table" and moduleId and actionKey) then
+        return false
+    end
+    local modTbl = ns.db.hiddenActions[moduleId]
+    return (type(modTbl) == "table" and modTbl[actionKey] == true) and true or false
+end
+
+function UI.SetActionHidden(moduleId, actionKey, hidden)
+    if not (ns.db and moduleId and actionKey) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    if type(ns.db.hiddenActions) ~= "table" then
+        ns.db.hiddenActions = {}
+    end
+    if type(ns.db.hiddenActions[moduleId]) ~= "table" then
+        ns.db.hiddenActions[moduleId] = {}
+    end
+    if hidden then
+        ns.db.hiddenActions[moduleId][actionKey] = true
+    else
+        ns.db.hiddenActions[moduleId][actionKey] = nil
+    end
+    UI.Refresh()
+    if ns.KeybindMode and ns.KeybindMode.ApplyAll then
+        ns.KeybindMode.ApplyAll()
+    end
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.GetActionButtons()
+    return actionButtons
+end
+
+function UI.GetFullDimensions()
+    local scale = UI.GetFullScale()
+    local h = (mainFrame and mainFrame.fullHeight) or 280
+    return math.floor((FULL_WIDTH * scale) + 0.5), math.floor((h * scale) + 0.5)
+end
+
+function UI.GetMiniDimensions()
+    local orient, cols, rows = UI.GetMiniGridInfo()
+    local btnSize = UI.GetMiniButtonSize()
+    local gap = UI.GetMiniGap()
+    local locked = (ns.db and ns.db.ui and ns.db.ui.locked) and true or false
+    local hideChrome = UI.IsMiniFrameless() and locked
+    local pad = hideChrome and 0 or UI.GetMiniPad()
+    local gripGap = math.max(2, gap)
+    local expandGap = math.max(2, gap)
+
+    if orient == "vertical" then
+        local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or btnSize
+        local gridH = (rows > 0) and (rows * btnSize + (rows - 1) * gap) or 0
+        local y = pad + (locked and 0 or (MINI_GRIP_THICKNESS + gripGap))
+        local totalW = gridW + (pad * 2)
+        local totalH = hideChrome and math.max(btnSize, y + gridH + pad)
+            or (y + ((rows > 0) and (gridH + expandGap) or 0) + MINI_EXPAND_THICKNESS + pad)
+        return totalW, totalH
+    end
+    local gridW = (cols > 0) and (cols * btnSize + (cols - 1) * gap) or 0
+    local gridH = (rows > 0) and (rows * btnSize + (rows - 1) * gap) or btnSize
+    local x = pad + (locked and 0 or (MINI_GRIP_THICKNESS + gripGap))
+    local totalW = hideChrome and math.max(btnSize, x + gridW + pad)
+        or (x + ((cols > 0) and (gridW + expandGap) or 0) + MINI_EXPAND_THICKNESS + pad)
+    local totalH = gridH + (pad * 2)
+    return totalW, totalH
+end
+
+-- Computes the combat-safe SecureStateDriver visibility conditional.
+-- Returns nil (always shown), "hide" (always hidden), or a macro conditional string.
+function UI.BuildVisibilityDriver()
+    if not (ns.db and ns.db.ui and ns.db.ui.shown) then
+        return "hide"
+    end
+    local showSolo = UI.IsShowSolo()
+    local showGroup = UI.IsShowGroup()
+    local hideInCombat = UI.IsHideInCombat()
+
+    if (not showSolo) and (not showGroup) then
+        return "hide"
+    end
+    if showSolo and showGroup and (not hideInCombat) then
+        return nil
+    end
+
+    local clauses = {}
+    if hideInCombat then
+        clauses[#clauses + 1] = "[combat] hide"
+    end
+    if showGroup and (not showSolo) then
+        clauses[#clauses + 1] = "[group] show"
+        clauses[#clauses + 1] = "hide"
+    elseif showSolo and (not showGroup) then
+        clauses[#clauses + 1] = "[group] hide"
+        clauses[#clauses + 1] = "show"
+    else
+        clauses[#clauses + 1] = "show"
+    end
+    return table.concat(clauses, "; ")
+end
+
+local function ApplyVisibility()
+    if not mainFrame then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.pendingCombatRefresh = true
+        return
+    end
+    local driver = UI.BuildVisibilityDriver()
+    if type(RegisterStateDriver) == "function" and type(UnregisterStateDriver) == "function" then
+        if driver == nil then
+            pcall(UnregisterStateDriver, mainFrame, "visibility")
+            mainFrame:Show()
+        elseif driver == "hide" then
+            pcall(UnregisterStateDriver, mainFrame, "visibility")
+            mainFrame:Hide()
+        else
+            pcall(RegisterStateDriver, mainFrame, "visibility", driver)
+        end
+        return
+    end
+
+    -- Fallback when SecureStateDriver is unavailable (e.g., headless tests).
+    if driver == "hide" then
+        mainFrame:Hide()
+    elseif driver == nil then
+        mainFrame:Show()
+    else
+        local inGroup = (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid()) or false
+        local shouldShow = inGroup and UI.IsShowGroup() or ((not inGroup) and UI.IsShowSolo())
+        if UI.IsHideInCombat() and ns.IsInCombat() then
+            shouldShow = false
+        end
+        if shouldShow then
+            mainFrame:Show()
+        else
+            mainFrame:Hide()
+        end
+    end
+end
+
 function UI.UpdateOpacity()
     if not (mainFrame and mainFrame.SetAlpha) then
         return
@@ -785,12 +954,7 @@ local function ApplyLayoutMode()
 
     ApplyUITheme()
     UI.UpdateOpacity()
-
-    if ns.db.ui.shown then
-        mainFrame:Show()
-    else
-        mainFrame:Hide()
-    end
+    ApplyVisibility()
 end
 
 local function BuildModuleWidgets()
@@ -857,6 +1021,7 @@ local function BuildModuleWidgets()
 
         actionButtons[#actionButtons + 1] = {
             key = desc.key,
+            globalName = desc.globalName,
             button = btn,
             rowFrame = row,
             titleFS = titleFS,
@@ -946,11 +1111,13 @@ function UI.Refresh()
     local partyDotsMode = UI.GetPartyDotsMode()
     local pulseEnabled = UI.IsPulseOnWarnEnabled()
 
+    local modId = ns.activeModule and ns.activeModule.id
     for i = 1, #actionButtons do
         local item = actionButtons[i]
         local desc = byKey[item.key]
         if desc then
-            local visible = desc.visible ~= false
+            local userHidden = modId and UI.IsActionHidden(modId, item.key) or false
+            local visible = (desc.visible ~= false) and (not userHidden)
             if item.visible ~= visible then
                 if ns.IsInCombat() then
                     ns.pendingCombatRefresh = true
@@ -1443,6 +1610,60 @@ function UI.SetPulseOnWarn(enabled)
     end
     ns.db.ui.pulseOnWarn = enabled and true or false
     UI.Refresh()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetShowSolo(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.showSolo = enabled and true or false
+    ApplyVisibility()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetShowGroup(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.showGroup = enabled and true or false
+    ApplyVisibility()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+end
+
+function UI.SetHideInCombat(enabled)
+    if not (ns.db and ns.db.ui) then
+        return
+    end
+    if ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        if ns.Settings and ns.Settings.Refresh then
+            ns.Settings.Refresh()
+        end
+        return
+    end
+    ns.db.ui.hideInCombat = enabled and true or false
+    ApplyVisibility()
     if ns.Settings and ns.Settings.Refresh then
         ns.Settings.Refresh()
     end

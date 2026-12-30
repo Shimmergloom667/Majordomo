@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 10
+local DB_SCHEMA_VERSION = 11
 
 ns.modules = {}
 ns.activeModule = nil
@@ -85,6 +85,12 @@ local function InitSavedVariables()
     end
     if type(db.moduleConfig) ~= "table" then
         db.moduleConfig = {}
+    end
+    if type(db.hiddenActions) ~= "table" then
+        db.hiddenActions = {}
+    end
+    if type(db.keybinds) ~= "table" then
+        db.keybinds = {}
     end
 
     -- Schema v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 -> v8 migration (non-destructive)
@@ -213,6 +219,21 @@ local function InitSavedVariables()
     end
     if db.ui.pulseOnWarn == nil then
         db.ui.pulseOnWarn = false
+    end
+    if db.ui.showSolo == nil then
+        db.ui.showSolo = true
+    end
+    if db.ui.showGroup == nil then
+        db.ui.showGroup = true
+    end
+    if db.ui.hideInCombat == nil then
+        db.ui.hideInCombat = false
+    end
+    if db.ui.snapToGrid == nil then
+        db.ui.snapToGrid = true
+    end
+    if db.ui.showGrid == nil then
+        db.ui.showGrid = false
     end
     if type(db.ui.minimap) ~= "table" then
         db.ui.minimap = {}
@@ -353,6 +374,8 @@ local function PrintHelp()
     ns.Print(L.HELP_SCALE)
     ns.Print(L.HELP_MINIMAP)
     ns.Print(L.HELP_LOCK)
+    ns.Print(L.HELP_UNLOCK)
+    ns.Print(L.HELP_BIND)
     ns.Print(L.HELP_RESET)
     if ns.activeModule and type(ns.activeModule.GetTradeConfig) == "function" then
         ns.Print(L.HELP_AUTOTRADE)
@@ -578,6 +601,20 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "unlock" or cmd == "move" then
+        if ns.LayoutMode and ns.LayoutMode.Toggle then
+            ns.LayoutMode.Toggle()
+        end
+        return
+    end
+
+    if cmd == "bind" or cmd == "kb" or cmd == "keybind" then
+        if ns.KeybindMode and ns.KeybindMode.Toggle then
+            ns.KeybindMode.Toggle()
+        end
+        return
+    end
+
     if cmd == "reset" then
         if ns.UI and ns.UI.ResetPosition then
             ns.UI.ResetPosition()
@@ -689,11 +726,20 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.ReagentManager and ns.ReagentManager.Init then
             ns.ReagentManager.Init()
         end
+        if ns.KeybindMode and ns.KeybindMode.Init then
+            ns.KeybindMode.Init()
+        end
+        if ns.LayoutMode and ns.LayoutMode.Init then
+            ns.LayoutMode.Init()
+        end
         if ns.Settings and ns.Settings.Init then
             ns.Settings.Init()
         end
         if ns.UI and ns.UI.Init then
             ns.UI.Init()
+        end
+        if ns.KeybindMode and ns.KeybindMode.ApplyAll then
+            ns.KeybindMode.ApplyAll()
         end
         if ns.MinimapButton and ns.MinimapButton.Init then
             ns.MinimapButton.Init()
@@ -734,10 +780,19 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.FlyoutMenu and ns.FlyoutMenu.Hide then
             ns.FlyoutMenu.Hide()
         end
+        if ns.LayoutMode and ns.LayoutMode.Exit then
+            ns.LayoutMode.Exit()
+        end
+        if ns.KeybindMode and ns.KeybindMode.Exit then
+            ns.KeybindMode.Exit()
+        end
         if ns.UI and ns.UI.UpdateCombatIndicator then
             ns.UI.UpdateCombatIndicator(true)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if ns.KeybindMode and ns.KeybindMode.HasPendingApply and ns.KeybindMode.HasPendingApply() then
+            ns.KeybindMode.ApplyAll()
+        end
         ns.RequestRefresh("PLAYER_REGEN_ENABLED")
     elseif event == "UNIT_AURA" then
         if IsRelevantAuraUnit(arg1) then

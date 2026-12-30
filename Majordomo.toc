@@ -22,6 +22,8 @@ Core\FlyoutMenu.lua
 Core\TradeManager.lua
 Core\ReagentManager.lua
 Core\ProfileUtil.lua
+Core\KeybindMode.lua
+Core\LayoutMode.lua
 Core\Settings.lua
 Core\MinimapButton.lua
 Core\UI.lua

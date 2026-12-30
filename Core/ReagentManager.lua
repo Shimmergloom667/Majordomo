@@ -473,6 +473,10 @@ local function ShowToast(title, message, iconID, severity, holdSeconds)
     end)
 end
 
+function ReagentManager.RestoreToastPosition()
+    RestoreToastPosition()
+end
+
 function ReagentManager.ResetToastPosition()
     local rdb = GetDB()
     if rdb then
