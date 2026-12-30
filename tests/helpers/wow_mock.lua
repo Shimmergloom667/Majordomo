@@ -104,7 +104,8 @@ function WowMock.New(opts)
         modules = {},
         activeModule = nil,
         db = {
-            schemaVersion = 13,
+            schemaVersion = 14,
+            lastSeenTourVersion = 0,
             buffRefreshThreshold = 300,
             enabledModules = {},
             moduleConfig = {},

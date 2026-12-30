@@ -28,6 +28,7 @@ Core\DispelGrid.lua
 Core\ProfileUtil.lua
 Core\KeybindMode.lua
 Core\LayoutMode.lua
+Core\Onboarding.lua
 Core\Settings.lua
 Core\MinimapButton.lua
 Core\UI.lua

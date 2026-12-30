@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 13
+local DB_SCHEMA_VERSION = 14
 
 ns.modules = {}
 ns.activeModule = nil
@@ -334,6 +334,9 @@ local function InitSavedVariables()
     if db.onboardingCompleted == nil then
         db.onboardingCompleted = false
     end
+    if type(db.lastSeenTourVersion) ~= "number" then
+        db.lastSeenTourVersion = 0
+    end
 
     if db.schemaVersion < DB_SCHEMA_VERSION then
         db.schemaVersion = DB_SCHEMA_VERSION
@@ -415,6 +418,7 @@ local function PrintHelp()
     ns.Print(L.HELP_TOGGLE)
     ns.Print(L.HELP_SHOW_HIDE)
     ns.Print(L.HELP_CONFIG)
+    ns.Print(L.HELP_SETUP)
     ns.Print(L.HELP_THEME)
     ns.Print(L.HELP_MENU)
     ns.Print(L.HELP_BAR)
@@ -463,6 +467,13 @@ local function HandleSlashCommand(input)
     if cmd == "config" or cmd == "settings" or cmd == "options" then
         if ns.Settings and ns.Settings.Toggle then
             ns.Settings.Toggle()
+        end
+        return
+    end
+
+    if cmd == "setup" or cmd == "tour" or cmd == "wizard" then
+        if ns.Onboarding and ns.Onboarding.Open then
+            ns.Onboarding.Open(1)
         end
         return
     end
@@ -798,6 +809,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.LayoutMode and ns.LayoutMode.Init then
             ns.LayoutMode.Init()
         end
+        if ns.Onboarding and ns.Onboarding.Init then
+            ns.Onboarding.Init()
+        end
         if ns.Settings and ns.Settings.Init then
             ns.Settings.Init()
         end
@@ -852,6 +866,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         end
         if ns.KeybindMode and ns.KeybindMode.Exit then
             ns.KeybindMode.Exit()
+        end
+        if ns.Onboarding and ns.Onboarding.CloseForCombat then
+            ns.Onboarding.CloseForCombat()
         end
         if ns.UI and ns.UI.UpdateCombatIndicator then
             ns.UI.UpdateCombatIndicator(true)
@@ -917,6 +934,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
             and ns.DispelGrid and ns.DispelGrid.RebuildRoster
         then
             ns.DispelGrid.RebuildRoster()
+        end
+        if event == "PLAYER_ENTERING_WORLD" and ns.Onboarding and ns.Onboarding.TryAutoOpen then
+            ns.Onboarding.TryAutoOpen()
         end
         ns.RequestRefresh(event)
     end

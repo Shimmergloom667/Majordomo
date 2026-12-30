@@ -74,6 +74,7 @@ local showWindowToggle = nil
 local lockWindowToggle = nil
 local minimapToggle = nil
 local resetPosBtn = nil
+local openSetupBtn = nil
 local showSoloToggle = nil
 local showGroupToggle = nil
 local hideInCombatToggle = nil
@@ -1266,6 +1267,16 @@ local function BuildGeneralPage(parent)
         end
     end)
     resetPosBtn:SetPoint("TOPLEFT", winCard.body, "TOPLEFT", 0, wy)
+
+    openSetupBtn = ns.Theme.CreateThemedButton(winCard.body, 168, 22, L.BTN_OPEN_SETUP, function()
+        if ns.Onboarding and ns.Onboarding.Open then
+            if settingsFrame then
+                settingsFrame:Hide()
+            end
+            ns.Onboarding.Open(1)
+        end
+    end)
+    openSetupBtn:SetPoint("LEFT", resetPosBtn, "RIGHT", 10, 0)
     wy = wy - 24
 
     winCard:SetBodyHeight(math.abs(wy))
@@ -2763,6 +2774,7 @@ local function ApplySettingsTheme()
 
     local simpleBtns = {
         resetPosBtn,
+        openSetupBtn,
         resetLayoutBtn,
         testToastBtn,
         resetToastBtn,
