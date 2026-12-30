@@ -15,17 +15,11 @@ local CAPITAL_MAP_IDS = {
 }
 
 local FALLBACK_ICON_ID = 134400
-local TOAST_WIDTH = 340
-local TOAST_HEIGHT = 58
-local TOAST_FADE_IN = 0.18
-local TOAST_HOLD_DEFAULT = 4.2
-local TOAST_FADE_OUT = 0.70
 
 local initialized = false
 local eventsRegistered = false
 local merchantOpen = false
 local vendorButton = nil
-local toastFrame = nil
 local wasInCapital = false
 local lastStateByItem = {}
 local suppressCrossUntil = {}
@@ -296,193 +290,24 @@ function ReagentManager.IsInCapital()
 end
 
 -- =============================================================================
--- Majordomo Warning Toast & Screen / Chat Notification Dispatch
+-- Majordomo Warning Toast & Screen / Chat Notification Dispatch (via Core/Toast)
 -- =============================================================================
 
-local function SaveToastPosition()
-    local rdb = GetDB()
-    if not (toastFrame and rdb and rdb.toastPos) then
-        return
-    end
-    local point, _, relativePoint, x, y = toastFrame:GetPoint(1)
-    if point then
-        rdb.toastPos.point = point
-        rdb.toastPos.relativePoint = relativePoint or point
-        rdb.toastPos.x = math.floor((x or 0) + 0.5)
-        rdb.toastPos.y = math.floor((y or 0) + 0.5)
-    end
-end
-
-local function RestoreToastPosition()
-    local rdb = GetDB()
-    if not toastFrame then
-        return
-    end
-    local pos = (rdb and rdb.toastPos) or { point = "TOP", relativePoint = "TOP", x = 0, y = -180 }
-    toastFrame:ClearAllPoints()
-    toastFrame:SetPoint(pos.point or "TOP", UIParent, pos.relativePoint or "TOP", pos.x or 0, pos.y or -180)
-end
-
-local function ApplyToastTheme()
-    if not toastFrame then
-        return
-    end
-    local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette() or {
-        titleColor = { 0.95, 0.97, 1.0 },
-        textMuted = { 0.78, 0.82, 0.90 },
-    }
-    if ns.Theme and ns.Theme.ApplyBackdrop then
-        ns.Theme.ApplyBackdrop(toastFrame, { isPopup = true })
-    end
-    if toastFrame.titleFS then
-        toastFrame.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-        if ns.Theme and ns.Theme.ApplyFont then
-            ns.Theme.ApplyFont(toastFrame.titleFS, 12)
-        end
-    end
-    if toastFrame.msgFS then
-        toastFrame.msgFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
-        if ns.Theme and ns.Theme.ApplyFont then
-            ns.Theme.ApplyFont(toastFrame.msgFS, 11)
-        end
-    end
-end
-
-local function EnsureToastFrame()
-    if toastFrame then
-        return toastFrame
-    end
-    if type(CreateFrame) ~= "function" or not UIParent then
-        return nil
-    end
-
-    local frame = CreateFrame("Frame", "MajordomoReagentToastFrame", UIParent)
-    frame:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
-    frame:SetFrameStrata("HIGH")
-    frame:SetFrameLevel(25)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        self._mdDragging = true
-        self:StartMoving()
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        self._mdDragging = false
-        SaveToastPosition()
-    end)
-    frame:SetScript("OnEnter", function(self)
-        self._mdHovered = true
-        if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(L.TIP_TOAST_DRAG)
-            GameTooltip:Show()
-        end
-    end)
-    frame:SetScript("OnLeave", function(self)
-        self._mdHovered = false
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    frame:Hide()
-
-    local content = CreateFrame("Frame", nil, frame)
-    content:SetAllPoints(frame)
-    content:SetFrameLevel(frame:GetFrameLevel() + 5)
-
-    local accent = content:CreateTexture(nil, "ARTWORK")
-    accent:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -2)
-    accent:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 2, 2)
-    accent:SetWidth(4)
-    accent:SetColorTexture(0.95, 0.78, 0.30, 1.0)
-    frame.accent = accent
-
-    local icon = content:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(30, 30)
-    icon:SetPoint("LEFT", accent, "RIGHT", 9, 0)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:SetTexture(FALLBACK_ICON_ID)
-    frame.icon = icon
-
-    local titleFS = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    titleFS:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-    titleFS:SetPoint("TOPRIGHT", content, "TOPRIGHT", -10, -2)
-    titleFS:SetJustifyH("LEFT")
-    titleFS:SetWordWrap(false)
-    frame.titleFS = titleFS
-
-    local msgFS = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    msgFS:SetPoint("TOPLEFT", titleFS, "BOTTOMLEFT", 0, -2)
-    msgFS:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -10, 5)
-    msgFS:SetJustifyH("LEFT")
-    msgFS:SetJustifyV("TOP")
-    msgFS:SetWordWrap(true)
-    if msgFS.SetMaxLines then
-        msgFS:SetMaxLines(2)
-    end
-    frame.msgFS = msgFS
-
-    toastFrame = frame
-    RestoreToastPosition()
-    ApplyToastTheme()
-    return frame
-end
-
-local function ShowToast(title, message, iconID, severity, holdSeconds)
-    local frame = EnsureToastFrame()
-    if not frame then
-        return
-    end
-    local r, g, b = 0.95, 0.78, 0.30
-    if severity == "empty" then
-        r, g, b = 0.95, 0.38, 0.38
-    end
-    frame.accent:SetColorTexture(r, g, b, 1.0)
-    frame.icon:SetTexture(iconID or FALLBACK_ICON_ID)
-    frame.titleFS:SetText(title or L.REAGENT_TOAST_TITLE_LOW)
-    frame.titleFS:SetTextColor(r, g, b)
-    frame.msgFS:SetText(message or "")
-
-    local hold = holdSeconds or TOAST_HOLD_DEFAULT
-    frame._mdElapsed = 0
-    frame._mdHold = hold
-    frame:SetAlpha(0)
-    frame:Show()
-    frame:SetScript("OnUpdate", function(self, dt)
-        if self._mdDragging or self._mdHovered then
-            self:SetAlpha(1)
-            return
-        end
-        self._mdElapsed = (self._mdElapsed or 0) + (dt or 0)
-        local t = self._mdElapsed
-        if t < TOAST_FADE_IN then
-            self:SetAlpha(math.min(1, t / TOAST_FADE_IN))
-        elseif t < (TOAST_FADE_IN + self._mdHold) then
-            self:SetAlpha(1)
-        elseif t < (TOAST_FADE_IN + self._mdHold + TOAST_FADE_OUT) then
-            local fadeT = (t - TOAST_FADE_IN - self._mdHold) / TOAST_FADE_OUT
-            self:SetAlpha(math.max(0, 1 - fadeT))
-        else
-            self:SetAlpha(0)
-            self:SetScript("OnUpdate", nil)
-            self:Hide()
-        end
-    end)
-end
-
 function ReagentManager.RestoreToastPosition()
-    RestoreToastPosition()
+    if ns.Toast and ns.Toast.RestorePosition then
+        ns.Toast.RestorePosition()
+    end
 end
 
 function ReagentManager.ResetToastPosition()
+    if ns.Toast and ns.Toast.ResetPosition then
+        ns.Toast.ResetPosition(false)
+        return
+    end
     local rdb = GetDB()
     if rdb then
         rdb.toastPos = { point = "TOP", relativePoint = "TOP", x = 0, y = -180 }
     end
-    RestoreToastPosition()
     ns.Print(L.REAGENT_TOAST_RESET)
 end
 
@@ -492,18 +317,28 @@ function ReagentManager.EmitWarning(title, message, iconID, severity, holdSecond
         return
     end
 
+    if ns.Toast and ns.Toast.Emit then
+        ns.Toast.Emit({
+            title = title or L.REAGENT_TOAST_TITLE_LOW,
+            message = message,
+            iconID = iconID,
+            severity = severity or "warn",
+            holdSeconds = holdSeconds,
+            channel = rdb.notifyScreen or "toast",
+            chat = rdb.notifyChat and true or false,
+        })
+        return
+    end
+
+    -- Fallback when Core/Toast is not loaded (e.g. isolated unit tests).
     local isEmpty = (severity == "empty")
     local r, g, b = isEmpty and 1.0 or 0.95, isEmpty and 0.38 or 0.78, isEmpty and 0.38 or 0.30
-
     if rdb.notifyChat then
         local colorHex = isEmpty and "|cffff5555" or "|cffffcc44"
         ns.Print(colorHex .. tostring(message) .. "|r")
     end
-
     local mode = rdb.notifyScreen or "toast"
-    if mode == "toast" then
-        ShowToast(title, message, iconID, severity, holdSeconds)
-    elseif mode == "banner" then
+    if mode == "banner" then
         if RaidWarningUtil and type(RaidWarningUtil.AddMessage) == "function" then
             pcall(RaidWarningUtil.AddMessage, "[Majordomo] " .. tostring(message), { r = r, g = g, b = b }, 5)
         elseif type(RaidNotice_AddMessage) == "function" and RaidWarningFrame then
@@ -1173,7 +1008,6 @@ function ReagentManager.HandleSlashCommand(arg)
 end
 
 local function OnThemeChanged()
-    ApplyToastTheme()
     if vendorButton then
         PaintVendorButton(vendorButton)
     end

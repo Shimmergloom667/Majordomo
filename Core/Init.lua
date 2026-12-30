@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 11
+local DB_SCHEMA_VERSION = 12
 
 ns.modules = {}
 ns.activeModule = nil
@@ -283,6 +283,34 @@ local function InitSavedVariables()
     })
     if type(rdb.items) ~= "table" then
         rdb.items = {}
+    end
+    if type(db.alerts) ~= "table" then
+        db.alerts = {}
+    end
+    local adb = db.alerts
+    if adb.dispelEnabled == nil then
+        adb.dispelEnabled = true
+    end
+    if adb.dispelScope ~= "self" and adb.dispelScope ~= "group" then
+        adb.dispelScope = "group"
+    end
+    if adb.dispelChannel ~= "off" and adb.dispelChannel ~= "toast" and adb.dispelChannel ~= "banner" and adb.dispelChannel ~= "errors" then
+        adb.dispelChannel = "toast"
+    end
+    if adb.dispelChat == nil then
+        adb.dispelChat = false
+    end
+    if adb.dispelSound == nil then
+        adb.dispelSound = true
+    end
+    if adb.readyCheckEnabled == nil then
+        adb.readyCheckEnabled = true
+    end
+    if adb.readyCheckChannel ~= "off" and adb.readyCheckChannel ~= "toast" and adb.readyCheckChannel ~= "banner" and adb.readyCheckChannel ~= "errors" then
+        adb.readyCheckChannel = "toast"
+    end
+    if adb.readyCheckChat == nil then
+        adb.readyCheckChat = false
     end
     if db.onboardingCompleted == nil then
         db.onboardingCompleted = false
@@ -642,6 +670,13 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "readycheck" or cmd == "rc" then
+        if ns.ReadyCheck and ns.ReadyCheck.Run then
+            ns.ReadyCheck.Run(true)
+        end
+        return
+    end
+
     if cmd == "status" then
         local schema = (ns.db and ns.db.schemaVersion) or DB_SCHEMA_VERSION
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
@@ -723,8 +758,17 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.TradeManager and ns.TradeManager.Init then
             ns.TradeManager.Init()
         end
+        if ns.Toast and ns.Toast.Init then
+            ns.Toast.Init()
+        end
         if ns.ReagentManager and ns.ReagentManager.Init then
             ns.ReagentManager.Init()
+        end
+        if ns.ReadyCheck and ns.ReadyCheck.Init then
+            ns.ReadyCheck.Init()
+        end
+        if ns.DispelAlert and ns.DispelAlert.Init then
+            ns.DispelAlert.Init()
         end
         if ns.KeybindMode and ns.KeybindMode.Init then
             ns.KeybindMode.Init()
@@ -760,6 +804,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         self:RegisterEvent("UNIT_INVENTORY_CHANGED")
         self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+        self:RegisterEvent("READY_CHECK")
 
         if C_Timer and C_Timer.NewTicker then
             C_Timer.NewTicker(5, function()
@@ -796,7 +841,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         ns.RequestRefresh("PLAYER_REGEN_ENABLED")
     elseif event == "UNIT_AURA" then
         if IsRelevantAuraUnit(arg1) then
+            if ns.DispelAlert and ns.DispelAlert.HandleUnitAura then
+                ns.DispelAlert.HandleUnitAura(arg1)
+            end
             ScheduleAuraRefresh()
+        end
+    elseif event == "READY_CHECK" then
+        if ns.ReadyCheck and ns.ReadyCheck.Run then
+            ns.ReadyCheck.Run(false)
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if arg1 == "player" and ns.activeModule and type(ns.activeModule.OnPlayerSpellCast) == "function" then

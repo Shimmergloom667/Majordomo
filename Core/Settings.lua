@@ -129,6 +129,22 @@ local classControls = {} -- list of { spec, kind, widget, buttons, labelFS, info
 local visibleActionPills = {} -- list of { key, button, icon, labelFS }
 local visibleActionsHintFS = nil
 
+-- Alerts & Ready Check page widgets
+local dispelCapsFS = nil
+local dispelEnabledToggle = nil
+local dispelScopeLbl = nil
+local dispelScopeButtons = {}
+local dispelChannelLbl = nil
+local dispelChannelButtons = {}
+local dispelSoundToggle = nil
+local dispelChatToggle = nil
+local testDispelBtn = nil
+local readyCheckEnabledToggle = nil
+local readyCheckChannelLbl = nil
+local readyCheckChannelButtons = {}
+local readyCheckChatToggle = nil
+local testReadyCheckBtn = nil
+
 -- Profiles page widgets
 local includePosToggle = nil
 local profileExportBtn = nil
@@ -1858,6 +1874,157 @@ local function BuildReagentsPage(parent)
     pageHeights.reagents = math.abs(y) + reagentItemsCard:GetHeight() + 16
 end
 
+local function BuildAlertsPage(parent)
+    local y = -12
+    local screenSpecs = {
+        { id = "off", label = L.NOTIFY_SCREEN_OFF },
+        { id = "toast", label = L.NOTIFY_SCREEN_TOAST },
+        { id = "banner", label = L.NOTIFY_SCREEN_BANNER },
+        { id = "errors", label = L.NOTIFY_SCREEN_ERRORS },
+    }
+    local sBtnW = 105
+    local sBtnGap = 8
+
+    -- Card 1: Dispel & Cleansing Alerts
+    local dispelCard = AddSectionCard(parent, L.SETTINGS_CARD_DISPEL)
+    dispelCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    testDispelBtn = ns.Theme.CreateThemedButton(dispelCard, 56, 18, L.BTN_TEST_TOAST, function()
+        if ns.DispelAlert and ns.DispelAlert.ShowTestAlert then
+            ns.DispelAlert.ShowTestAlert()
+        end
+    end)
+    testDispelBtn:SetPoint("TOPRIGHT", dispelCard, "TOPRIGHT", -8, -4)
+
+    local dy = 0
+    dispelCapsFS = dispelCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dispelCapsFS:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy)
+    dispelCapsFS:SetPoint("TOPRIGHT", dispelCard.body, "TOPRIGHT", 0, dy)
+    dispelCapsFS:SetJustifyH("LEFT")
+    dispelCapsFS:SetText("")
+    dy = dy - 22
+
+    dispelEnabledToggle = AddToggle(dispelCard.body, L.CHK_DISPEL_ENABLED, function(_, checked)
+        if ns.db and ns.db.alerts then
+            ns.db.alerts.dispelEnabled = checked and true or false
+            Settings.Refresh()
+        end
+    end)
+    dispelEnabledToggle:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy)
+    dy = dy - 28
+
+    dispelScopeLbl = dispelCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dispelScopeLbl:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy - 3)
+    dispelScopeLbl:SetText(L.SETTINGS_DISPEL_SCOPE)
+    dy = dy - 22
+
+    local scopeSpecs = {
+        { id = "self", label = L.DISPEL_SCOPE_SELF },
+        { id = "group", label = L.DISPEL_SCOPE_GROUP },
+    }
+    local scW = 217
+    for i = 1, #scopeSpecs do
+        local spec = scopeSpecs[i]
+        local b = ns.Theme.CreateThemedButton(dispelCard.body, scW, 22, spec.label, function()
+            if ns.db and ns.db.alerts then
+                ns.db.alerts.dispelScope = spec.id
+                Settings.Refresh()
+            end
+        end)
+        b:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", (i - 1) * (scW + 10), dy)
+        dispelScopeButtons[spec.id] = b
+    end
+    dy = dy - 32
+
+    dispelChannelLbl = dispelCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dispelChannelLbl:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy - 3)
+    dispelChannelLbl:SetText(L.SETTINGS_ALERT_CHANNEL)
+    dy = dy - 22
+
+    for i = 1, #screenSpecs do
+        local spec = screenSpecs[i]
+        local b = ns.Theme.CreateThemedButton(dispelCard.body, sBtnW, 22, spec.label, function()
+            if ns.db and ns.db.alerts then
+                ns.db.alerts.dispelChannel = spec.id
+                Settings.Refresh()
+            end
+        end)
+        b:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", (i - 1) * (sBtnW + sBtnGap), dy)
+        dispelChannelButtons[spec.id] = b
+    end
+    dy = dy - 32
+
+    dispelSoundToggle = AddToggle(dispelCard.body, L.CHK_DISPEL_SOUND, function(_, checked)
+        if ns.db and ns.db.alerts then
+            ns.db.alerts.dispelSound = checked and true or false
+        end
+    end)
+    dispelSoundToggle:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy)
+    dy = dy - 28
+
+    dispelChatToggle = AddToggle(dispelCard.body, L.CHK_DISPEL_CHAT, function(_, checked)
+        if ns.db and ns.db.alerts then
+            ns.db.alerts.dispelChat = checked and true or false
+        end
+    end)
+    dispelChatToggle:SetPoint("TOPLEFT", dispelCard.body, "TOPLEFT", 0, dy)
+    dy = dy - 26
+
+    dispelCard:SetBodyHeight(math.abs(dy))
+    y = y - dispelCard:GetHeight() - 12
+
+    -- Card 2: Ready-Check Guard
+    local rcCard = AddSectionCard(parent, L.SETTINGS_CARD_READYCHECK)
+    rcCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    testReadyCheckBtn = ns.Theme.CreateThemedButton(rcCard, 56, 18, L.BTN_TEST_TOAST, function()
+        if ns.ReadyCheck and ns.ReadyCheck.Run then
+            ns.ReadyCheck.Run(true)
+        end
+    end)
+    testReadyCheckBtn:SetPoint("TOPRIGHT", rcCard, "TOPRIGHT", -8, -4)
+
+    local ry = 0
+    readyCheckEnabledToggle = AddToggle(rcCard.body, L.CHK_READYCHECK_ENABLED, function(_, checked)
+        if ns.db and ns.db.alerts then
+            ns.db.alerts.readyCheckEnabled = checked and true or false
+            Settings.Refresh()
+        end
+    end)
+    readyCheckEnabledToggle:SetPoint("TOPLEFT", rcCard.body, "TOPLEFT", 0, ry)
+    ry = ry - 28
+
+    readyCheckChannelLbl = rcCard.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    readyCheckChannelLbl:SetPoint("TOPLEFT", rcCard.body, "TOPLEFT", 0, ry - 3)
+    readyCheckChannelLbl:SetText(L.SETTINGS_ALERT_CHANNEL)
+    ry = ry - 22
+
+    for i = 1, #screenSpecs do
+        local spec = screenSpecs[i]
+        local b = ns.Theme.CreateThemedButton(rcCard.body, sBtnW, 22, spec.label, function()
+            if ns.db and ns.db.alerts then
+                ns.db.alerts.readyCheckChannel = spec.id
+                Settings.Refresh()
+            end
+        end)
+        b:SetPoint("TOPLEFT", rcCard.body, "TOPLEFT", (i - 1) * (sBtnW + sBtnGap), ry)
+        readyCheckChannelButtons[spec.id] = b
+    end
+    ry = ry - 32
+
+    readyCheckChatToggle = AddToggle(rcCard.body, L.CHK_READYCHECK_CHAT, function(_, checked)
+        if ns.db and ns.db.alerts then
+            ns.db.alerts.readyCheckChat = checked and true or false
+        end
+    end)
+    readyCheckChatToggle:SetPoint("TOPLEFT", rcCard.body, "TOPLEFT", 0, ry)
+    ry = ry - 26
+
+    rcCard:SetBodyHeight(math.abs(ry))
+    y = y - rcCard:GetHeight() - 16
+    pageHeights.alerts = math.abs(y)
+end
+
 local function BuildClassPage(parent)
     if not ns.activeModule then
         pageHeights.class = 80
@@ -2382,6 +2549,19 @@ local function ResetCurrentPage()
         end
         ns.RequestRefresh("REAGENT_RESET")
         ns.Print(L.SETTINGS_PAGE_RESET_DONE)
+    elseif activeCategory == "alerts" then
+        if ns.db and ns.db.alerts then
+            local adb = ns.db.alerts
+            adb.dispelEnabled = true
+            adb.dispelScope = "group"
+            adb.dispelChannel = "toast"
+            adb.dispelChat = false
+            adb.dispelSound = true
+            adb.readyCheckEnabled = true
+            adb.readyCheckChannel = "toast"
+            adb.readyCheckChat = false
+        end
+        ns.Print(L.SETTINGS_PAGE_RESET_DONE)
     elseif activeCategory == "class" then
         if ns.db and type(ns.db.hiddenActions) == "table" and ns.activeModule and ns.activeModule.id then
             ns.db.hiddenActions[ns.activeModule.id] = {}
@@ -2504,6 +2684,8 @@ local function ApplySettingsTheme()
         resetLayoutBtn,
         testToastBtn,
         resetToastBtn,
+        testDispelBtn,
+        testReadyCheckBtn,
         quickResetPageBtn,
         profileExportBtn,
         profileImportBtn,
@@ -2515,7 +2697,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl }
+    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl, dispelScopeLbl, dispelChannelLbl, readyCheckChannelLbl }
     for i = 1, #textLabels do
         if textLabels[i] then
             textLabels[i]:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
@@ -2523,7 +2705,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS, visibleActionsHintFS }
+    local mutedLabels = { threshHintFS, shortcutsFS, reagentEmptyFS, profileHintFS, previewSubFS, previewMetaFS, visibleActionsHintFS, dispelCapsFS }
     for i = 1, #mutedLabels do
         if mutedLabels[i] then
             mutedLabels[i]:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
@@ -2739,6 +2921,43 @@ function Settings.Refresh()
     -- Reagents page state
     RefreshReagentsPage()
 
+    -- Alerts & Ready Check page state
+    local adb = ns.db and ns.db.alerts
+    if dispelCapsFS then
+        local capSummary = (ns.DispelAlert and ns.DispelAlert.GetCapabilitiesSummary)
+            and ns.DispelAlert.GetCapabilitiesSummary() or L.DISPEL_CAPS_NONE
+        dispelCapsFS:SetText(string.format(L.DISPEL_CAPS_LABEL, capSummary))
+    end
+    if adb then
+        if dispelEnabledToggle then
+            dispelEnabledToggle:SetChecked(adb.dispelEnabled ~= false)
+        end
+        local dScope = adb.dispelScope or "group"
+        for id, btn in pairs(dispelScopeButtons) do
+            ns.Theme.PaintThemedButton(btn, dScope == id, false)
+        end
+        local dChan = adb.dispelChannel or "toast"
+        for id, btn in pairs(dispelChannelButtons) do
+            ns.Theme.PaintThemedButton(btn, dChan == id, false)
+        end
+        if dispelSoundToggle then
+            dispelSoundToggle:SetChecked(adb.dispelSound ~= false)
+        end
+        if dispelChatToggle then
+            dispelChatToggle:SetChecked(adb.dispelChat and true or false)
+        end
+        if readyCheckEnabledToggle then
+            readyCheckEnabledToggle:SetChecked(adb.readyCheckEnabled ~= false)
+        end
+        local rcChan = adb.readyCheckChannel or "toast"
+        for id, btn in pairs(readyCheckChannelButtons) do
+            ns.Theme.PaintThemedButton(btn, rcChan == id, false)
+        end
+        if readyCheckChatToggle then
+            readyCheckChatToggle:SetChecked(adb.readyCheckChat and true or false)
+        end
+    end
+
     -- Class page state
     local modId = ns.activeModule and ns.activeModule.id
     for i = 1, #visibleActionPills do
@@ -2889,8 +3108,9 @@ local function EnsureSettingsFrame()
         { id = "general", label = L.SETTINGS_NAV_GENERAL },
         { id = "appearance", label = L.SETTINGS_NAV_APPEARANCE },
         { id = "reagents", label = L.SETTINGS_NAV_REAGENTS },
+        { id = "alerts", label = L.SETTINGS_NAV_ALERTS },
     }
-    if ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function" then
+    if ns.activeModule then
         navSpecs[#navSpecs + 1] = {
             id = "class",
             label = ns.activeModule.displayName or L.SETTINGS_NAV_CLASS,
@@ -2976,8 +3196,8 @@ local function EnsureSettingsFrame()
     scrollThumb:Hide()
 
     -- Create page containers
-    local pageIds = { "general", "appearance", "reagents", "profiles" }
-    if ns.activeModule and type(ns.activeModule.GetSettingsControls) == "function" then
+    local pageIds = { "general", "appearance", "reagents", "alerts", "profiles" }
+    if ns.activeModule then
         pageIds[#pageIds + 1] = "class"
     end
     for i = 1, #pageIds do
@@ -2993,6 +3213,7 @@ local function EnsureSettingsFrame()
     BuildGeneralPage(pages.general)
     BuildAppearancePage(pages.appearance)
     BuildReagentsPage(pages.reagents)
+    BuildAlertsPage(pages.alerts)
     if pages.class then
         BuildClassPage(pages.class)
     end

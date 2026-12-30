@@ -104,12 +104,22 @@ function WowMock.New(opts)
         modules = {},
         activeModule = nil,
         db = {
-            schemaVersion = 11,
+            schemaVersion = 12,
             buffRefreshThreshold = 300,
             enabledModules = {},
             moduleConfig = {},
             hiddenActions = {},
             keybinds = {},
+            alerts = {
+                dispelEnabled = true,
+                dispelScope = "group",
+                dispelChannel = "toast",
+                dispelChat = false,
+                dispelSound = true,
+                readyCheckEnabled = true,
+                readyCheckChannel = "toast",
+                readyCheckChat = false,
+            },
             reagents = {
                 autoBuy = false,
                 showVendorButton = true,

@@ -20,7 +20,10 @@ Core\ActionUtil.lua
 Core\SecureButtons.lua
 Core\FlyoutMenu.lua
 Core\TradeManager.lua
+Core\Toast.lua
 Core\ReagentManager.lua
+Core\ReadyCheck.lua
+Core\DispelAlert.lua
 Core\ProfileUtil.lua
 Core\KeybindMode.lua
 Core\LayoutMode.lua

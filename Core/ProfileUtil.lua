@@ -13,6 +13,7 @@ local VALID_DIR_UD = { up = true, down = true }
 local VALID_ORIENT = { horizontal = true, vertical = true }
 local VALID_SCREEN = { off = true, toast = true, banner = true, errors = true }
 local VALID_PARTY_DOTS = { off = true, all = true, missing = true }
+local VALID_DISPEL_SCOPE = { self = true, group = true }
 local VALID_POINTS = {
     TOPLEFT = true, TOP = true, TOPRIGHT = true,
     LEFT = true, CENTER = true, RIGHT = true,
@@ -174,11 +175,24 @@ function ProfileUtil.BuildSnapshot(db, opts)
         end
     end
 
+    local adb = type(db.alerts) == "table" and db.alerts or {}
+    local alertsSnap = {
+        dispelEnabled = adb.dispelEnabled ~= false,
+        dispelScope = VALID_DISPEL_SCOPE[adb.dispelScope] and adb.dispelScope or "group",
+        dispelChannel = VALID_SCREEN[adb.dispelChannel] and adb.dispelChannel or "toast",
+        dispelChat = adb.dispelChat and true or false,
+        dispelSound = adb.dispelSound ~= false,
+        readyCheckEnabled = adb.readyCheckEnabled ~= false,
+        readyCheckChannel = VALID_SCREEN[adb.readyCheckChannel] and adb.readyCheckChannel or "toast",
+        readyCheckChat = adb.readyCheckChat and true or false,
+    }
+
     return {
         v = FORMAT_VERSION,
         ui = uiSnap,
         buffRefreshThreshold = threshold,
         reagents = reagentsSnap,
+        alerts = alertsSnap,
         hiddenActions = hiddenSnap,
         keybinds = bindsSnap,
     }
@@ -395,6 +409,38 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
             if tp then
                 rdb.toastPos = tp
             end
+        end
+    end
+
+    if type(data.alerts) == "table" then
+        if type(db.alerts) ~= "table" then
+            db.alerts = {}
+        end
+        local adb = db.alerts
+        local srcA = data.alerts
+        if type(srcA.dispelEnabled) == "boolean" then
+            adb.dispelEnabled = srcA.dispelEnabled
+        end
+        if VALID_DISPEL_SCOPE[srcA.dispelScope] then
+            adb.dispelScope = srcA.dispelScope
+        end
+        if VALID_SCREEN[srcA.dispelChannel] then
+            adb.dispelChannel = srcA.dispelChannel
+        end
+        if type(srcA.dispelChat) == "boolean" then
+            adb.dispelChat = srcA.dispelChat
+        end
+        if type(srcA.dispelSound) == "boolean" then
+            adb.dispelSound = srcA.dispelSound
+        end
+        if type(srcA.readyCheckEnabled) == "boolean" then
+            adb.readyCheckEnabled = srcA.readyCheckEnabled
+        end
+        if VALID_SCREEN[srcA.readyCheckChannel] then
+            adb.readyCheckChannel = srcA.readyCheckChannel
+        end
+        if type(srcA.readyCheckChat) == "boolean" then
+            adb.readyCheckChat = srcA.readyCheckChat
         end
     end
 
