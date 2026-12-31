@@ -47,36 +47,45 @@ function ReadyCheck.CollectIssues(core)
             end
         end
 
-        -- 2. Generic check of active module's visible descriptors in warn/alert state
-        if type(mod.GetActionDescriptors) == "function" then
-            local ok, descs = pcall(mod.GetActionDescriptors, core)
-            if ok and type(descs) == "table" then
-                local modId = mod.id
-                for i = 1, #descs do
-                    local d = descs[i]
-                    local userHidden = (d and modId and core.UI and core.UI.IsActionHidden)
-                        and core.UI.IsActionHidden(modId, d.key) or false
-                    if d and d.visible ~= false and not userHidden
-                        and (d.borderState == "alert" or d.borderState == "warn")
-                    then
-                        local iconID = d.iconTexture
-                        if not iconID and core.SpellUtil and core.SpellUtil.GetSpellMeta then
-                            local meta = core.SpellUtil.GetSpellMeta(d.spellID or d.iconSpellID)
-                            iconID = meta and meta.iconID
-                        end
-                        local lbl = d.label or d.key
-                        local st = d.statusText
-                        local line = (type(st) == "string" and st ~= "")
-                            and string.format("%s (%s)", lbl, st)
-                            or lbl
-                        PushIssue("action:" .. tostring(d.key), line, d.borderState, iconID)
+        -- 2. Generic check of active module + core descriptors in warn/alert state
+        local descs = nil
+        if core.UI and type(core.UI.GetAllActionDescriptors) == "function" then
+            local ok, list = pcall(core.UI.GetAllActionDescriptors)
+            if ok and type(list) == "table" then
+                descs = list
+            end
+        elseif type(mod.GetActionDescriptors) == "function" then
+            local ok, list = pcall(mod.GetActionDescriptors, core)
+            if ok and type(list) == "table" then
+                descs = list
+            end
+        end
+        if type(descs) == "table" then
+            local modId = mod.id
+            for i = 1, #descs do
+                local d = descs[i]
+                local userHidden = (d and modId and core.UI and core.UI.IsActionHidden)
+                    and core.UI.IsActionHidden(modId, d.key) or false
+                if d and d.visible ~= false and not userHidden
+                    and (d.borderState == "alert" or d.borderState == "warn")
+                then
+                    local iconID = d.iconTexture
+                    if not iconID and core.SpellUtil and core.SpellUtil.GetSpellMeta then
+                        local meta = core.SpellUtil.GetSpellMeta(d.spellID or d.iconSpellID)
+                        iconID = meta and meta.iconID
                     end
+                    local lbl = d.label or d.key
+                    local st = d.statusText
+                    local line = (type(st) == "string" and st ~= "")
+                        and string.format("%s (%s)", lbl, st)
+                        or lbl
+                    PushIssue("action:" .. tostring(d.key), line, d.borderState, iconID)
                 end
             end
         end
     end
 
-    -- 3. Active reagent stock check (empty or low)
+    -- 3. Active reagent & supply stock check (empty or low)
     if core.ReagentManager and type(core.ReagentManager.GetActiveSpecs) == "function"
         and type(core.ReagentManager.EvaluateSpec) == "function"
     then
@@ -87,6 +96,16 @@ function ReadyCheck.CollectIssues(core)
                 local sev = (ev.state == "empty") and "alert" or "warn"
                 local line = string.format("%s (%d/%d)", ev.name, ev.count, ev.target)
                 PushIssue("reagent:" .. tostring(ev.itemID), line, sev, ev.iconID)
+            end
+        end
+
+        -- 4. Durability check (optional, enabled by default)
+        local rdb = core.db and core.db.reagents
+        if (not rdb or rdb.warnDurability ~= false) and type(core.ReagentManager.GetDurabilityStatus) == "function" then
+            local dur = core.ReagentManager.GetDurabilityStatus()
+            if dur and dur.isLow then
+                local sev = (dur.minPct <= 10) and "alert" or "warn"
+                PushIssue("durability", string.format(L.READYCHECK_DURABILITY_LOW, dur.minPct), sev, 136241)
             end
         end
     end

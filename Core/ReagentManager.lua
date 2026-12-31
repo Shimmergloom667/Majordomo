@@ -85,35 +85,100 @@ function ReagentManager.GetItemMeta(itemID, fallbackLabel, fallbackStackSize)
 end
 
 function ReagentManager.GetActiveSpecs()
-    if not (ns.activeModule and type(ns.activeModule.GetReagentSpecs) == "function") then
-        return {}
-    end
-    local ok, specs = pcall(ns.activeModule.GetReagentSpecs, ns)
-    if not ok or type(specs) ~= "table" then
-        return {}
-    end
     local result = {}
-    for i = 1, #specs do
-        local s = specs[i]
-        if type(s) == "table" and type(s.itemID) == "number" and s.learned then
+    local seen = {}
+
+    local function PushSpec(s, defaultSource)
+        if type(s) == "table" and type(s.itemID) == "number" and s.itemID > 0 and s.learned ~= false and not seen[s.itemID] then
+            seen[s.itemID] = true
+            if not s.source then
+                s.source = defaultSource
+            end
             result[#result + 1] = s
         end
     end
+
+    -- 1. Active class module reagent specs
+    if ns.activeModule and type(ns.activeModule.GetReagentSpecs) == "function" then
+        local ok, specs = pcall(ns.activeModule.GetReagentSpecs, ns)
+        if ok and type(specs) == "table" then
+            for i = 1, #specs do
+                PushSpec(specs[i], "class")
+            end
+        end
+    end
+
+    -- 2. Smart ammo specs (Warrior, Rogue, Hunter — auto-silent when no ammo-using weapon)
+    if ns.AmmoTracker and type(ns.AmmoTracker.GetSpecs) == "function" then
+        local okA, ammoSpecs = pcall(ns.AmmoTracker.GetSpecs)
+        if okA and type(ammoSpecs) == "table" then
+            for i = 1, #ammoSpecs do
+                PushSpec(ammoSpecs[i], "ammo")
+            end
+        end
+    end
+
+    -- 2b. Active weapon enhancement stone/oil (all classes)
+    if ns.WeaponEnhancement and type(ns.WeaponEnhancement.GetSpecs) == "function" then
+        local okW, enhSpecs = pcall(ns.WeaponEnhancement.GetSpecs)
+        if okW and type(enhSpecs) == "table" then
+            for i = 1, #enhSpecs do
+                PushSpec(enhSpecs[i], "weapon")
+            end
+        end
+    end
+
+    -- 3. User-defined custom supply / raid consumable items
+    local rdb = GetDB()
+    if rdb and type(rdb.customItems) == "table" then
+        for i = 1, #rdb.customItems do
+            local ci = rdb.customItems[i]
+            if type(ci) == "table" and type(ci.itemID) == "number" and ci.itemID > 0 then
+                local meta = ReagentManager.GetItemMeta(ci.itemID, ci.label, ci.stackSize or 20)
+                PushSpec({
+                    itemID = ci.itemID,
+                    label = ci.label or meta.name,
+                    stackSize = meta.stackSize,
+                    defaultLow = ci.low or 5,
+                    defaultTarget = ci.target or math.min(20, meta.stackSize or 20),
+                    maxLimit = (meta.stackSize and meta.stackSize >= 100) and 4000 or 999,
+                    learned = true,
+                    source = "custom",
+                    category = ci.category or "consumable",
+                }, "custom")
+            end
+        end
+    end
+
     return result
+end
+
+local function GetSpecMaxLimit(spec)
+    if type(spec) == "table" then
+        if type(spec.maxLimit) == "number" and spec.maxLimit > 0 then
+            return spec.maxLimit
+        end
+        if spec.source == "ammo" then
+            return 4000
+        end
+    end
+    return 999
 end
 
 function ReagentManager.GetItemConfig(spec)
     local rdb = GetDB()
     local saved = rdb and rdb.items and rdb.items[spec.itemID]
+    local maxLimit = GetSpecMaxLimit(spec)
     local low = (saved and type(saved.low) == "number") and saved.low or (spec.defaultLow or 0)
     local target = (saved and type(saved.target) == "number") and saved.target or (spec.defaultTarget or 0)
     return {
-        low = math.max(0, math.min(999, math.floor(low))),
-        target = math.max(0, math.min(999, math.floor(target))),
+        low = math.max(0, math.min(maxLimit, math.floor(low))),
+        target = math.max(0, math.min(maxLimit, math.floor(target))),
+        maxLimit = maxLimit,
     }
 end
 
-function ReagentManager.SetItemConfig(itemID, low, target)
+function ReagentManager.SetItemConfig(itemID, low, target, maxLimit)
     local rdb = GetDB()
     if not rdb or type(itemID) ~= "number" then
         return
@@ -126,13 +191,201 @@ function ReagentManager.SetItemConfig(itemID, low, target)
         entry = {}
         rdb.items[itemID] = entry
     end
+    local limit = (type(maxLimit) == "number" and maxLimit > 0) and maxLimit or 4000
+    -- Preserve historical 999 cap unless item is high-stack/ammo (>999 requested or explicit limit)
+    if maxLimit == nil then
+        local isHighStack = false
+        if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+            local okI, _, _, _, _, _, cId = pcall(C_Item.GetItemInfoInstant, itemID)
+            if okI and cId == 6 then
+                isHighStack = true
+            end
+        end
+        limit = isHighStack and 4000 or 999
+    end
     if type(low) == "number" then
-        entry.low = math.max(0, math.min(999, math.floor(low + 0.5)))
+        entry.low = math.max(0, math.min(limit, math.floor(low + 0.5)))
     end
     if type(target) == "number" then
-        entry.target = math.max(0, math.min(999, math.floor(target + 0.5)))
+        entry.target = math.max(0, math.min(limit, math.floor(target + 0.5)))
     end
     ns.RequestRefresh("REAGENT_CONFIG")
+end
+
+-- =============================================================================
+-- Custom Supplies (Raid Consumables / Buff Food / Stones)
+-- =============================================================================
+
+function ReagentManager.GetCustomItems()
+    local rdb = GetDB()
+    if not (rdb and type(rdb.customItems) == "table") then
+        return {}
+    end
+    return rdb.customItems
+end
+
+function ReagentManager.AddCustomItem(itemID, category, low, target)
+    local rdb = GetDB()
+    if not rdb or type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    if type(rdb.customItems) ~= "table" then
+        rdb.customItems = {}
+    end
+    local meta = ReagentManager.GetItemMeta(itemID, nil, 20)
+    local stack = math.max(1, meta.stackSize or 20)
+    local defTarget = (type(target) == "number" and target >= 0) and math.floor(target) or math.min(20, stack)
+    local defLow = (type(low) == "number" and low >= 0) and math.floor(low) or math.max(1, math.floor(defTarget * 0.25))
+
+    local cat = category
+    if not cat then
+        local okInst, _, _, _, _, _, cId, scId = pcall(C_Item and C_Item.GetItemInfoInstant or function() end, itemID)
+        if okInst and cId == 0 and scId == 5 then
+            cat = "food"
+        elseif okInst and cId == 0 and scId == 8 then
+            cat = "weapon"
+        else
+            cat = "consumable"
+        end
+    end
+
+    for i = 1, #rdb.customItems do
+        local existing = rdb.customItems[i]
+        if type(existing) == "table" and existing.itemID == itemID then
+            existing.category = cat
+            existing.label = meta.name
+            existing.low = defLow
+            existing.target = defTarget
+            ReagentManager.SetItemConfig(itemID, defLow, defTarget, (stack >= 100) and 4000 or 999)
+            return true
+        end
+    end
+
+    rdb.customItems[#rdb.customItems + 1] = {
+        itemID = itemID,
+        label = meta.name,
+        category = cat,
+        low = defLow,
+        target = defTarget,
+    }
+    ReagentManager.SetItemConfig(itemID, defLow, defTarget, (stack >= 100) and 4000 or 999)
+    return true
+end
+
+function ReagentManager.RemoveCustomItem(itemID)
+    local rdb = GetDB()
+    if not (rdb and type(rdb.customItems) == "table") or type(itemID) ~= "number" then
+        return false
+    end
+    for i = #rdb.customItems, 1, -1 do
+        local ci = rdb.customItems[i]
+        if type(ci) == "table" and ci.itemID == itemID then
+            table.remove(rdb.customItems, i)
+            ns.RequestRefresh("REAGENT_CONFIG")
+            return true
+        end
+    end
+    return false
+end
+
+function ReagentManager.AddCursorItem(category)
+    if type(GetCursorInfo) ~= "function" then
+        return false
+    end
+    local infoType, itemID = GetCursorInfo()
+    if infoType == "item" and type(itemID) == "number" and itemID > 0 then
+        if type(ClearCursor) == "function" then
+            pcall(ClearCursor)
+        end
+        local ok = ReagentManager.AddCustomItem(itemID, category)
+        if ok then
+            local meta = ReagentManager.GetItemMeta(itemID)
+            ns.Print(string.format(L.REAGENT_CUSTOM_ADDED, meta.name))
+        end
+        return ok
+    end
+    return false
+end
+
+-- =============================================================================
+-- Durability & Optional Vendor Auto-Repair
+-- =============================================================================
+
+function ReagentManager.GetDurabilityStatus()
+    local rdb = GetDB()
+    local threshold = (rdb and type(rdb.durabilityThreshold) == "number") and rdb.durabilityThreshold or 30
+    local minPct, curSum, maxSum, damagedSlots = 100, 0, 0, 0
+    if type(GetInventoryItemDurability) == "function" then
+        for slot = 1, 18 do
+            local ok, cur, maxVal = pcall(GetInventoryItemDurability, slot)
+            if ok and type(cur) == "number" and type(maxVal) == "number" and maxVal > 0
+                and not (ns.IsSecret and (ns.IsSecret(cur) or ns.IsSecret(maxVal)))
+            then
+                curSum = curSum + cur
+                maxSum = maxSum + maxVal
+                local pct = (cur / maxVal) * 100
+                if pct < minPct then
+                    minPct = pct
+                end
+                if cur < maxVal then
+                    damagedSlots = damagedSlots + 1
+                end
+            end
+        end
+    end
+    local avgPct = (maxSum > 0) and ((curSum / maxSum) * 100) or 100
+    return {
+        minPct = math.floor(minPct + 0.5),
+        avgPct = math.floor(avgPct + 0.5),
+        damagedSlots = damagedSlots,
+        threshold = threshold,
+        isLow = (maxSum > 0) and (minPct <= threshold),
+    }
+end
+
+function ReagentManager.ExecuteMerchantRepair(isAuto)
+    if ns.IsInCombat and ns.IsInCombat() then
+        return false
+    end
+    local rdb = GetDB()
+    if isAuto then
+        if not (rdb and rdb.autoRepair) then
+            return false
+        end
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            return false
+        end
+    end
+    if type(CanMerchantRepair) ~= "function" or type(RepairAllItems) ~= "function" then
+        return false
+    end
+    local okCan, canRep = pcall(CanMerchantRepair)
+    if not (okCan and canRep) then
+        return false
+    end
+    local cost = 0
+    local needRepair = true
+    if type(GetRepairAllCost) == "function" then
+        local okCost, cVal, needs = pcall(GetRepairAllCost)
+        if okCost then
+            cost = (type(cVal) == "number") and cVal or 0
+            needRepair = needs and true or false
+        end
+    end
+    if (not needRepair) or cost <= 0 then
+        return false
+    end
+    local money = (type(GetMoney) == "function" and GetMoney()) or 0
+    if money < cost then
+        ns.Print(L.REPAIR_NO_GOLD)
+        return false
+    end
+    local okRep = pcall(RepairAllItems)
+    if okRep then
+        ns.Print(string.format(L.REPAIR_DONE_MSG, ReagentManager.FormatMoney(cost)))
+        return true
+    end
+    return false
 end
 
 function ReagentManager.EvaluateSpec(spec)
@@ -572,6 +825,9 @@ function ReagentManager.BuildMerchantPlan()
 
     local remainingMoney = SafePlayerMoney()
     local remainingFreeSlots = SafeFreeBagSlots()
+    local quiverConsumedArrows = 0
+    local quiverConsumedBullets = 0
+    local normalConsumed = 0
 
     for i = 1, #specs do
         local spec = specs[i]
@@ -609,8 +865,24 @@ function ReagentManager.BuildMerchantPlan()
                     end
                 end
 
+                local itemFreeSlots = remainingFreeSlots
+                local usedDetailedBags = false
+                if ns.AmmoTracker and type(ns.AmmoTracker.GetFreeSlotsForItem) == "function" then
+                    local detailed = ns.AmmoTracker.GetFreeSlotsForItem(spec.itemID)
+                    if type(detailed) == "number" then
+                        usedDetailedBags = true
+                        local spent = normalConsumed
+                        if spec.ammoSubClass == 2 then
+                            spent = spent + quiverConsumedArrows
+                        elseif spec.ammoSubClass == 3 then
+                            spent = spent + quiverConsumedBullets
+                        end
+                        itemFreeSlots = math.max(0, detailed - spent)
+                    end
+                end
+
                 local partialFreeUnits = (owned > 0) and ((bagStackMax - (owned % bagStackMax)) % bagStackMax) or 0
-                local maxUnitsForBags = partialFreeUnits + (remainingFreeSlots * bagStackMax)
+                local maxUnitsForBags = partialFreeUnits + (itemFreeSlots * bagStackMax)
                 local maxPacksForBags = math.floor(maxUnitsForBags / pack)
                 if packsAllowed > maxPacksForBags then
                     packsAllowed = maxPacksForBags
@@ -639,6 +911,15 @@ function ReagentManager.BuildMerchantPlan()
                     remainingMoney = remainingMoney - entryCost
                     local unitsBeyondPartial = math.max(0, unitsToBuy - partialFreeUnits)
                     local slotsConsumed = math.ceil(unitsBeyondPartial / bagStackMax)
+                    if usedDetailedBags then
+                        if spec.ammoSubClass == 2 then
+                            quiverConsumedArrows = quiverConsumedArrows + slotsConsumed
+                        elseif spec.ammoSubClass == 3 then
+                            quiverConsumedBullets = quiverConsumedBullets + slotsConsumed
+                        else
+                            normalConsumed = normalConsumed + slotsConsumed
+                        end
+                    end
                     remainingFreeSlots = math.max(0, remainingFreeSlots - slotsConsumed)
 
                     plan.entries[#plan.entries + 1] = matchedRecord
@@ -1012,6 +1293,25 @@ function ReagentManager.HandleSlashCommand(arg)
         ReagentManager.ResetToastPosition()
         return
     end
+    local addIdStr, addTargetStr, addLowStr = string.match(sub, "^add%s+(%d+)%s*(%d*)%s*(%d*)$")
+    if addIdStr then
+        local id = tonumber(addIdStr)
+        local tgt = tonumber(addTargetStr)
+        local low = tonumber(addLowStr)
+        if ReagentManager.AddCustomItem(id, nil, low, tgt) then
+            local meta = ReagentManager.GetItemMeta(id)
+            ns.Print(string.format(L.REAGENT_CUSTOM_ADDED, meta.name))
+        end
+        return
+    end
+    local remIdStr = string.match(sub, "^remove%s+(%d+)$") or string.match(sub, "^del%s+(%d+)$")
+    if remIdStr then
+        local id = tonumber(remIdStr)
+        if ReagentManager.RemoveCustomItem(id) then
+            ns.Print(string.format(L.REAGENT_CUSTOM_REMOVED, tostring(id)))
+        end
+        return
+    end
 
     local specs = ReagentManager.GetActiveSpecs()
     local parts = {}
@@ -1056,6 +1356,7 @@ function ReagentManager.Init()
                 if not merchantOpen then
                     return
                 end
+                ReagentManager.ExecuteMerchantRepair(true)
                 ReagentManager.UpdateVendorButton()
                 ReagentManager.ExecuteMerchantRestock(true)
             end

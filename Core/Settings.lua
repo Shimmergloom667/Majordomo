@@ -120,6 +120,9 @@ local notifyScreenLbl = nil
 local notifyScreenButtons = {}
 local testToastBtn = nil
 local resetToastBtn = nil
+local openShopListBtn = nil
+local dropZoneBtn = nil
+local dropZoneFS = nil
 local reagentItemsCard = nil
 local reagentItemsContainer = nil
 local reagentEmptyFS = nil
@@ -214,7 +217,8 @@ local function CreateNumericEditBox(parent, width, onCommit)
         local raw = strtrim and strtrim(self:GetText() or "") or (self:GetText() or "")
         local n = tonumber(raw)
         if n then
-            n = math.max(0, math.min(999, math.floor(n + 0.5)))
+            local maxVal = (type(self._mdMax) == "number" and self._mdMax > 0) and self._mdMax or 999
+            n = math.max(0, math.min(maxVal, math.floor(n + 0.5)))
             self._mdValue = n
             self:SetText(tostring(n))
             if type(onCommit) == "function" then
@@ -1049,9 +1053,18 @@ local function EnsureReagentRow(index)
     nameFS:SetWordWrap(false)
     row.nameFS = nameFS
 
+    local btnRemove = ns.Theme.CreateThemedButton(row, 18, 18, "x", function()
+        if row._mdItemID and ns.ReagentManager and ns.ReagentManager.RemoveCustomItem then
+            ns.ReagentManager.RemoveCustomItem(row._mdItemID)
+        end
+    end)
+    btnRemove:SetPoint("TOPRIGHT", row, "TOPRIGHT", -5, -4)
+    btnRemove:Hide()
+    row.btnRemove = btnRemove
+
     local btn2s = ns.Theme.CreateThemedButton(row, 30, 18, L.REAGENT_QUICK_2S, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, (row._mdStackSize or 20) * 2)
+            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, (row._mdStackSize or 20) * 2, row._mdMaxLimit)
         end
     end)
     btn2s:SetPoint("TOPRIGHT", row, "TOPRIGHT", -5, -4)
@@ -1059,7 +1072,7 @@ local function EnsureReagentRow(index)
 
     local btn1s = ns.Theme.CreateThemedButton(row, 30, 18, L.REAGENT_QUICK_1S, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, row._mdStackSize or 20)
+            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, row._mdStackSize or 20, row._mdMaxLimit)
         end
     end)
     btn1s:SetPoint("RIGHT", btn2s, "LEFT", -3, 0)
@@ -1067,7 +1080,7 @@ local function EnsureReagentRow(index)
 
     local btnOff = ns.Theme.CreateThemedButton(row, 34, 18, L.REAGENT_QUICK_OFF, function()
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, 0)
+            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, 0, row._mdMaxLimit)
         end
     end)
     btnOff:SetPoint("RIGHT", btn1s, "LEFT", -3, 0)
@@ -1080,7 +1093,7 @@ local function EnsureReagentRow(index)
 
     local lowEB = CreateNumericEditBox(row, 48, function(val)
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-            ns.ReagentManager.SetItemConfig(row._mdItemID, val, nil)
+            ns.ReagentManager.SetItemConfig(row._mdItemID, val, nil, row._mdMaxLimit)
         end
     end)
     lowEB:SetPoint("LEFT", lowLbl, "RIGHT", 6, 0)
@@ -1088,7 +1101,7 @@ local function EnsureReagentRow(index)
 
     local targetEB = CreateNumericEditBox(row, 52, function(val)
         if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, val)
+            ns.ReagentManager.SetItemConfig(row._mdItemID, nil, val, row._mdMaxLimit)
         end
     end)
     targetEB:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 4)
@@ -1105,6 +1118,17 @@ end
 
 local function PaintReagentRows()
     local p = ns.Theme.GetPalette()
+    if dropZoneBtn then
+        dropZoneBtn:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.55)
+        dropZoneBtn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.55)
+    end
+    if dropZoneFS then
+        dropZoneFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ns.Theme.ApplyFont(dropZoneFS, 10)
+    end
+    if openShopListBtn then
+        ns.Theme.PaintThemedButton(openShopListBtn, false, false)
+    end
     for i = 1, #reagentRows do
         local row = reagentRows[i]
         row:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.72)
@@ -1116,6 +1140,9 @@ local function PaintReagentRows()
         ns.Theme.ApplyFont(row.targetLbl, 10)
         PaintNumericEditBox(row.lowEB)
         PaintNumericEditBox(row.targetEB)
+        if row.btnRemove then
+            ns.Theme.PaintThemedButton(row.btnRemove, false, false)
+        end
     end
 end
 
@@ -1145,6 +1172,30 @@ local function RefreshReagentsPage()
         end
         if reagentToggles.notifyChat then
             reagentToggles.notifyChat:SetChecked(rdb.notifyChat ~= false)
+        end
+        if reagentToggles.autoRepair then
+            reagentToggles.autoRepair:SetChecked(rdb.autoRepair and true or false)
+        end
+        if reagentToggles.warnDurability then
+            reagentToggles.warnDurability:SetChecked(rdb.warnDurability ~= false)
+        end
+        if reagentToggles.ammoEnabled then
+            reagentToggles.ammoEnabled:SetChecked(rdb.ammoEnabled ~= false)
+        end
+        if reagentToggles.ammoTrackBoth then
+            reagentToggles.ammoTrackBoth:SetChecked(rdb.ammoTrackBoth and true or false)
+        end
+        if reagentToggles.showFoodButton then
+            reagentToggles.showFoodButton:SetChecked(rdb.showFoodButton ~= false)
+        end
+        if reagentToggles.showCampButton then
+            reagentToggles.showCampButton:SetChecked(rdb.showCampButton ~= false)
+        end
+        if reagentToggles.showWeaponEnhButton then
+            reagentToggles.showWeaponEnhButton:SetChecked(rdb.showWeaponEnhButton ~= false)
+        end
+        if reagentToggles.trackWeaponEnh then
+            reagentToggles.trackWeaponEnh:SetChecked(rdb.trackWeaponEnh ~= false)
         end
         local screenMode = rdb.notifyScreen or "toast"
         for id, btn in pairs(notifyScreenButtons) do
@@ -1177,8 +1228,11 @@ local function RefreshReagentsPage()
         for i = 1, #specs do
             local ev = ns.ReagentManager.EvaluateSpec(specs[i])
             local row = EnsureReagentRow(i)
+            local isCustom = (ev.spec and ev.spec.source == "custom") and true or false
+            local maxLimit = (ev.spec and ev.spec.maxLimit) or ((ev.spec and ev.spec.source == "ammo") and 4000 or 999)
             row._mdItemID = ev.itemID
             row._mdStackSize = ev.stackSize
+            row._mdMaxLimit = maxLimit
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", reagentItemsContainer, "TOPLEFT", 0, yOff)
 
@@ -1192,10 +1246,24 @@ local function RefreshReagentsPage()
             end
             row.nameFS:SetTextColor(col[1], col[2], col[3])
 
+            if row.btnRemove then
+                if isCustom then
+                    row.btnRemove:Show()
+                    row.btn2s:ClearAllPoints()
+                    row.btn2s:SetPoint("RIGHT", row.btnRemove, "LEFT", -3, 0)
+                else
+                    row.btnRemove:Hide()
+                    row.btn2s:ClearAllPoints()
+                    row.btn2s:SetPoint("TOPRIGHT", row, "TOPRIGHT", -5, -4)
+                end
+            end
+
+            row.lowEB._mdMax = maxLimit
             row.lowEB._mdValue = ev.low
             if not row.lowEB:HasFocus() then
                 row.lowEB:SetText(tostring(ev.low))
             end
+            row.targetEB._mdMax = maxLimit
             row.targetEB._mdValue = ev.target
             if not row.targetEB:HasFocus() then
                 row.targetEB:SetText(tostring(ev.target))
@@ -1215,8 +1283,9 @@ local function RefreshReagentsPage()
     end
 
     PaintReagentRows()
+    local dropOffset = dropZoneBtn and 38 or 0
     reagentItemsContainer:SetHeight(listH)
-    reagentItemsCard:SetBodyHeight(listH)
+    reagentItemsCard:SetBodyHeight(dropOffset + listH)
     pageHeights.reagents = (reagentItemsCard._mdTopOffset or 360) + reagentItemsCard:GetHeight() + 16
 end
 
@@ -1805,14 +1874,37 @@ local function BuildReagentsPage(parent)
         return yOff - 26
     end
 
-    -- Card 1: Vendor Restock
+    -- Card 1: Vendor Restock & Repair
     local vendorCard = AddSectionCard(parent, L.SETTINGS_SECTION_VENDOR)
     vendorCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    openShopListBtn = ns.Theme.CreateThemedButton(vendorCard, 112, 18, L.BTN_OPEN_SHOPPING_LIST, function()
+        if ns.ShoppingList and ns.ShoppingList.Toggle then
+            ns.ShoppingList.Toggle()
+        end
+    end)
+    openShopListBtn:SetPoint("TOPRIGHT", vendorCard, "TOPRIGHT", -8, -4)
+
     local vy = 0
     vy = AddReagentToggle(vendorCard.body, "autoBuy", L.CHK_REAGENT_AUTOBUY, L.TIP_REAGENT_AUTOBUY, vy)
     vy = AddReagentToggle(vendorCard.body, "showVendorButton", L.CHK_REAGENT_VENDOR_BTN, nil, vy)
+    vy = AddReagentToggle(vendorCard.body, "autoRepair", L.CHK_REPAIR_AUTO, L.TIP_REPAIR_AUTO, vy)
+    vy = AddReagentToggle(vendorCard.body, "warnDurability", L.CHK_DURABILITY_WARN, nil, vy)
     vendorCard:SetBodyHeight(math.abs(vy))
     y = y - vendorCard:GetHeight() - 12
+
+    -- Card 2: Smart Ammo, Weapon Enhancements & Buff Food Bar Buttons
+    local supplyCard = AddSectionCard(parent, L.SETTINGS_SECTION_AMMO_FOOD)
+    supplyCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    local sy = 0
+    sy = AddReagentToggle(supplyCard.body, "ammoEnabled", L.CHK_AMMO_ENABLED, L.TIP_AMMO_ENABLED, sy)
+    sy = AddReagentToggle(supplyCard.body, "ammoTrackBoth", L.CHK_AMMO_TRACK_BOTH, L.TIP_AMMO_TRACK_BOTH, sy)
+    sy = AddReagentToggle(supplyCard.body, "showWeaponEnhButton", L.CHK_WEAPON_ENH_BUTTON, L.TIP_WEAPON_ENH_BUTTON, sy)
+    sy = AddReagentToggle(supplyCard.body, "trackWeaponEnh", L.CHK_WEAPON_ENH_TRACK, nil, sy)
+    sy = AddReagentToggle(supplyCard.body, "showFoodButton", L.CHK_FOOD_BUTTON, L.TIP_FOOD_BUTTON, sy)
+    sy = AddReagentToggle(supplyCard.body, "showCampButton", L.CHK_CAMP_BUTTON, L.TIP_CAMP_BUTTON, sy)
+    supplyCard:SetBodyHeight(math.abs(sy))
+    y = y - supplyCard:GetHeight() - 12
 
     -- Card 2: Warnings & Channels
     local warnCard = AddSectionCard(parent, L.SETTINGS_SECTION_REAGENT_WARN)
@@ -1870,14 +1962,33 @@ local function BuildReagentsPage(parent)
     warnCard:SetBodyHeight(math.abs(wy))
     y = y - warnCard:GetHeight() - 12
 
-    -- Card 3: Active Class Reagents
+    -- Card 4: Active Supplies, Ammo & Custom Consumables
     reagentItemsCard = AddSectionCard(parent, L.SETTINGS_SECTION_REAGENT_ITEMS)
     reagentItemsCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
     reagentItemsCard._mdTopOffset = math.abs(y)
 
+    dropZoneBtn = CreateFrame("Button", nil, reagentItemsCard.body, "BackdropTemplate")
+    dropZoneBtn:SetSize(CARD_INNER_W, 30)
+    dropZoneBtn:SetPoint("TOPLEFT", reagentItemsCard.body, "TOPLEFT", 0, 0)
+    dropZoneBtn:SetBackdrop(FLAT_BACKDROP)
+    dropZoneBtn:RegisterForDrag("LeftButton")
+    local function TryAcceptDrop()
+        if ns.ReagentManager and ns.ReagentManager.AddCursorItem then
+            if ns.ReagentManager.AddCursorItem() then
+                Settings.Refresh()
+            end
+        end
+    end
+    dropZoneBtn:SetScript("OnReceiveDrag", TryAcceptDrop)
+    dropZoneBtn:SetScript("OnClick", TryAcceptDrop)
+
+    dropZoneFS = dropZoneBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dropZoneFS:SetPoint("CENTER", dropZoneBtn, "CENTER", 0, 0)
+    dropZoneFS:SetText(L.REAGENT_DROP_ZONE_TEXT)
+
     reagentItemsContainer = CreateFrame("Frame", nil, reagentItemsCard.body)
-    reagentItemsContainer:SetPoint("TOPLEFT", reagentItemsCard.body, "TOPLEFT", 0, 0)
-    reagentItemsContainer:SetPoint("TOPRIGHT", reagentItemsCard.body, "TOPRIGHT", 0, 0)
+    reagentItemsContainer:SetPoint("TOPLEFT", reagentItemsCard.body, "TOPLEFT", 0, -38)
+    reagentItemsContainer:SetPoint("TOPRIGHT", reagentItemsCard.body, "TOPRIGHT", 0, -38)
     reagentItemsContainer:SetHeight(24)
 
     reagentEmptyFS = reagentItemsContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1885,7 +1996,7 @@ local function BuildReagentsPage(parent)
     reagentEmptyFS:SetText(L.REAGENT_NO_ACTIVE_ITEMS)
     reagentEmptyFS:Hide()
 
-    reagentItemsCard:SetBodyHeight(24)
+    reagentItemsCard:SetBodyHeight(62)
     pageHeights.reagents = math.abs(y) + reagentItemsCard:GetHeight() + 16
 end
 
@@ -2118,9 +2229,19 @@ local function BuildClassPage(parent)
     local modId = ns.activeModule.id
 
     -- Card 1: Generic Visible Actions Toggle-Grid (2-column icon pills)
-    if type(ns.activeModule.GetActionDescriptors) == "function" then
-        local okD, descs = pcall(ns.activeModule.GetActionDescriptors, ns)
-        if okD and type(descs) == "table" and #descs > 0 then
+    local descs = nil
+    if ns.UI and type(ns.UI.GetAllActionDescriptors) == "function" then
+        local okD, list = pcall(ns.UI.GetAllActionDescriptors)
+        if okD and type(list) == "table" then
+            descs = list
+        end
+    elseif type(ns.activeModule.GetActionDescriptors) == "function" then
+        local okD, list = pcall(ns.activeModule.GetActionDescriptors, ns)
+        if okD and type(list) == "table" then
+            descs = list
+        end
+    end
+    if type(descs) == "table" and #descs > 0 then
             local visCard = AddSectionCard(parent, L.SETTINGS_CARD_VISIBLE_ACTIONS)
             visCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
 
@@ -2188,7 +2309,6 @@ local function BuildClassPage(parent)
 
             visCard:SetBodyHeight(gridH + 34)
             y = y - visCard:GetHeight() - 12
-        end
     end
 
     if type(ns.activeModule.GetSettingsControls) ~= "function" then
@@ -3347,6 +3467,10 @@ function Settings.Toggle(initialTab)
         Settings.Refresh()
         frame:Show()
     end
+end
+
+function Settings.OpenCategory(tab)
+    Settings.Toggle(tab)
 end
 
 function Settings.Init()

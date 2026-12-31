@@ -55,6 +55,7 @@ local headerBg = nil
 local headerSep = nil
 local titleText = nil
 local settingsBtn = nil
+local listBtn = nil
 local minBtn = nil
 local lockBtn = nil
 local closeBtn = nil
@@ -285,7 +286,7 @@ local function ApplyUITheme()
         ns.Theme.ApplyFont(footerText, 11)
     end
 
-    local headerButtons = { settingsBtn, minBtn, closeBtn, miniExpandBtn }
+    local headerButtons = { listBtn, settingsBtn, minBtn, closeBtn, miniExpandBtn }
     for i = 1, #headerButtons do
         if headerButtons[i] then
             ns.Theme.PaintThemedButton(headerButtons[i], false, false)
@@ -957,12 +958,41 @@ local function ApplyLayoutMode()
     ApplyVisibility()
 end
 
+function UI.GetAllActionDescriptors()
+    local list = {}
+    if ns.activeModule and type(ns.activeModule.GetActionDescriptors) == "function" then
+        local modDescs = ns.activeModule.GetActionDescriptors(ns) or {}
+        for i = 1, #modDescs do
+            list[#list + 1] = modDescs[i]
+        end
+    end
+    if ns.WeaponEnhancement and type(ns.WeaponEnhancement.GetActionDescriptor) == "function" then
+        local enhDesc = ns.WeaponEnhancement.GetActionDescriptor(ns)
+        if type(enhDesc) == "table" then
+            list[#list + 1] = enhDesc
+        end
+    end
+    if ns.BuffFood and type(ns.BuffFood.GetActionDescriptor) == "function" then
+        local foodDesc = ns.BuffFood.GetActionDescriptor(ns)
+        if type(foodDesc) == "table" then
+            list[#list + 1] = foodDesc
+        end
+    end
+    if ns.CampConsumables and type(ns.CampConsumables.GetActionDescriptor) == "function" then
+        local campDesc = ns.CampConsumables.GetActionDescriptor(ns)
+        if type(campDesc) == "table" then
+            list[#list + 1] = campDesc
+        end
+    end
+    return list
+end
+
 local function BuildModuleWidgets()
     if not (ns.activeModule and type(ns.activeModule.GetActionDescriptors) == "function") then
         return
     end
 
-    local descriptors = ns.activeModule.GetActionDescriptors(ns) or {}
+    local descriptors = UI.GetAllActionDescriptors()
     local sectionTitles = {
         conjure = L.SECTION_CONJURE,
         buffs = L.SECTION_BUFFS,
@@ -970,6 +1000,8 @@ local function BuildModuleWidgets()
         auras = L.SECTION_AURAS,
         blessings = L.SECTION_BLESSINGS,
         totems = L.SECTION_TOTEMS,
+        combat = L.SECTION_COMBAT,
+        supplies = L.SECTION_SUPPLIES,
     }
 
     local yOffset = -8
@@ -1098,7 +1130,7 @@ function UI.Refresh()
         return
     end
 
-    local descriptors = ns.activeModule.GetActionDescriptors and ns.activeModule.GetActionDescriptors(ns) or {}
+    local descriptors = UI.GetAllActionDescriptors()
     local byKey = {}
     for i = 1, #descriptors do
         byKey[descriptors[i].key] = descriptors[i]
@@ -1137,7 +1169,11 @@ function UI.Refresh()
             end
 
             item.button.trackCooldown = desc.trackCooldown and true or false
-            item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)
+            if desc.actionType == "item" and item.button.SetItemAction then
+                item.button:SetItemAction(desc.itemID, desc.targetSlot, desc.iconTexture)
+            else
+                item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)
+            end
             item.button:SetBorderState(item.borderState)
             if desc.badgeColor then
                 item.button:SetBadge(desc.badge, desc.badgeColor[1], desc.badgeColor[2], desc.badgeColor[3])
@@ -1168,13 +1204,17 @@ function UI.Refresh()
             end
 
             local hasOptions = type(desc.options) == "table" and #desc.options > 0
-            item.button:SetHasMenu(hasOptions)
+            item.button:SetHasMenu(hasOptions or (desc.hasMenu == true))
             if hasOptions then
                 item.button.onRightClick = function(btn)
                     ns.FlyoutMenu.Toggle(btn, mainFrame, desc.key, desc.menuTitle or desc.label, desc.options, desc.onSelectOption)
                 end
+            elseif type(desc.onRightClick) == "function" then
+                item.button.onRightClick = function(btn)
+                    desc.onRightClick(btn, mainFrame)
+                end
             else
-                item.button.onRightClick = desc.onRightClick
+                item.button.onRightClick = nil
             end
 
             item.button.tooltipBuilder = desc.tooltipBuilder
@@ -1824,6 +1864,13 @@ function UI.Init()
         end
     end)
     settingsBtn:SetPoint("RIGHT", minBtn, "LEFT", -3, 0)
+
+    listBtn = CreateTinyHeaderButton(headerBar, "C", L.TIP_SHOPPING_LIST, function()
+        if ns.ShoppingList and ns.ShoppingList.Toggle then
+            ns.ShoppingList.Toggle()
+        end
+    end)
+    listBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -3, 0)
 
     -- Full mode content container
     fullContainer = CreateFrame("Frame", nil, contentLayer)

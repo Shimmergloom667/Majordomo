@@ -3,6 +3,40 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.10.0] - 2026-12-31
+
+### Neues Klassenmodul: Krieger (`Modules/Warrior.lua`)
+- **Schlachtruf & Befehlsruf (`Battle Shout` R1–R7, defensiv `Commanding Shout` `403215` falls gelernt):**
+  - 1-Klick-Cast des höchsten gelernten Rangs (wirkt in WoW Forever auf Party & Raid), kampfsicherer Cast-Timer über `UNIT_SPELLCAST_SUCCEEDED` inkl. 3-px-Laufzeitbalken sowie 4-Eckpunkte-Gruppenanzeige außerhalb des Kampfs.
+- **Haltung & Prot-Schild-Wächter:**
+  - Live-Anzeige der aktiven Haltung (`Battle`, `Defensive`, `Berserker` — über `GetShapeshiftForm` in Forever auch im Kampf 100 % `plain`), Rechtsklick-Auswahlmenü und automatische Erkennung von Protection-Skillungen (`Core/SpecInspector`) inkl. Warnung auf Button & beim Ready Check bei fehlendem Schild oder abweichender Ziel-Haltung.
+- **Munitions-Button & Slash-Befehle:**
+  - Zeigt aktive Munition + farbcodierten Bestand, Rechtsklick-Wechsel/Pinning aus den Taschen; neue Befehle `/md shout` und `/md stance`.
+
+### Klassenübergreifende Vorrats- & Leisten-Buttons (`Core/WeaponEnhancement.lua`, `Core/BuffFood.lua`, `Core/CampConsumables.lua`)
+- **Waffensteine, Zauber-/Manaöle & Angelköder (`Core/WeaponEnhancement.lua`, alle Klassen):**
+  - Togglebarer 1-Klick-Button unter *Vorräte* (`/md oil` / `/md stone`) für Wetzsteine, Gewichtssteine, Wizard-/Mana-Öle und Angelköder via `SecureActionButtonTemplate` (`type="item"` + `target-slot=16/17`).
+  - Live-Erkennung von MH & Dual-Wield-OH über `C_Item.GetWeaponEnchantInfo` (filtert Schamanen-Imbues `type == 3` sauber heraus) + `C_PaperDollInfo.GetTemporaryEnchantmentInfo` (100 % `plain` im Kampf).
+  - Intelligente Vorauswahl nach Waffe & Klasse (Nahkampf-Klinge/Stumpfwaffe, Caster-Öle, Angelrute → Angelköder) plus optionale Anbindung an Vorräte & Einkaufsliste.
+- **Buff-Food-Button („Schnucker“, `Core/BuffFood.lua`, alle Klassen):**
+  - Togglebarer 1-Klick-Essensbutton (`/md food`) mit automatischer *Well Fed / Satt*-Aura-Erkennung, Restlaufzeit-Balken und Rechtsklick-Auswahl aus den Taschen.
+- **Lager & Proviant (`Core/CampConsumables.lua`, alle Klassen):**
+  - Togglebarer, neutraler 1-Klick-Button (`/md camp`) für Out-of-Combat-Verbrauchsgegenstände wie Forever-Campfire-Kits, Elixiere, Fläschchen und Schriftrollen (ohne `target-slot`; Heil-/Manatränke und Bandagen bleiben bewusst draußen).
+- **`Core/SecureButtons.lua` & `Core/FlyoutMenu.lua`:** Unterstützen ab sofort native `SetItemAction(itemID, targetSlot)`-Buttons (inkl. Item-Tooltips) sowohl auf der Leiste als auch in Radial-/Flyout-/Expand-Menüs.
+
+### Smart-Munition, Einkaufsliste, Bank-Butler & Auto-Reparatur (`Core/AmmoTracker.lua`, `Core/ShoppingList.lua`, `Core/ReagentManager.lua`)
+- **Smart-Munition & Köcher-Intelligenz (`Core/AmmoTracker.lua`):**
+  - Automatische Erkennung von Bogen/Armbrust (Pfeile) und Schusswaffe (Kugeln) inkl. manuellem Pinning und Zwei-Waffen-Option (*Pfeile & Kugeln überwachen*).
+  - Erkennt Jäger-Köcher & Munitionsbeutel über `bagType`-Bitmasken, schlägt passende Zielmengen bis `4000` vor und schließt Köcher-Slots beim Händler-Top-Up für normale Reagenzien aus.
+- **Einkaufsliste, Charakter-Bank-Cache & AH-Suche (`Core/ShoppingList.lua`, `/md list` / `/md shop`, `[C]`-Button im Vollfenster):**
+  - Gruppiert fehlende Reagenzien, Munition und eigene Raid-Vorräte in *Auf der Bank*, *Kaufen / Craften*, *Vorrätig* und *Aus / 0* — voll themefähig in `Modern`, `EllesmereUI` und `Blizzard`.
+  - **Direkte Pflege im Fenster:** Drag-&-Drop-Zone für eigene Items aus den Taschen, inline editierbare Soll-Mengen (Eingabe + Mausrad, `Shift` für größere Schritte) und 1-Klick-Entfernen für eigene Einträge.
+  - **Bank-Butler (`C_Bank` Character-Tabs):** Synchronisiert beim Öffnen der Bank den Charakter-Bankstand und holt fehlenden Proviant per 1-Klick-Button (direkt am `BankFrame` oder aus der Einkaufsliste) aus der Bank.
+  - **Auktionshaus-Schnellsuche:** Klick auf ein fehlendes Item bei offenem `AuctionHouseFrame` sucht es direkt im AH.
+- **Haltbarkeit & Auto-Reparatur (`Core/ReagentManager.lua`, `Core/ReadyCheck.lua`):**
+  - Ready-Check-Warnung bei niedriger Ausrüstungs-Haltbarkeit sowie optionales automatisches Reparieren beim Händler (Shift überspringt; `/md repair [auto]`).
+- **Tests, Schema & i18n:** DB-Schema non-destruktiv auf `v15` erweitert, **583 paritätische `enUS`/`deDE`-Keys**, **22/22 Lua-5.1-Testsuites** grün (neu: `AmmoTracker_test.lua`, `ShoppingList_test.lua`, `Warrior_test.lua`).
+
 ## [0.9.0] - 2026-12-30
 
 ### Settings-Redesign, Profile & Onboarding (`Core/Settings.lua`, `Core/ProfileUtil.lua`, `Core/Onboarding.lua`)

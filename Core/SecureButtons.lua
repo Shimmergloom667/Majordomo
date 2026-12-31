@@ -441,11 +441,14 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
     function btn:SetSpellAction(spellID, unit, iconSpellID, iconTextureOverride)
         self.currentSpellID = spellID
         self.displaySpellID = spellID or iconSpellID
+        self.currentItemID = nil
         local meta = ns.SpellUtil.GetSpellMeta(self.displaySpellID)
         self.icon:SetTexture(iconTextureOverride or meta.iconID)
         self.icon:SetDesaturated(spellID == nil)
 
         if not ns.IsInCombat() then
+            self:SetAttribute("item1", nil)
+            self:SetAttribute("target-slot1", nil)
             if spellID then
                 self:SetAttribute("type1", "spell")
                 self:SetAttribute("spell1", spellID)
@@ -457,6 +460,40 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             end
             self:SetAttribute("type2", nil)
             -- Prevent Alt+LeftClick from casting so Alt+Drag can move the window cleanly.
+            self:SetAttribute("alt-type1", "none")
+        else
+            ns.pendingCombatRefresh = true
+        end
+    end
+
+    -- Configures a SecureActionButton to use an item (optionally targeting an inventory slot, e.g. 16=MH, 17=OH).
+    function btn:SetItemAction(itemID, targetSlot, iconTextureOverride)
+        self.currentSpellID = nil
+        self.displaySpellID = nil
+        self.currentItemID = itemID
+        local tex = iconTextureOverride
+        if (not tex) and itemID and C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+            local ok, _, _, _, _, instIcon = pcall(C_Item.GetItemInfoInstant, itemID)
+            if ok and instIcon then
+                tex = instIcon
+            end
+        end
+        self.icon:SetTexture(tex or 134400)
+        self.icon:SetDesaturated(itemID == nil)
+
+        if not ns.IsInCombat() then
+            self:SetAttribute("spell1", nil)
+            self:SetAttribute("unit1", nil)
+            if itemID then
+                self:SetAttribute("type1", "item")
+                self:SetAttribute("item1", "item:" .. tostring(itemID))
+                self:SetAttribute("target-slot1", targetSlot and tostring(targetSlot) or nil)
+            else
+                self:SetAttribute("type1", nil)
+                self:SetAttribute("item1", nil)
+                self:SetAttribute("target-slot1", nil)
+            end
+            self:SetAttribute("type2", nil)
             self:SetAttribute("alt-type1", "none")
         else
             ns.pendingCombatRefresh = true
@@ -515,6 +552,8 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         local tipSpell = self.displaySpellID or self.currentSpellID
         if tipSpell and GameTooltip.SetSpellByID then
             GameTooltip:SetSpellByID(tipSpell)
+        elseif self.currentItemID and GameTooltip.SetItemByID then
+            GameTooltip:SetItemByID(self.currentItemID)
         end
         if type(self.tooltipBuilder) == "function" then
             self.tooltipBuilder(self, GameTooltip)

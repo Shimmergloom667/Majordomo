@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 14
+local DB_SCHEMA_VERSION = 15
 
 ns.modules = {}
 ns.activeModule = nil
@@ -283,6 +283,41 @@ local function InitSavedVariables()
     })
     if type(rdb.items) ~= "table" then
         rdb.items = {}
+    end
+    if type(rdb.customItems) ~= "table" then
+        rdb.customItems = {}
+    end
+    if rdb.ammoEnabled == nil then
+        rdb.ammoEnabled = true
+    end
+    if rdb.ammoTrackBoth == nil then
+        rdb.ammoTrackBoth = false
+    end
+    if rdb.showFoodButton == nil then
+        rdb.showFoodButton = true
+    end
+    if rdb.showCampButton == nil then
+        rdb.showCampButton = true
+    end
+    if rdb.showWeaponEnhButton == nil then
+        rdb.showWeaponEnhButton = true
+    end
+    if rdb.trackWeaponEnh == nil then
+        rdb.trackWeaponEnh = true
+    end
+    if rdb.autoRepair == nil then
+        rdb.autoRepair = false
+    end
+    if rdb.warnDurability == nil then
+        rdb.warnDurability = true
+    end
+    if type(rdb.durabilityThreshold) ~= "number" then
+        rdb.durabilityThreshold = 30
+    else
+        rdb.durabilityThreshold = math.max(5, math.min(90, math.floor(rdb.durabilityThreshold + 0.5)))
+    end
+    if type(db.bankCache) ~= "table" then
+        db.bankCache = {}
     end
     if type(db.alerts) ~= "table" then
         db.alerts = {}
@@ -700,6 +735,53 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "list" or cmd == "shop" or cmd == "shopping" then
+        if ns.ShoppingList and ns.ShoppingList.HandleSlashCommand then
+            ns.ShoppingList.HandleSlashCommand(arg)
+        else
+            ns.Print(L.UNKNOWN_COMMAND)
+        end
+        return
+    end
+
+    if cmd == "food" then
+        if ns.BuffFood and ns.BuffFood.SetEnabled and ns.BuffFood.IsEnabled then
+            local nextState = not ns.BuffFood.IsEnabled()
+            ns.BuffFood.SetEnabled(nextState)
+            ns.Print(nextState and L.BUFF_FOOD_BTN_ON or L.BUFF_FOOD_BTN_OFF)
+        end
+        return
+    end
+
+    if cmd == "oil" or cmd == "stone" or cmd == "weapon" then
+        if ns.WeaponEnhancement and ns.WeaponEnhancement.HandleSlashCommand then
+            ns.WeaponEnhancement.HandleSlashCommand(arg)
+        end
+        return
+    end
+
+    if cmd == "camp" or cmd == "consumables" then
+        if ns.CampConsumables and ns.CampConsumables.HandleSlashCommand then
+            ns.CampConsumables.HandleSlashCommand(arg)
+        end
+        return
+    end
+
+    if cmd == "repair" then
+        local rdb = ns.db and ns.db.reagents
+        if arg == "auto" and rdb then
+            rdb.autoRepair = not rdb.autoRepair
+            ns.Print(rdb.autoRepair and L.REPAIR_AUTO_ON or L.REPAIR_AUTO_OFF)
+            if ns.Settings and ns.Settings.Refresh then
+                ns.Settings.Refresh()
+            end
+        elseif ns.ReagentManager and ns.ReagentManager.GetDurabilityStatus then
+            local dur = ns.ReagentManager.GetDurabilityStatus()
+            ns.Print(string.format(L.REPAIR_STATUS_LINE, dur.minPct, dur.avgPct, (rdb and rdb.autoRepair) and L.ON or L.OFF))
+        end
+        return
+    end
+
     if cmd == "readycheck" or cmd == "rc" then
         if ns.ReadyCheck and ns.ReadyCheck.Run then
             ns.ReadyCheck.Run(true)
@@ -794,6 +876,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.ReagentManager and ns.ReagentManager.Init then
             ns.ReagentManager.Init()
         end
+        if ns.ShoppingList and ns.ShoppingList.Init then
+            ns.ShoppingList.Init()
+        end
         if ns.ReadyCheck and ns.ReadyCheck.Init then
             ns.ReadyCheck.Init()
         end
@@ -839,6 +924,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         self:RegisterEvent("UPDATE_MULTI_CAST_ACTIONBAR")
         self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         self:RegisterEvent("UNIT_INVENTORY_CHANGED")
+        self:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+        self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
         self:RegisterEvent("READY_CHECK")
 
@@ -923,7 +1010,37 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         end
     elseif event == "UNIT_INVENTORY_CHANGED" then
         if arg1 == "player" then
-            ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
+            if ns.IsInCombat() then
+                local changed = false
+                if ns.WeaponEnhancement and ns.WeaponEnhancement.RefreshState then
+                    ns.WeaponEnhancement.RefreshState(ns)
+                    changed = true
+                end
+                if ns.activeModule and type(ns.activeModule.OnCombatStateChange) == "function" then
+                    if ns.activeModule.OnCombatStateChange(ns, event) then
+                        changed = true
+                    end
+                end
+                if changed and ns.UI and ns.UI.Refresh then
+                    ns.UI.Refresh("COMBAT_INV")
+                end
+            else
+                ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
+            end
+        end
+    elseif event == "UPDATE_SHAPESHIFT_FORM" then
+        if ns.IsInCombat() then
+            if ns.activeModule and type(ns.activeModule.OnCombatStateChange) == "function" then
+                if ns.activeModule.OnCombatStateChange(ns, event) and ns.UI and ns.UI.Refresh then
+                    ns.UI.Refresh("COMBAT_STANCE")
+                end
+            end
+        else
+            ns.RequestRefresh("UPDATE_SHAPESHIFT_FORM")
+        end
+    elseif event == "UPDATE_INVENTORY_DURABILITY" then
+        if not ns.IsInCombat() then
+            ns.RequestRefresh("UPDATE_INVENTORY_DURABILITY")
         end
     elseif event == "SPELL_UPDATE_COOLDOWN" then
         if ns.UI and ns.UI.UpdateCooldowns then

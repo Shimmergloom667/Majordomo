@@ -1,0 +1,499 @@
+local _, ns = ...
+local L = ns.L
+
+local AmmoTracker = {}
+ns.AmmoTracker = AmmoTracker
+
+local INVSLOT_AMMO = 0
+local INVSLOT_RANGED = 18
+
+-- Weapon subClassIDs (classID == 2)
+local WEAPON_SUBCLASS_BOW = 2
+local WEAPON_SUBCLASS_GUN = 3
+local WEAPON_SUBCLASS_THROWN = 16
+local WEAPON_SUBCLASS_CROSSBOW = 18
+
+-- Projectile subClassIDs (classID == 6)
+local AMMO_SUBCLASS_ARROW = 2
+local AMMO_SUBCLASS_BULLET = 3
+
+-- Container / Quiver subClassIDs (classID == 11) and bagType bitmasks
+local CONTAINER_CLASS_QUIVER = 11
+local QUIVER_SUBCLASS_ARROW = 2
+local QUIVER_SUBCLASS_BULLET = 3
+local BAGTYPE_ARROW_QUIVER = 1
+local BAGTYPE_BULLET_POUCH = 2
+
+local MAX_AMMO_LIMIT = 4000
+local DEFAULT_AMMO_STACK = 200
+
+-- Verified Classic/Forever baseline vendor ammo ordered from highest to lowest level.
+local DEFAULT_ARROWS = {
+    { itemID = 18042, minLevel = 52, label = "Thorium Headed Arrow" },
+    { itemID = 11285, minLevel = 40, label = "Jagged Arrow" },
+    { itemID = 3030,  minLevel = 25, label = "Razor Arrow" },
+    { itemID = 2515,  minLevel = 10, label = "Sharp Arrow" },
+    { itemID = 2512,  minLevel = 1,  label = "Rough Arrow" },
+}
+
+local DEFAULT_BULLETS = {
+    { itemID = 15997, minLevel = 52, label = "Thorium Shells" },
+    { itemID = 11284, minLevel = 40, label = "Accurate Slugs" },
+    { itemID = 3033,  minLevel = 25, label = "Solid Shot" },
+    { itemID = 2519,  minLevel = 10, label = "Heavy Shot" },
+    { itemID = 2516,  minLevel = 1,  label = "Light Shot" },
+}
+
+AmmoTracker.CONST = {
+    INVSLOT_AMMO = INVSLOT_AMMO,
+    INVSLOT_RANGED = INVSLOT_RANGED,
+    AMMO_SUBCLASS_ARROW = AMMO_SUBCLASS_ARROW,
+    AMMO_SUBCLASS_BULLET = AMMO_SUBCLASS_BULLET,
+    MAX_AMMO_LIMIT = MAX_AMMO_LIMIT,
+}
+
+local function GetReagentsDB()
+    return ns.db and ns.db.reagents or nil
+end
+
+local function GetItemClassInstant(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return nil, nil, nil
+    end
+    if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+        local ok, _, _, _, equipLoc, iconID, classID, subClassID = pcall(C_Item.GetItemInfoInstant, itemID)
+        if ok then
+            return classID, subClassID, iconID, equipLoc
+        end
+    end
+    return nil, nil, nil, nil
+end
+
+local function GetAmmoTypeForRangedWeapon(itemID)
+    local classID, subClassID = GetItemClassInstant(itemID)
+    if classID ~= 2 then
+        return nil
+    end
+    if subClassID == WEAPON_SUBCLASS_BOW or subClassID == WEAPON_SUBCLASS_CROSSBOW then
+        return "arrows", AMMO_SUBCLASS_ARROW
+    end
+    if subClassID == WEAPON_SUBCLASS_GUN then
+        return "bullets", AMMO_SUBCLASS_BULLET
+    end
+    if subClassID == WEAPON_SUBCLASS_THROWN then
+        return "thrown", nil
+    end
+    return nil
+end
+
+local function BitMaskHas(mask, bitVal)
+    if type(mask) ~= "number" or mask <= 0 then
+        return false
+    end
+    if type(bit) == "table" and type(bit.band) == "function" then
+        return bit.band(mask, bitVal) ~= 0
+    end
+    return (math.floor(mask / bitVal) % 2) == 1
+end
+
+-- Inspects backpack + equipped bags to separate normal slots from arrow quivers & ammo pouches.
+function AmmoTracker.GetBagSlotSummary()
+    local summary = {
+        normalFree = 0,
+        arrowQuiverSlots = 0,
+        arrowQuiverFree = 0,
+        bulletPouchSlots = 0,
+        bulletPouchFree = 0,
+        hasDetailedInfo = false,
+    }
+
+    if not (C_Container and type(C_Container.GetContainerNumSlots) == "function"
+        and type(C_Container.GetContainerNumFreeSlots) == "function")
+    then
+        return summary
+    end
+
+    local maxBag = NUM_BAG_SLOTS or 4
+    for bag = 0, maxBag do
+        local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        local okF, freeSlots, bagType = pcall(C_Container.GetContainerNumFreeSlots, bag)
+        if okS and type(numSlots) == "number" and numSlots > 0 and okF and type(freeSlots) == "number" then
+            summary.hasDetailedInfo = true
+            local isArrowQuiver = BitMaskHas(bagType, BAGTYPE_ARROW_QUIVER)
+            local isBulletPouch = BitMaskHas(bagType, BAGTYPE_BULLET_POUCH)
+
+            -- Secondary fallback via equipped bag item class/subClass (for mocks or special quivers).
+            if (not isArrowQuiver) and (not isBulletPouch) and bag > 0
+                and C_Container.ContainerIDToInventoryID and type(GetInventoryItemID) == "function"
+            then
+                local okInv, invSlot = pcall(C_Container.ContainerIDToInventoryID, bag)
+                if okInv and invSlot then
+                    local okId, bagItemID = pcall(GetInventoryItemID, "player", invSlot)
+                    if okId and type(bagItemID) == "number" then
+                        local cId, scId = GetItemClassInstant(bagItemID)
+                        if cId == CONTAINER_CLASS_QUIVER then
+                            if scId == QUIVER_SUBCLASS_ARROW then
+                                isArrowQuiver = true
+                            elseif scId == QUIVER_SUBCLASS_BULLET then
+                                isBulletPouch = true
+                            end
+                        end
+                    end
+                end
+            end
+
+            if isArrowQuiver then
+                summary.arrowQuiverSlots = summary.arrowQuiverSlots + numSlots
+                summary.arrowQuiverFree = summary.arrowQuiverFree + math.max(0, freeSlots)
+            elseif isBulletPouch then
+                summary.bulletPouchSlots = summary.bulletPouchSlots + numSlots
+                summary.bulletPouchFree = summary.bulletPouchFree + math.max(0, freeSlots)
+            elseif (bagType == nil) or (bagType == 0) then
+                summary.normalFree = summary.normalFree + math.max(0, freeSlots)
+            end
+        end
+    end
+
+    return summary
+end
+
+-- Returns free bag slots usable by a specific itemID (quivers for arrows, pouches for bullets, normal bags for others).
+function AmmoTracker.GetFreeSlotsForItem(itemID)
+    local summary = AmmoTracker.GetBagSlotSummary()
+    if not summary.hasDetailedInfo then
+        return nil -- caller falls back to CalculateTotalNumberOfFreeBagSlots
+    end
+    local classID, subClassID = GetItemClassInstant(itemID)
+    if classID == 6 and subClassID == AMMO_SUBCLASS_ARROW then
+        return summary.arrowQuiverFree + summary.normalFree
+    end
+    if classID == 6 and subClassID == AMMO_SUBCLASS_BULLET then
+        return summary.bulletPouchFree + summary.normalFree
+    end
+    return summary.normalFree
+end
+
+-- Scans bags for all projectile items of a given subClassID (2=arrows, 3=bullets) or all projectiles when nil.
+function AmmoTracker.ScanBagAmmo(filterSubClass)
+    local byId = {}
+    local list = {}
+
+    if not (C_Container and type(C_Container.GetContainerNumSlots) == "function"
+        and type(C_Container.GetContainerItemInfo) == "function")
+    then
+        return list
+    end
+
+    local maxBag = NUM_BAG_SLOTS or 4
+    for bag = 0, maxBag do
+        local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        if okS and type(numSlots) == "number" and numSlots > 0 then
+            for slot = 1, numSlots do
+                local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                if okI and type(info) == "table" and type(info.itemID) == "number" then
+                    local cId, scId, iconID = GetItemClassInstant(info.itemID)
+                    if cId == 6 and ((not filterSubClass) or scId == filterSubClass) then
+                        local entry = byId[info.itemID]
+                        if not entry then
+                            local meta = ns.ReagentManager and ns.ReagentManager.GetItemMeta
+                                and ns.ReagentManager.GetItemMeta(info.itemID, nil, DEFAULT_AMMO_STACK)
+                                or { name = tostring(info.itemID), iconID = iconID or 134400, stackSize = DEFAULT_AMMO_STACK }
+                            local reqLevel = 0
+                            if C_Item and type(C_Item.GetItemInfo) == "function" then
+                                local okReq, _, _, _, _, itemMinLevel = pcall(C_Item.GetItemInfo, info.itemID)
+                                if okReq and type(itemMinLevel) == "number" then
+                                    reqLevel = itemMinLevel
+                                end
+                            end
+                            entry = {
+                                itemID = info.itemID,
+                                subClassID = scId,
+                                name = meta.name,
+                                iconID = meta.iconID or iconID or 134400,
+                                stackSize = meta.stackSize or DEFAULT_AMMO_STACK,
+                                reqLevel = reqLevel,
+                                count = 0,
+                            }
+                            byId[info.itemID] = entry
+                            list[#list + 1] = entry
+                        end
+                        entry.count = entry.count + (info.stackCount or 1)
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(list, function(a, b)
+        if a.reqLevel ~= b.reqLevel then
+            return a.reqLevel > b.reqLevel
+        end
+        if a.count ~= b.count then
+            return a.count > b.count
+        end
+        return a.itemID > b.itemID
+    end)
+
+    return list
+end
+
+local function PickDefaultAmmoForLevel(kind)
+    local level = (type(UnitLevel) == "function" and UnitLevel("player")) or 60
+    local tableRef = (kind == "bullets") and DEFAULT_BULLETS or DEFAULT_ARROWS
+    for i = 1, #tableRef do
+        if level >= tableRef[i].minLevel then
+            return tableRef[i].itemID, tableRef[i].label
+        end
+    end
+    local fallback = tableRef[#tableRef]
+    return fallback.itemID, fallback.label
+end
+
+-- Detects equipped ranged weapon and (when ammoTrackBoth is enabled) alternate ranged weapons in bags.
+function AmmoTracker.DetectRangedNeeds()
+    local needs = {
+        arrows = false,
+        bullets = false,
+        thrownItemID = nil,
+        primaryKind = nil, -- "arrows" | "bullets" | "thrown" | nil
+        equippedRangedID = nil,
+        equippedAmmoID = nil,
+        equippedAmmoCount = 0,
+    }
+
+    if type(GetInventoryItemID) == "function" then
+        local okR, rangedID = pcall(GetInventoryItemID, "player", INVSLOT_RANGED)
+        if okR and type(rangedID) == "number" then
+            needs.equippedRangedID = rangedID
+            local kind = GetAmmoTypeForRangedWeapon(rangedID)
+            needs.primaryKind = kind
+            if kind == "arrows" then
+                needs.arrows = true
+            elseif kind == "bullets" then
+                needs.bullets = true
+            elseif kind == "thrown" then
+                needs.thrownItemID = rangedID
+            end
+        end
+
+        local okA, ammoID = pcall(GetInventoryItemID, "player", INVSLOT_AMMO)
+        if okA and type(ammoID) == "number" then
+            needs.equippedAmmoID = ammoID
+        end
+    end
+
+    if needs.equippedAmmoID then
+        if type(GetInventoryItemCount) == "function" then
+            local okCnt, cnt = pcall(GetInventoryItemCount, "player", INVSLOT_AMMO)
+            if okCnt and type(cnt) == "number" and not (ns.IsSecret and ns.IsSecret(cnt)) then
+                needs.equippedAmmoCount = cnt
+            end
+        end
+    end
+
+    local rdb = GetReagentsDB()
+    if rdb and rdb.ammoTrackBoth and C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo then
+        local maxBag = NUM_BAG_SLOTS or 4
+        for bag = 0, maxBag do
+            local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+            if okS and type(numSlots) == "number" and numSlots > 0 then
+                for slot = 1, numSlots do
+                    local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                    if okI and type(info) == "table" and type(info.itemID) == "number" then
+                        local kind = GetAmmoTypeForRangedWeapon(info.itemID)
+                        if kind == "arrows" then
+                            needs.arrows = true
+                        elseif kind == "bullets" then
+                            needs.bullets = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Manual pins always activate tracking for that ammo kind even if weapon is currently unequipped.
+    if rdb then
+        if type(rdb.ammoManualArrows) == "number" and rdb.ammoManualArrows > 0 then
+            needs.arrows = true
+        end
+        if type(rdb.ammoManualBullets) == "number" and rdb.ammoManualBullets > 0 then
+            needs.bullets = true
+        end
+    end
+
+    return needs
+end
+
+function AmmoTracker.ResolveAmmoItem(kind, needs)
+    needs = needs or AmmoTracker.DetectRangedNeeds()
+    local rdb = GetReagentsDB()
+    local subClass = (kind == "bullets") and AMMO_SUBCLASS_BULLET or AMMO_SUBCLASS_ARROW
+
+    -- 1. Explicit manual pin
+    local manualID = rdb and ((kind == "bullets") and rdb.ammoManualBullets or rdb.ammoManualArrows)
+    if type(manualID) == "number" and manualID > 0 then
+        return manualID, nil, true
+    end
+
+    -- 2. Currently equipped ammo in INVSLOT_AMMO if it matches the requested kind
+    if type(needs.equippedAmmoID) == "number" and needs.equippedAmmoID > 0 then
+        local cId, scId = GetItemClassInstant(needs.equippedAmmoID)
+        if cId == 6 and scId == subClass then
+            return needs.equippedAmmoID, nil, false
+        end
+    end
+
+    -- 3. Highest-level matching ammo already in bags
+    local inBags = AmmoTracker.ScanBagAmmo(subClass)
+    if #inBags > 0 then
+        return inBags[1].itemID, inBags[1].name, false
+    end
+
+    -- 4. Level-appropriate default suggestion
+    local defID, defLabel = PickDefaultAmmoForLevel(kind)
+    return defID, defLabel, false
+end
+
+local function ComputeDefaultAmmoTargets(kind, stackSize)
+    local stack = (type(stackSize) == "number" and stackSize > 0) and stackSize or DEFAULT_AMMO_STACK
+    local bags = AmmoTracker.GetBagSlotSummary()
+    local quiverSlots = (kind == "bullets") and bags.bulletPouchSlots or bags.arrowQuiverSlots
+
+    local classFile = nil
+    if type(UnitClass) == "function" then
+        local _, cf = UnitClass("player")
+        classFile = cf
+    end
+    if quiverSlots > 0 then
+        local target = math.min(MAX_AMMO_LIMIT, quiverSlots * stack)
+        local low = math.max(stack, math.floor((target * 0.25) / stack + 0.5) * stack)
+        return low, target
+    end
+    if classFile == "HUNTER" then
+        return stack * 2, math.min(MAX_AMMO_LIMIT, stack * 8)
+    end
+    return math.max(40, math.floor(stack * 0.2)), stack
+end
+
+-- Returns ReagentManager-compatible specs for active ammo needs.
+function AmmoTracker.GetSpecs()
+    local rdb = GetReagentsDB()
+    if rdb and rdb.ammoEnabled == false then
+        return {}
+    end
+
+    local needs = AmmoTracker.DetectRangedNeeds()
+    local specs = {}
+
+    local function PushAmmoKind(kind, subClass)
+        local itemID, fallbackLabel, isManual = AmmoTracker.ResolveAmmoItem(kind, needs)
+        if not itemID then
+            return
+        end
+        local meta = ns.ReagentManager and ns.ReagentManager.GetItemMeta
+            and ns.ReagentManager.GetItemMeta(itemID, fallbackLabel, DEFAULT_AMMO_STACK)
+            or { name = fallbackLabel or tostring(itemID), stackSize = DEFAULT_AMMO_STACK }
+        local stackSize = meta.stackSize or DEFAULT_AMMO_STACK
+        local defLow, defTarget = ComputeDefaultAmmoTargets(kind, stackSize)
+        specs[#specs + 1] = {
+            itemID = itemID,
+            label = meta.name,
+            stackSize = stackSize,
+            defaultLow = defLow,
+            defaultTarget = defTarget,
+            maxLimit = MAX_AMMO_LIMIT,
+            learned = true,
+            source = "ammo",
+            ammoKind = kind,
+            ammoSubClass = subClass,
+            isManualPin = isManual,
+        }
+    end
+
+    if needs.arrows then
+        PushAmmoKind("arrows", AMMO_SUBCLASS_ARROW)
+    end
+    if needs.bullets then
+        PushAmmoKind("bullets", AMMO_SUBCLASS_BULLET)
+    end
+
+    return specs
+end
+
+function AmmoTracker.SetManualPin(kind, itemID)
+    local rdb = GetReagentsDB()
+    if not rdb then
+        return
+    end
+    local key = (kind == "bullets") and "ammoManualBullets" or "ammoManualArrows"
+    if type(itemID) == "number" and itemID > 0 then
+        rdb[key] = itemID
+    else
+        rdb[key] = nil
+    end
+    if ns.RequestRefresh then
+        ns.RequestRefresh("REAGENT_CONFIG")
+    end
+end
+
+function AmmoTracker.EquipAmmoItem(itemID)
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    if C_Item and type(C_Item.EquipItemByName) == "function" then
+        pcall(C_Item.EquipItemByName, itemID)
+        return true
+    elseif type(EquipItemByName) == "function" then
+        pcall(EquipItemByName, itemID)
+        return true
+    end
+    return false
+end
+
+-- Returns a concise snapshot for class action buttons (Warrior / Hunter / Rogue).
+function AmmoTracker.GetPrimaryStatus()
+    local needs = AmmoTracker.DetectRangedNeeds()
+    local kind = needs.primaryKind
+    if kind ~= "arrows" and kind ~= "bullets" then
+        if needs.arrows then
+            kind = "arrows"
+        elseif needs.bullets then
+            kind = "bullets"
+        else
+            return nil
+        end
+    end
+    local subClass = (kind == "bullets") and AMMO_SUBCLASS_BULLET or AMMO_SUBCLASS_ARROW
+    local itemID, fallbackLabel, isManual = AmmoTracker.ResolveAmmoItem(kind, needs)
+    local meta = ns.ReagentManager and ns.ReagentManager.GetItemMeta
+        and ns.ReagentManager.GetItemMeta(itemID, fallbackLabel, DEFAULT_AMMO_STACK)
+        or { name = fallbackLabel or tostring(itemID), iconID = 132382, stackSize = DEFAULT_AMMO_STACK }
+    local count = (ns.SpellUtil and ns.SpellUtil.CountItemSafe and ns.SpellUtil.CountItemSafe(itemID)) or 0
+    local defLow, defTarget = ComputeDefaultAmmoTargets(kind, meta.stackSize)
+    local vis = ns.ReagentManager and ns.ReagentManager.GetVisualState
+        and ns.ReagentManager.GetVisualState(itemID, defLow)
+        or { state = (count <= 0 and "empty" or (count < defLow and "low" or "ok")), borderState = "normal", low = defLow }
+
+    return {
+        kind = kind,
+        subClassID = subClass,
+        itemID = itemID,
+        name = meta.name,
+        iconID = meta.iconID,
+        stackSize = meta.stackSize,
+        count = count,
+        low = vis.low or defLow,
+        defaultTarget = defTarget,
+        state = vis.state,
+        borderState = vis.borderState,
+        color = vis.color,
+        isManualPin = isManual,
+        equippedAmmoID = needs.equippedAmmoID,
+        isEquipped = (needs.equippedAmmoID == itemID),
+    }
+end

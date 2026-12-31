@@ -2,7 +2,7 @@
 
 # Majordomo
 
-Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid** und **Shaman**:
+Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid**, **Shaman** und **Warrior**:
 
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
@@ -13,7 +13,11 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - Paladin: Für Gruppen- und Raidmitglieder wird ein Segen anhand von Klasse, Skillung und vorhandenen Segen vorgeschlagen; gewirkt wird per Klick.
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
 - **Shaman:** Totem-Set-Button (*Call of the Elements/Ancestors/Spirits* ab L20/30/40) + 4 Element-Slots im *Normal*-Stil mit bidirektionaler Blizzard-MultiCast-Synchronisation (`133–144`) und kampfsicheren Laufzeit-Timern (`UNIT_SPELLCAST_SUCCEEDED` + `GetTotemDuration`), *Totemic Recall* / *Totemic Call* (`437009`), Schilde (*Lightning* / *Water Shield* `408510`) mit farbcodiertem Aufladungs-Badge, Waffenverzauberungen (MH + Dual-Wield OH, kampfsicher über `C_Item.GetWeaponEnchantInfo`), *Ancestral Spirit* (Toten-Scan) sowie Reagenzien-Tracking (*Ankh*, *Shiny Fish Scales*, *Fish Oil* — alle IDs live in Build `1.60.1.71619` verifiziert).
-- **Vorrats-Warnungen & Händler-Nachkauf (klassenübergreifend):** Individuell schaltbare Warnungen bei niedrigen Reagenzien (visuell, beim Unterschreiten, beim Betreten einer Hauptstadt, nach Casts unter Schwelle) über Chat sowie eigenen verschiebbaren Majordomo-Toast / Banner / Info-Text; Top-Up am Händler per 1-Klick-Button oder optionalem Auto Top-Up (Standard aus, Shift überspringt; Mage-Runen & Arcane Powder, Paladin-Symbole, Druiden-Beeren/Wurzeln/Samen)
+- **Warrior:** *Battle Shout* (R1–R7, kampfsicherer Cast-Timer + Gruppen-Eckpunkte, defensiv *Commanding Shout* falls gelernt), Haltungs- & Prot-Schild-Wächter (`Core/SpecInspector` + Live-Stance im Kampf + Ready-Check-Warnung) sowie Munitions-Button mit Schnellwechsel.
+- **Vorräte, Einkaufsliste, Bank-Butler & klassenübergreifende Leisten-Buttons:**
+  - Togglebare Core-Buttons für alle Klassen: **Waffensteine / Zauber- & Manaöle / Angelköder** (`Core/WeaponEnhancement.lua`), **Buff Food** (`Core/BuffFood.lua`) und **Lager & Proviant** (`Core/CampConsumables.lua`: Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen).
+  - **Smart-Munition & Köcher (`Core/AmmoTracker.lua`):** Automatische Pfeil-/Kugel-Erkennung für Krieger, Schurken & Jäger (inkl. Zwei-Waffen-Modus & Köcher-/Beutel-Platzlogik bis `4000`).
+  - **Einkaufsliste (`/md list`, `Core/ShoppingList.lua`):** Drag-&-Drop-Proviant, inline editierbare Soll-Mengen (Eingabe + Mausrad), Charakter-Bank-Cache inkl. **1-Klick-Bank-Abruf** (`C_Bank`-Tabs), AH-Schnellsuche sowie Händler-Top-Up & optionale Auto-Reparatur (`/md repair`).
 - Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
@@ -32,7 +36,11 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md minimap` – Minimap-Button ein-/ausblenden
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
-- `/md reagents [autobuy|test|reset]` – Reagenzien-Status anzeigen, Händler-Auto-Top-Up umschalten, Warn-Toast testen oder Toast-Position zurücksetzen
+- `/md reagents [autobuy|test|reset|add <id>|remove <id>]` – Vorräte anzeigen, Händler-Auto-Top-Up umschalten, eigene Items verwalten oder Toast testen
+- `/md list` | `/md shop [pull]` – Einkaufsliste öffnen bzw. fehlenden Proviant aus der offenen Bank holen
+- `/md oil` | `/md stone` | `/md food` | `/md camp` – Core-Buttons für Waffensteine/-Öle, Buff Food bzw. Lager & Proviant umschalten
+- `/md repair [auto]` – Haltbarkeit anzeigen oder Auto-Reparatur beim Händler umschalten
+- `/md shout battle|commanding` | `/md stance auto|def|battle|zerk|off` – Krieger-Ruf bzw. Haltungs-Prüfung konfigurieren (Warrior)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
@@ -44,7 +52,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v14), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v15), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
@@ -54,7 +62,12 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/SecureButtons.lua` – `SecureActionButtonTemplate`-Fabrik (`AnyDown`/`AnyUp`, numerische Spell-IDs, Alt+Drag)
 - `Core/FlyoutMenu.lua` – Generische Auswahlmenüs (`radial`, `flyout`, `expand`) mit echten Secure-Buttons
 - `Core/TradeManager.lua` – `TRADE_SHOW`-Automatik, Whisper-Trigger-Tracking und manueller TradeFrame-Button
-- `Core/ReagentManager.lua` – Klassenübergreifende Vorrats-Überwachung, Warn-Trigger (Unterschreiten, Hauptstadt, Cast), verschiebbarer Warn-Toast, Händler-Top-Up (`MERCHANT_SHOW`) und 1-Klick-Button am `MerchantFrame`
+- `Core/AmmoTracker.lua` – Automatische Pfeil-/Kugel-Erkennung (Bogen/Armbrust/Gewehr), Zwei-Waffen-Modus & Jäger-Köcher/-Beutel-Slotlogik
+- `Core/WeaponEnhancement.lua` – Klassenübergreifender Waffenstein-/Öl-/Angelköder-Button (MH/OH Dual Wield, `type~=3`-Filter gegen Schamanen-Imbues)
+- `Core/BuffFood.lua` – Klassenübergreifender Buff-Food-Button (*Well Fed / Satt*-Erkennung + Rechtsklick-Auswahl)
+- `Core/CampConsumables.lua` – Klassenübergreifender Lager- & Proviant-Button (Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen)
+- `Core/ReagentManager.lua` – Klassenübergreifende Vorrats-Überwachung (Klassen-Reagenzien, Munition, Waffensteine, eigene Items), Warn-Trigger, Händler-Top-Up & Auto-Reparatur
+- `Core/ShoppingList.lua` – Einkaufsliste mit Drag-&-Drop, inline editierbaren Soll-Mengen, `C_Bank`-Cache/1-Klick-Entnahme & AH-Schnellsuche
 - `Core/Settings.lua` – Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`) für Look, Menü-Stil, Mini-Leisten-Layout, Minimap-Button, Handel, Buff-Schwelle und Reagenzien-Verwaltung
 - `Core/MinimapButton.lua` – Minimap-Button (nutzt `LibDBIcon-1.0`/`LibDataBroker-1.1` falls vorhanden, sonst eigener Minimap-Button + Blizzard Addon Compartment)
 - `Media/Icon.tga` – Eigenes 128×128-Icon für Minimap-Button und In-Game-AddOn-Liste (`## IconTexture`)
@@ -63,6 +76,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen und Raids
 - `Modules/Druid.lua` – Mal/Gabe der Wildnis, Dornen (Zielmodi), Wiederbelebung (`Revive`/`Rebirth` + Samen) und Teleport: Mondlichtung
 - `Modules/Shaman.lua` – Totem-Sets & 4 Element-Slots (MultiCast-Sync + In-Combat-Timer), Totemic Recall/Call, Schilde (Aufladungen), Waffenverzauberungen (MH/OH), Geist der Ahnen & Reagenzien
+- `Modules/Warrior.lua` – Battle/Commanding Shout (In-Combat-Timer + Gruppen-Eckpunkte), Haltungs- & Prot-Schild-Wächter, Munitions-Button
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
 `/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,
