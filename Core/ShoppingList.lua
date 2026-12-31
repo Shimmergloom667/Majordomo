@@ -19,7 +19,6 @@ local bankOpen = false
 local listFrame = nil
 local dropZoneBtn = nil
 local dropZoneFS = nil
-local scrollFrame = nil
 local scrollChild = nil
 local emptyFS = nil
 local bankStatusFS = nil
@@ -925,7 +924,6 @@ local function EnsureListFrame()
     local sf = CreateFrame("ScrollFrame", "MajordomoShoppingListScroll", f, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -68)
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -30, 52)
-    scrollFrame = sf
 
     local sc = CreateFrame("Frame", nil, sf)
     sc:SetSize(LIST_WIDTH - 46, 200)
