@@ -891,7 +891,7 @@ local enUS = {
     TIP_WARDROBE_AUTO = "Automatically equips and restores layers with Undo stack when mounting, swimming or resting.",
     CHK_WARDROBE_NO_INST = "Disable auto-layers inside dungeons & raids",
     CHK_WARDROBE_PROTECT_ONUSE = "Protect On-Use trinkets during auto-swaps",
-    TIP_WARDROBE_PROTECT_ONUSE = "Prevents automatic layers (Mount / Swim / Zone) from swapping out On-Use trinkets (avoids triggering the 30s equip cooldown). Smartly uses the other passive trinket slot if available.",
+    TIP_WARDROBE_PROTECT_ONUSE = "Prevents transient auto-layers (Mount / Swim / City) from swapping out On-Use trinkets (avoids the 30s equip cooldown) and dodges to the passive trinket slot if available. Explicit Dungeon/Zone layers (e.g. Argent Dawn) always use their chosen slot.",
     CHK_WARDROBE_SPEC_SWAP = "Auto-equip linked base set on Dual-Spec change",
     CHK_WARDROBE_RC_GUARD = "Warn at Ready Check on active layer or spec mismatch",
 }
@@ -1787,7 +1787,7 @@ local deDE = {
     TIP_WARDROBE_AUTO = "Legt Layer beim Aufmounten, Schwimmen oder in der Stadt automatisch an und stellt danach exakt die alten Slots wieder her.",
     CHK_WARDROBE_NO_INST = "Keine Auto-Layer in Dungeons & Raids",
     CHK_WARDROBE_PROTECT_ONUSE = "On-Use-Trinkets bei Auto-Layern schützen",
-    TIP_WARDROBE_PROTECT_ONUSE = "Verhindert, dass Auto-Layer (Reiten / Schwimmen / Zone) On-Use-Trinkets ausziehen (vermeidet den 30s-Anlege-Cooldown). Weicht wenn möglich automatisch auf den anderen passiven Schmuck-Slot aus.",
+    TIP_WARDROBE_PROTECT_ONUSE = "Verhindert, dass kurzfristige Auto-Layer (Reiten / Schwimmen / Stadt) On-Use-Trinkets ausziehen (vermeidet den 30s-Anlege-Cooldown) und weicht auf den passiven Schmuck-Slot aus. Gezielte Dungeon-/Zonen-Layer (z. B. Argentumdämmerung) nutzen immer den gewählten Slot.",
     CHK_WARDROBE_SPEC_SWAP = "Bei Dual-Spec-Wechsel automatisch verknüpftes Basis-Set anlegen",
     CHK_WARDROBE_RC_GUARD = "Beim Ready Check vor aktivem Layer oder Spec-Abweichung warnen",
 }
