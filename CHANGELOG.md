@@ -3,6 +3,29 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.11.0] - 2027-01-01
+
+### Neuer Kleiderschrank (Wardrobe): Basis-Sets, Situations-Layer & Assistent (`Core/Wardrobe.lua`, `Core/WardrobeUI.lua`)
+- **Hybrid-Architektur aus nativen Blizzard-Sets & Situations-Layern:**
+  - **Blizzard Basis-Sets (`C_EquipmentSet`):** 1-Klick-Anlegen, Bearbeiten, Löschen (mit Sicherheitsabfrage) und Speichern nativer WoW-Sets direkt aus dem andockbaren, in der Größe anpassbaren **Kleiderschrank-Drawer** am Charakterfenster (`[Wardrobe]`-Button, `/md wardrobe` bzw. 1-Klick-Leistenbutton mit Auswahlmenü).
+  - **Situations-Layer mit echtem Undo-Stack:** Leichtgewichtige Overlays für einzelne Slots (z. B. Reiten, Schwimmen, Angeln, Stadt, Argentumdämmerung) ohne Blizzard-Set-Slots zu verbrauchen — beim Deaktivieren stellt der Undo-Stack exakt die vorherigen Items wieder her (inkl. automatischem Snapshot & Restore von Einhandwaffe + Schild bei 2H-Layern wie Angel oder Hydrostab).
+  - **Kontext-Trigger & Schutzmechanismen:** Automatische Layer für **Reiten**, **Schwimmen** (mit `1,0 s`-Debounce gegen Flackern an der Wasseroberfläche), **Stadt** sowie frei wählbare **Zonen/Instanzen** (inkl. *+ Aktuelle Instanz / Zone* für jede neue WoW-Forever-Instanz), **Freeze-Pause**, Instanz-Schutz für normale Auto-Layer sowie **On-Use-Trinket-Schutz** (`C_Item.GetItemSpell`, weicht automatisch auf den passiven Schmuck-Slot aus).
+  - **Dual-Spec-Auto-Wechsel & Ready-Check-Wächter:** Basis-Sets lassen sich an **Dual-Spec-Slots** (`Spec 1` / `Spec 2` via `C_SpecializationInfo.GetActiveSpecGroup`) oder **Talentbäume** (`Prot` / `Fury` / `Arms` …) koppeln — für optionales automatisches Umziehen beim Umspeccen und Warnungen beim Ready Check (`Core/ReadyCheck.lua`) bei aktivem Layer oder Spec-Mismatch.
+- **Smart-Assistent, empirische Stat-Gewichte & Pawn-Import:**
+  - Bewertet Taschen- und angelegtes Gear über WoW Forevers Live-Rating-Umrechnung (`GetCombatRatingBonusForCombatRatingValue`) mit 16 eingebauten Klassen-Spec-Presets, kombinierter MH+OH-Waffenpaar-Bewertung, Resistenz-, Reit-, Angel-, Schwimm- und **Argentumdämmerung**-Preset (bevorzugt *Siegel / Rune der Dämmerung* über der Anstecknadel, wählbarer Schmuck-Slot `1/2`, automatische Zonen-Vorbelegung Stratholme/Scholomance/Naxxramas).
+  - Eigenständiges 3-Spalten-**Gewichte-Fenster** (alle 23 Stats ohne Scrollen editierbar) inkl. **Pawn-String-Import**, Icon-Auswahl, visueller Slot-Bearbeitung direkt am Charakterbild (`+ Neues Set`), übersichtlicher Gruppierung (*Vorgeschlagene Wechsel* mit `[MH]`/`[OH]`- & `OH->MH`-Kennzeichnung vs. *Bereits angelegt*), Nullsummen-Schutz für Ringe/Trinkets und Beibehalten angelegter Proc-Items bei abgewählten Wechseln.
+- **Bank-Butler & Item-Tooltips:**
+  - 1-Klick-**Einlagern** inaktiver Sets & manueller Layer in die Bank (schützt aktives Set, geteilte Teile und Auto-Layer) sowie gezieltes **Zurückholen** pro Set/Layer bei offener Bank (`C_Bank`).
+  - Optionales `Majordomo: <Set-Namen>`-Tag direkt im Item-Tooltip (`TooltipDataProcessor`).
+
+### Bugfixes, Onboarding v2 & Munitions-Automatik (`Core/AmmoTracker.lua`, `Core/ReagentManager.lua`, `Core/Onboarding.lua`, `Core/Settings.lua`)
+- **Munition & Setwechsel (`Core/AmmoTracker.lua`, `Core/Wardrobe.lua`):**
+  - Bei `0`-Bestand fällt die automatische Munitionswahl auf die beste **NPC-Händler-Munition** (`Accurate Slugs` / `Jagged Arrow`) zurück statt auf gecraftete Thorium-Munition, sodass das Händler-Top-Up sofort greift (gecraftete Munition wird bei Besitz/Pin weiterhin automatisch getrackt).
+  - Behebt einen Lua-Fallback-Bug, bei dem ein gepinnter Pfeil-Typ bei ungesetztem Kugel-Pin in Schusswaffen-Sets hineinwirkte, sowie das Timing beim automatischen Munitionswechsel zwischen Bogen- und Gewehr-Sets (`EQUIPMENT_SWAP_FINISHED` / `PLAYER_EQUIPMENT_CHANGED(18)` mit verifiziertem Retry).
+- **Zonenwechsel-Schutz für Reagenzien (`Core/ReagentManager.lua`):** Ladebildschirm- und Zonenwechsel-Grace-Fenster + `1,5 s`-Bestätigungstimer bei Drops auf `0` verhindern falsche `Out of ... (0/X)`-Warnungen beim Kontinent-/Instanzwechsel.
+- **Onboarding & Einstellungen (`Core/Onboarding.lua`, `Core/Settings.lua`):** Einrichtungstour auf `TOUR_VERSION = 2` (6 Schritte, neuer Schritt 5 *Kleiderschrank* mit Erklärung Basis-Set vs. Situations-Layer; Bestandskunden springen einmalig direkt dorthin); Wardrobe-Optionen in den Einstellungen ergänzt und Toggle-Refresh für den On-Use-Trinket-Schutz korrigiert.
+- **Tests, Schema & i18n:** DB-Schema non-destruktiv auf `v16` erweitert, **782 paritätische `enUS`/`deDE`-Keys**, **23/23 Lua-5.1-Testsuites** grün (neu: `Wardrobe_test.lua`).
+
 ## [0.10.0] - 2026-12-31
 
 ### Neues Klassenmodul: Krieger (`Modules/Warrior.lua`)

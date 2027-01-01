@@ -116,6 +116,8 @@ local appearanceLayoutY = {}
 
 -- Reagents page widgets
 local reagentToggles = {}
+local wardrobeToggles = {}
+local openWardrobeBtn = nil
 local notifyScreenLbl = nil
 local notifyScreenButtons = {}
 local testToastBtn = nil
@@ -1129,6 +1131,9 @@ local function PaintReagentRows()
     if openShopListBtn then
         ns.Theme.PaintThemedButton(openShopListBtn, false, false)
     end
+    if openWardrobeBtn then
+        ns.Theme.PaintThemedButton(openWardrobeBtn, false, false)
+    end
     for i = 1, #reagentRows do
         local row = reagentRows[i]
         row:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.72)
@@ -1190,6 +1195,16 @@ local function RefreshReagentsPage()
         end
         if reagentToggles.showCampButton then
             reagentToggles.showCampButton:SetChecked(rdb.showCampButton ~= false)
+        end
+        local wdb = ns.db and ns.db.wardrobe
+        if wdb then
+            if wardrobeToggles.enabled then wardrobeToggles.enabled:SetChecked(wdb.enabled ~= false) end
+            if wardrobeToggles.showTooltipTags then wardrobeToggles.showTooltipTags:SetChecked(wdb.showTooltipTags ~= false) end
+            if wardrobeToggles.autoEnabled then wardrobeToggles.autoEnabled:SetChecked(wdb.autoEnabled ~= false) end
+            if wardrobeToggles.disableAutoInInstance then wardrobeToggles.disableAutoInInstance:SetChecked(wdb.disableAutoInInstance ~= false) end
+            if wardrobeToggles.protectOnUseTrinkets then wardrobeToggles.protectOnUseTrinkets:SetChecked(wdb.protectOnUseTrinkets ~= false) end
+            if wardrobeToggles.autoSpecSwitch then wardrobeToggles.autoSpecSwitch:SetChecked(wdb.autoSpecSwitch and true or false) end
+            if wardrobeToggles.warnReadyCheck then wardrobeToggles.warnReadyCheck:SetChecked(wdb.warnReadyCheck ~= false) end
         end
         if reagentToggles.showWeaponEnhButton then
             reagentToggles.showWeaponEnhButton:SetChecked(rdb.showWeaponEnhButton ~= false)
@@ -1905,6 +1920,40 @@ local function BuildReagentsPage(parent)
     sy = AddReagentToggle(supplyCard.body, "showCampButton", L.CHK_CAMP_BUTTON, L.TIP_CAMP_BUTTON, sy)
     supplyCard:SetBodyHeight(math.abs(sy))
     y = y - supplyCard:GetHeight() - 12
+
+    -- Card 2b: Wardrobe (Equipment Sets, Layers & Bank Butler)
+    local wardCard = AddSectionCard(parent, L.SETTINGS_SECTION_WARDROBE)
+    wardCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+
+    openWardrobeBtn = ns.Theme.CreateThemedButton(wardCard, 112, 18, L.WARDROBE_OPEN_DRAWER, function()
+        if ns.WardrobeUI and ns.WardrobeUI.OpenDrawer then
+            ns.WardrobeUI.OpenDrawer()
+        end
+    end)
+    openWardrobeBtn:SetPoint("TOPRIGHT", wardCard, "TOPRIGHT", -8, -4)
+
+    local function AddWardToggle(key, label, tooltip, yOff)
+        local t = AddToggle(wardCard.body, label, function(_, checked)
+            if ns.db and ns.db.wardrobe then
+                ns.db.wardrobe[key] = checked and true or false
+                ns.RequestRefresh("WARDROBE_SETTINGS")
+            end
+        end, tooltip)
+        t:SetPoint("TOPLEFT", wardCard.body, "TOPLEFT", 0, yOff)
+        wardrobeToggles[key] = t
+        return yOff - 26
+    end
+
+    local wdy = 0
+    wdy = AddWardToggle("enabled", L.CHK_WARDROBE_ENABLED, L.TIP_WARDROBE_ENABLED, wdy)
+    wdy = AddWardToggle("showTooltipTags", L.CHK_WARDROBE_TOOLTIPS, nil, wdy)
+    wdy = AddWardToggle("autoEnabled", L.CHK_WARDROBE_AUTO, L.TIP_WARDROBE_AUTO, wdy)
+    wdy = AddWardToggle("disableAutoInInstance", L.CHK_WARDROBE_NO_INST, nil, wdy)
+    wdy = AddWardToggle("protectOnUseTrinkets", L.CHK_WARDROBE_PROTECT_ONUSE, L.TIP_WARDROBE_PROTECT_ONUSE, wdy)
+    wdy = AddWardToggle("autoSpecSwitch", L.CHK_WARDROBE_SPEC_SWAP, nil, wdy)
+    wdy = AddWardToggle("warnReadyCheck", L.CHK_WARDROBE_RC_GUARD, nil, wdy)
+    wardCard:SetBodyHeight(math.abs(wdy))
+    y = y - wardCard:GetHeight() - 12
 
     -- Card 2: Warnings & Channels
     local warnCard = AddSectionCard(parent, L.SETTINGS_SECTION_REAGENT_WARN)

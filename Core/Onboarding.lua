@@ -4,7 +4,7 @@ local L = ns.L
 local Onboarding = {}
 ns.Onboarding = Onboarding
 
-local TOUR_VERSION = 1
+local TOUR_VERSION = 2
 Onboarding.TOUR_VERSION = TOUR_VERSION
 
 local WIN_W = 768
@@ -22,7 +22,7 @@ local FLAT_BACKDROP = {
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 
-local STEP_IDS = { "look", "view", "supplies", "alerts", "done" }
+local STEP_IDS = { "look", "view", "supplies", "alerts", "wardrobe", "done" }
 
 local currentStep = 1
 local autoCheckedThisSession = false
@@ -58,6 +58,15 @@ function Onboarding.ShouldAutoOpen(db)
     return seen < TOUR_VERSION
 end
 
+function Onboarding.GetAutoOpenStep(db)
+    db = db or ns.db
+    local seen = (type(db) == "table" and type(db.lastSeenTourVersion) == "number") and db.lastSeenTourVersion or 0
+    if seen >= 1 and seen < TOUR_VERSION then
+        return 5 -- Existing users jump straight to the new Wardrobe "What's New" step
+    end
+    return 1
+end
+
 function Onboarding.MarkCompleted(db)
     db = db or ns.db
     if type(db) ~= "table" then
@@ -80,6 +89,8 @@ local function GetStepMeta(idx)
         return L.TOUR_STEP3_NAME, L.TOUR_STEP3_TITLE, L.TOUR_STEP3_DESC
     elseif idx == 4 then
         return L.TOUR_STEP4_NAME, L.TOUR_STEP4_TITLE, L.TOUR_STEP4_DESC
+    elseif idx == 5 then
+        return L.TOUR_STEP_WARDROBE_NAME, L.TOUR_STEP_WARDROBE_TITLE, L.TOUR_STEP_WARDROBE_DESC
     end
     return L.TOUR_STEP5_NAME, L.TOUR_STEP5_TITLE, L.TOUR_STEP5_DESC
 end
@@ -236,6 +247,26 @@ local function RefreshPreview()
         local adb = ns.db and ns.db.alerts
         local gridOn = (not adb) or (adb.dispelGridEnabled ~= false)
         W.previewCaptionFS:SetText(gridOn and L.TOUR_PREVIEW_CLEANSING_ON or L.TOUR_PREVIEW_CLEANSING_OFF)
+    elseif currentStep == 5 then
+        W.previewBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.96)
+        W.previewBox:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.95)
+        W.previewBox:SetSize(188, 114)
+        local stripe = W.previewIcons[1]
+        stripe:SetSize(4, 110)
+        stripe:ClearAllPoints()
+        stripe:SetPoint("LEFT", W.previewBox, "LEFT", 2, 0)
+        stripe:SetColorTexture(0.36, 0.88, 0.52, 1.0)
+        stripe:Show()
+
+        W.previewBoxText:ClearAllPoints()
+        W.previewBoxText:SetPoint("TOPLEFT", W.previewBox, "TOPLEFT", 14, -10)
+        W.previewBoxText:SetPoint("BOTTOMRIGHT", W.previewBox, "BOTTOMRIGHT", -8, 8)
+        W.previewBoxText:SetJustifyH("LEFT")
+        W.previewBoxText:SetText(L.TOUR_PREVIEW_WARDROBE_BOX)
+
+        local wdb = ns.db and ns.db.wardrobe
+        local autoTxt = ((not wdb) or wdb.autoEnabled ~= false) and L.ON or L.OFF
+        W.previewCaptionFS:SetText(string.format(L.TOUR_PREVIEW_WARDROBE_CAP, autoTxt))
     else
         W.previewBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], p.bg[4])
         W.previewBox:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.90)
@@ -335,6 +366,13 @@ function Onboarding.Refresh()
         if W.readyCheckToggle then W.readyCheckToggle:SetChecked(adb.readyCheckEnabled ~= false) end
     end
 
+    local wdb = ns.db and ns.db.wardrobe
+    if wdb then
+        if W.wardrobeEnabledToggle then W.wardrobeEnabledToggle:SetChecked(wdb.enabled ~= false) end
+        if W.wardrobeAutoToggle then W.wardrobeAutoToggle:SetChecked(wdb.autoEnabled ~= false) end
+        if W.wardrobeTooltipToggle then W.wardrobeTooltipToggle:SetChecked(wdb.showTooltipTags ~= false) end
+    end
+
     if W.backBtn then
         W.backBtn:SetEnabledState(currentStep > 1)
     end
@@ -423,6 +461,10 @@ local function ApplyWizardTheme()
     if W.summaryFS then
         W.summaryFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
         ns.Theme.ApplyFont(W.summaryFS, 11)
+    end
+    if W.wardrobeExplainFS then
+        W.wardrobeExplainFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ns.Theme.ApplyFont(W.wardrobeExplainFS, 10)
     end
 
     W.previewTitleFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
@@ -563,41 +605,70 @@ local function BuildStepContents(f)
         end
     end)
 
-    -- Step 5: Done
+    -- Step 5: Wardrobe (What's New in 0.11.0)
     local s5 = W.stepContainers[5]
-    W.summaryFS = s5:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    W.summaryFS:SetPoint("TOPLEFT", s5, "TOPLEFT", 0, 0)
-    W.summaryFS:SetPoint("TOPRIGHT", s5, "TOPRIGHT", 0, 0)
+    W.wardrobeExplainFS = s5:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    W.wardrobeExplainFS:SetPoint("TOPLEFT", s5, "TOPLEFT", 0, 0)
+    W.wardrobeExplainFS:SetPoint("TOPRIGHT", s5, "TOPRIGHT", 0, 0)
+    W.wardrobeExplainFS:SetJustifyH("LEFT")
+    W.wardrobeExplainFS:SetWordWrap(true)
+    W.wardrobeExplainFS:SetText(L.TOUR_WARDROBE_EXPLAIN)
+
+    W.wardrobeEnabledToggle = AddTourToggle(s5, L.CHK_WARDROBE_ENABLED, -84, function(_, checked)
+        if ns.Wardrobe and ns.Wardrobe.SetEnabled then
+            ns.Wardrobe.SetEnabled(checked)
+        elseif ns.db and ns.db.wardrobe then
+            ns.db.wardrobe.enabled = checked and true or false
+        end
+        Onboarding.Refresh()
+    end)
+    W.wardrobeAutoToggle = AddTourToggle(s5, L.CHK_WARDROBE_AUTO, -118, function(_, checked)
+        if ns.db and ns.db.wardrobe then
+            ns.db.wardrobe.autoEnabled = checked and true or false
+        end
+        Onboarding.Refresh()
+    end)
+    W.wardrobeTooltipToggle = AddTourToggle(s5, L.CHK_WARDROBE_TOOLTIPS, -152, function(_, checked)
+        if ns.db and ns.db.wardrobe then
+            ns.db.wardrobe.showTooltipTags = checked and true or false
+        end
+    end)
+
+    -- Step 6: Done
+    local s6 = W.stepContainers[6]
+    W.summaryFS = s6:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    W.summaryFS:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, 0)
+    W.summaryFS:SetPoint("TOPRIGHT", s6, "TOPRIGHT", 0, 0)
     W.summaryFS:SetJustifyH("LEFT")
     W.summaryFS:SetWordWrap(true)
     W.summaryFS:SetText(L.TOUR_DONE_BODY)
 
-    W.openUnlockBtn = ns.Theme.CreateThemedButton(s5, CENTER_INNER_W, 26, L.BTN_LAYOUT_UNLOCK .. " (/md unlock)", function()
+    W.openUnlockBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.BTN_LAYOUT_UNLOCK .. " (/md unlock)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.LayoutMode and ns.LayoutMode.Enter then
             ns.LayoutMode.Enter()
         end
     end)
-    W.openUnlockBtn:SetPoint("TOPLEFT", s5, "TOPLEFT", 0, -78)
+    W.openUnlockBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -78)
 
-    W.openBindBtn = ns.Theme.CreateThemedButton(s5, CENTER_INNER_W, 26, L.BTN_KEYBIND_MODE .. " (/md bind)", function()
+    W.openBindBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.BTN_KEYBIND_MODE .. " (/md bind)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.KeybindMode and ns.KeybindMode.Enter then
             ns.KeybindMode.Enter()
         end
     end)
-    W.openBindBtn:SetPoint("TOPLEFT", s5, "TOPLEFT", 0, -110)
+    W.openBindBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -110)
 
-    W.openConfigBtn = ns.Theme.CreateThemedButton(s5, CENTER_INNER_W, 26, L.SETTINGS_TITLE .. " (/md config)", function()
+    W.openConfigBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.SETTINGS_TITLE .. " (/md config)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.Settings and ns.Settings.Toggle then
             ns.Settings.Toggle()
         end
     end)
-    W.openConfigBtn:SetPoint("TOPLEFT", s5, "TOPLEFT", 0, -142)
+    W.openConfigBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -142)
 end
 
 local function EnsureWizardFrame()
@@ -859,14 +930,15 @@ function Onboarding.TryAutoOpen()
     if not Onboarding.ShouldAutoOpen(ns.db) then
         return false
     end
+    local targetStep = Onboarding.GetAutoOpenStep(ns.db)
     if C_Timer and type(C_Timer.After) == "function" then
         C_Timer.After(1.8, function()
             if Onboarding.ShouldAutoOpen(ns.db) then
-                Onboarding.Open(1)
+                Onboarding.Open(targetStep)
             end
         end)
     else
-        Onboarding.Open(1)
+        Onboarding.Open(targetStep)
     end
     return true
 end

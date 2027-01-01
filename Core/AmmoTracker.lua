@@ -27,9 +27,10 @@ local BAGTYPE_BULLET_POUCH = 2
 local MAX_AMMO_LIMIT = 4000
 local DEFAULT_AMMO_STACK = 200
 
--- Verified Classic/Forever baseline vendor ammo ordered from highest to lowest level.
+-- Verified Classic/Forever baseline NPC VENDOR ammo ordered from highest to lowest level.
+-- (Crafted ammo like Thorium Headed Arrow 18042 / Thorium Shells 15997 is still auto-tracked
+-- whenever equipped, present in bags, or manually pinned, but never forced as a 0-stock vendor default.)
 local DEFAULT_ARROWS = {
-    { itemID = 18042, minLevel = 52, label = "Thorium Headed Arrow" },
     { itemID = 11285, minLevel = 40, label = "Jagged Arrow" },
     { itemID = 3030,  minLevel = 25, label = "Razor Arrow" },
     { itemID = 2515,  minLevel = 10, label = "Sharp Arrow" },
@@ -37,7 +38,6 @@ local DEFAULT_ARROWS = {
 }
 
 local DEFAULT_BULLETS = {
-    { itemID = 15997, minLevel = 52, label = "Thorium Shells" },
     { itemID = 11284, minLevel = 40, label = "Accurate Slugs" },
     { itemID = 3033,  minLevel = 25, label = "Solid Shot" },
     { itemID = 2519,  minLevel = 10, label = "Heavy Shot" },
@@ -330,10 +330,20 @@ function AmmoTracker.ResolveAmmoItem(kind, needs)
     local rdb = GetReagentsDB()
     local subClass = (kind == "bullets") and AMMO_SUBCLASS_BULLET or AMMO_SUBCLASS_ARROW
 
-    -- 1. Explicit manual pin
-    local manualID = rdb and ((kind == "bullets") and rdb.ammoManualBullets or rdb.ammoManualArrows)
+    -- 1. Explicit manual pin (use explicit if/else: Lua `a and b or c` falls through to c when b is nil!)
+    local manualID = nil
+    if rdb then
+        if kind == "bullets" then
+            manualID = rdb.ammoManualBullets
+        else
+            manualID = rdb.ammoManualArrows
+        end
+    end
     if type(manualID) == "number" and manualID > 0 then
-        return manualID, nil, true
+        local cId, scId = GetItemClassInstant(manualID)
+        if (not cId) or (cId == 6 and scId == subClass) then
+            return manualID, nil, true
+        end
     end
 
     -- 2. Currently equipped ammo in INVSLOT_AMMO if it matches the requested kind
@@ -445,6 +455,42 @@ function AmmoTracker.EquipAmmoItem(itemID)
     if type(itemID) ~= "number" or itemID <= 0 then
         return false
     end
+    if type(GetInventoryItemID) == "function" then
+        local okCur, curID = pcall(GetInventoryItemID, "player", INVSLOT_AMMO)
+        if okCur and curID == itemID then
+            return true
+        end
+    end
+
+    -- Check if the ammo stack is temporarily locked mid-equipment-swap; if every stack is locked,
+    -- return false so the caller's retry timer tries again once unlocked.
+    if C_Container and type(C_Container.GetContainerNumSlots) == "function"
+        and type(C_Container.GetContainerItemInfo) == "function"
+    then
+        local foundAny, foundUnlocked = false, false
+        local maxBag = NUM_BAG_SLOTS or 4
+        for bag = 0, maxBag do
+            local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+            if okS and type(numSlots) == "number" and numSlots > 0 then
+                for slot = 1, numSlots do
+                    local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                    if okI and type(info) == "table" and info.itemID == itemID then
+                        foundAny = true
+                        if not info.isLocked then
+                            foundUnlocked = true
+                            break
+                        end
+                    end
+                end
+            end
+            if foundUnlocked then break end
+        end
+        if foundAny and not foundUnlocked then
+            return false
+        end
+    end
+
+    -- Empirically verified on WoW Forever: C_Item.EquipItemByName(itemID) equips arrows & bullets into INVSLOT_AMMO.
     if C_Item and type(C_Item.EquipItemByName) == "function" then
         pcall(C_Item.EquipItemByName, itemID)
         return true

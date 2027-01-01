@@ -45,10 +45,13 @@ assert(#env.uiErrors == 1, "notifyScreen='errors' must emit to UIErrorsFrame")
 RM.Refresh("BAG_UPDATE_DELAYED")
 assert(#env.prints == 1, "Repeated refresh at same low state must not spam")
 
--- Dropping further from low -> empty fires once more
+-- Dropping further from low -> empty waits for short confirmation delay before warning
 env.itemCounts[17032] = 0
 RM.Refresh("BAG_UPDATE_DELAYED")
-assert(#env.prints == 2, "Dropping from low to empty must warn once")
+assert(#env.prints == 1, "Empty alert must wait for short confirmation delay")
+env.clock = env.clock + 2
+env:FlushTimers()
+assert(#env.prints == 2, "Confirmed drop from low to empty must warn once")
 assert(#env.uiErrors == 2)
 
 -- 3. Post-cast warning under threshold (works even in combat!) & suppresses duplicate bag-update cross
@@ -193,23 +196,66 @@ local spacePlan = RM.BuildMerchantPlan()
 assert(spacePlan.limitedBySpace and #spacePlan.entries == 0,
     "Plan must cap purchases when free bag slots + partial stack cannot fit another pack")
 
--- Loading screen / continent transfer regression: temporary 0 bag counts during PLAYER_ENTERING_WORLD
--- must NOT trigger false "Out of ..." warnings.
+-- Loading screen / continent / seamless zone transfer regressions:
+-- Temporary 0 bag counts during transitions or single-tick bag resyncs must NOT emit false "Out of ..." alerts.
 env.clock = 2000
 env.itemCounts[21177] = 10 -- low (< 20)
 RM.Refresh("BAG_UPDATE_DELAYED")
 env.prints = {}
-env.itemCounts[21177] = 0 -- transient empty inventory right after loading screen
-RM.Refresh("PLAYER_ENTERING_WORLD")
-env.clock = 2001 -- still within 3s loading grace window
+
+-- 8a. Full loading screen lifecycle (PLAYER_LEAVING_WORLD / LOADING_SCREEN_ENABLED -> PLAYER_ENTERING_WORLD)
+env:FireEvent("PLAYER_LEAVING_WORLD")
+env:FireEvent("LOADING_SCREEN_ENABLED")
+env.itemCounts[21177] = 0 -- transient empty inventory while loading
 RM.Refresh("BAG_UPDATE_DELAYED")
-assert(#env.prints == 0, "Transient 0 counts right after loading screen must not emit false empty warning")
+env:FireEvent("PLAYER_ENTERING_WORLD")
+env:FireEvent("LOADING_SCREEN_DISABLED")
+env.clock = 2002 -- still within 5s loading grace window
+RM.Refresh("BAG_UPDATE_DELAYED")
+env:FlushTimers()
+assert(#env.prints == 0, "Transient 0 counts during/after loading screen must not emit false empty warning")
 env.itemCounts[21177] = 10 -- bags finish syncing
-env.clock = 2004 -- grace window over
+env.clock = 2006 -- grace window over
 RM.Refresh("BAG_UPDATE_DELAYED")
 assert(#env.prints == 0, "Restored real stock after loading screen must not warn")
-env.itemCounts[21177] = 0 -- genuine depletion later
+
+-- 8b. Seamless zone change (e.g. entering Tanaris without loading screen): transient 0 right before ZONE_CHANGED_NEW_AREA
+env.clock = 2020
+env.itemCounts[21177] = 50 -- ok (>= 20)
 RM.Refresh("BAG_UPDATE_DELAYED")
-assert(#env.prints == 1, "Genuine depletion after grace window must still trigger warning")
+env.prints = {}
+env.itemCounts[21177] = 0 -- transient 0 tick right before zone channel switch
+RM.Refresh("BAG_UPDATE_DELAYED")
+env:FireEvent("ZONE_CHANGED_NEW_AREA")
+env.clock = 2022
+env:FlushTimers() -- pending check must be cancelled by ZONE_CHANGED_NEW_AREA!
+assert(#env.prints == 0, "Zone transition must cancel pending transient-zero alert")
+env.itemCounts[21177] = 50
+env.clock = 2025
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 0, "Restored stock after seamless zone change must not warn")
+
+-- 8c. Single-tick bag resync glitch with NO zone event (50 -> 0 -> 50 within 1.5s confirm window)
+env.clock = 2040
+env.itemCounts[21177] = 0
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 0, "Single-tick 0 reading must not warn immediately")
+env.itemCounts[21177] = 50 -- recovers before confirmation timer fires
+RM.Refresh("BAG_UPDATE_DELAYED")
+env.clock = 2042
+env:FlushTimers()
+assert(#env.prints == 0, "Recovered single-tick 0 glitch must never emit false empty alert")
+
+-- 8d. Genuine depletion later (stays at 0 past confirmation delay) must still warn once
+env.clock = 2060
+env.itemCounts[21177] = 0
+RM.Refresh("BAG_UPDATE_DELAYED")
+assert(#env.prints == 0, "Pending confirmation before emitting empty alert")
+env.clock = 2062
+env:FlushTimers()
+assert(#env.prints == 1, "Genuine depletion after confirm delay must still trigger warning")
+RM.Refresh("BAG_UPDATE_DELAYED")
+env:FlushTimers()
+assert(#env.prints == 1, "Repeated refresh while empty must not spam")
 
 print("ReagentManager tests passed")

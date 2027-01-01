@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 15
+local DB_SCHEMA_VERSION = 16
 
 ns.modules = {}
 ns.activeModule = nil
@@ -319,6 +319,20 @@ local function InitSavedVariables()
     if type(db.bankCache) ~= "table" then
         db.bankCache = {}
     end
+    if type(db.wardrobe) ~= "table" then
+        db.wardrobe = {}
+    end
+    local wdb = db.wardrobe
+    if wdb.enabled == nil then wdb.enabled = true end
+    if wdb.showTooltipTags == nil then wdb.showTooltipTags = true end
+    if wdb.autoEnabled == nil then wdb.autoEnabled = true end
+    if wdb.frozen == nil then wdb.frozen = false end
+    if wdb.disableAutoInInstance == nil then wdb.disableAutoInInstance = true end
+    if wdb.autoSpecSwitch == nil then wdb.autoSpecSwitch = false end
+    if wdb.warnReadyCheck == nil then wdb.warnReadyCheck = true end
+    if wdb.protectOnUseTrinkets == nil then wdb.protectOnUseTrinkets = true end
+    if type(wdb.perChar) ~= "table" then wdb.perChar = {} end
+    if type(wdb.customWeights) ~= "table" then wdb.customWeights = {} end
     if type(db.alerts) ~= "table" then
         db.alerts = {}
     end
@@ -767,6 +781,13 @@ local function HandleSlashCommand(input)
         return
     end
 
+    if cmd == "wardrobe" or cmd == "gear" or cmd == "outfit" then
+        if ns.WardrobeUI and ns.WardrobeUI.HandleSlashCommand then
+            ns.WardrobeUI.HandleSlashCommand(arg)
+        end
+        return
+    end
+
     if cmd == "repair" then
         local rdb = ns.db and ns.db.reagents
         if arg == "auto" and rdb then
@@ -878,6 +899,12 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         end
         if ns.ShoppingList and ns.ShoppingList.Init then
             ns.ShoppingList.Init()
+        end
+        if ns.Wardrobe and ns.Wardrobe.Init then
+            ns.Wardrobe.Init()
+        end
+        if ns.WardrobeUI and ns.WardrobeUI.Init then
+            ns.WardrobeUI.Init()
         end
         if ns.ReadyCheck and ns.ReadyCheck.Init then
             ns.ReadyCheck.Init()

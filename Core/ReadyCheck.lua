@@ -110,6 +110,19 @@ function ReadyCheck.CollectIssues(core)
         end
     end
 
+    -- 5. Wardrobe Ready-Check Guard (active Riding/Fishing layer or Spec mismatch)
+    if core.Wardrobe and type(core.Wardrobe.GetReadyCheckIssues) == "function" then
+        local okW, wIssues = pcall(core.Wardrobe.GetReadyCheckIssues)
+        if okW and type(wIssues) == "table" then
+            for i = 1, #wIssues do
+                local wi = wIssues[i]
+                if type(wi) == "table" and wi.text then
+                    PushIssue(wi.key, wi.text, wi.severity, wi.iconID)
+                end
+            end
+        end
+    end
+
     return issues
 end
 

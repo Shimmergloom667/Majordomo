@@ -984,6 +984,12 @@ function UI.GetAllActionDescriptors()
             list[#list + 1] = campDesc
         end
     end
+    if ns.WardrobeUI and type(ns.WardrobeUI.GetActionDescriptor) == "function" then
+        local wardDesc = ns.WardrobeUI.GetActionDescriptor(ns)
+        if type(wardDesc) == "table" then
+            list[#list + 1] = wardDesc
+        end
+    end
     return list
 end
 
@@ -1174,6 +1180,9 @@ function UI.Refresh()
             else
                 item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)
             end
+            if desc.keepIconColor and item.button.icon and item.button.icon.SetDesaturated then
+                item.button.icon:SetDesaturated(false)
+            end
             item.button:SetBorderState(item.borderState)
             if desc.badgeColor then
                 item.button:SetBadge(desc.badge, desc.badgeColor[1], desc.badgeColor[2], desc.badgeColor[3])
@@ -1215,6 +1224,14 @@ function UI.Refresh()
                 end
             else
                 item.button.onRightClick = nil
+            end
+
+            if type(desc.onLeftPostClick) == "function" then
+                item.button.onLeftPostClick = function(btn)
+                    desc.onLeftPostClick(btn, mainFrame)
+                end
+            else
+                item.button.onLeftPostClick = nil
             end
 
             item.button.tooltipBuilder = desc.tooltipBuilder

@@ -24,7 +24,22 @@ local wasInCapital = false
 local lastStateByItem = {}
 local suppressCrossUntil = {}
 local suppressAllCrossUntil = 0
+local inLoadingScreen = false
+local transitionGen = 0
+local pendingEmptyChecks = {}
 local activeRestockJob = nil
+
+local EMPTY_CONFIRM_DELAY = 1.5
+
+local function BeginTransitionGrace(seconds, resetInit)
+    transitionGen = transitionGen + 1
+    pendingEmptyChecks = {}
+    local now = (type(GetTime) == "function") and GetTime() or 0
+    suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + (seconds or 3.0))
+    if resetInit then
+        initialized = false
+    end
+end
 
 local function GetDB()
     return ns.db and ns.db.reagents or nil
@@ -634,6 +649,9 @@ local function FormatSingleReagentWarning(ev)
 end
 
 function ReagentManager.CheckCapitalWarning(force)
+    if inLoadingScreen then
+        return false
+    end
     local rdb = GetDB()
     local inCap = ReagentManager.IsInCapital()
     local entered = (not wasInCapital) and inCap
@@ -678,33 +696,90 @@ function ReagentManager.Refresh(reason)
     local specs = ReagentManager.GetActiveSpecs()
     local now = (type(GetTime) == "function") and GetTime() or 0
 
-    -- Continent transitions / loading screens temporarily report 0 bag items before the server syncs bags.
-    -- Suppress threshold-crossing alerts during this grace window and avoid poisoning cached states with 0.
-    if reason == "PLAYER_ENTERING_WORLD" then
-        suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 3.0)
-        initialized = false
+    -- Continent/zone transitions & loading screens can temporarily report 0 bag items before the server
+    -- finishes syncing bags/shards. Suppress threshold-crossing alerts during transition grace windows
+    -- and avoid poisoning cached states with transient 0 readings.
+    if reason == "PLAYER_LEAVING_WORLD" or reason == "LOADING_SCREEN_ENABLED" then
+        inLoadingScreen = true
+        BeginTransitionGrace(10.0, true)
+        return
+    end
+    if reason == "PLAYER_ENTERING_WORLD" or reason == "LOADING_SCREEN_DISABLED" then
+        inLoadingScreen = false
+        BeginTransitionGrace(5.0, true)
+        return
+    end
+    if reason == "ZONE_CHANGED_NEW_AREA" then
+        BeginTransitionGrace(3.0, false)
         return
     end
     if reason == "ADDON_LOADED" then
-        suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 2.0)
+        BeginTransitionGrace(2.0, false)
+    end
+    if inLoadingScreen then
+        return
     end
 
     local inLoadingGrace = (now < suppressAllCrossUntil)
 
     for i = 1, #specs do
-        local ev = ReagentManager.EvaluateSpec(specs[i])
+        local spec = specs[i]
+        local ev = ReagentManager.EvaluateSpec(spec)
         local prev = lastStateByItem[ev.itemID]
-        if (not inLoadingGrace) or (ev.count > 0) then
-            lastStateByItem[ev.itemID] = ev.state
+
+        if ev.count > 0 then
+            pendingEmptyChecks[ev.itemID] = nil
         end
 
-        if initialized and (not inLoadingGrace) and rdb and rdb.warnOnThresholdCross and prev then
-            local dropped = (prev == "ok" and (ev.state == "low" or ev.state == "empty"))
-                or (prev == "low" and ev.state == "empty")
+        if inLoadingGrace then
+            if ev.count > 0 then
+                lastStateByItem[ev.itemID] = ev.state
+            end
+        else
+            local dropped = initialized and rdb and rdb.warnOnThresholdCross and prev
+                and ((prev == "ok" and (ev.state == "low" or ev.state == "empty"))
+                    or (prev == "low" and ev.state == "empty"))
             local suppressed = suppressCrossUntil[ev.itemID] and suppressCrossUntil[ev.itemID] > now
+
             if dropped and not suppressed then
-                local title, msg = FormatSingleReagentWarning(ev)
-                ReagentManager.EmitWarning(title, msg, ev.iconID, ev.state)
+                if ev.state == "empty" and C_Timer and type(C_Timer.After) == "function" then
+                    -- Confirm drops to 0 after a short delay so single-tick zone/shard bag resyncs never false-alarm.
+                    if pendingEmptyChecks[ev.itemID] ~= transitionGen then
+                        local checkGen = transitionGen
+                        local itemID = ev.itemID
+                        local specRef = spec
+                        pendingEmptyChecks[itemID] = checkGen
+                        C_Timer.After(EMPTY_CONFIRM_DELAY, function()
+                            if pendingEmptyChecks[itemID] ~= checkGen then
+                                return
+                            end
+                            pendingEmptyChecks[itemID] = nil
+                            if inLoadingScreen or checkGen ~= transitionGen then
+                                return
+                            end
+                            local tNow = (type(GetTime) == "function") and GetTime() or 0
+                            if tNow < suppressAllCrossUntil then
+                                return
+                            end
+                            if suppressCrossUntil[itemID] and suppressCrossUntil[itemID] > tNow then
+                                return
+                            end
+                            local ev2 = ReagentManager.EvaluateSpec(specRef)
+                            lastStateByItem[itemID] = ev2.state
+                            local curDB = GetDB()
+                            if ev2.state == "empty" and ev2.count <= 0 and curDB and curDB.warnOnThresholdCross then
+                                local title, msg = FormatSingleReagentWarning(ev2)
+                                ReagentManager.EmitWarning(title, msg, ev2.iconID, ev2.state)
+                            end
+                        end)
+                    end
+                else
+                    lastStateByItem[ev.itemID] = ev.state
+                    local title, msg = FormatSingleReagentWarning(ev)
+                    ReagentManager.EmitWarning(title, msg, ev.iconID, ev.state)
+                end
+            elseif (ev.count > 0) or (not pendingEmptyChecks[ev.itemID]) then
+                lastStateByItem[ev.itemID] = ev.state
             end
         end
     end
@@ -1344,6 +1419,9 @@ function ReagentManager.Init()
     frame:RegisterEvent("MERCHANT_CLOSED")
     frame:RegisterEvent("MERCHANT_UPDATE")
     frame:RegisterEvent("BAG_UPDATE_DELAYED")
+    frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+    frame:RegisterEvent("LOADING_SCREEN_ENABLED")
+    frame:RegisterEvent("LOADING_SCREEN_DISABLED")
     frame:RegisterEvent("PLAYER_ENTERING_WORLD")
     frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
     frame:RegisterEvent("PLAYER_UPDATE_RESTING")
@@ -1379,18 +1457,26 @@ function ReagentManager.Init()
             if merchantOpen then
                 ReagentManager.UpdateVendorButton()
             end
+        elseif event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
+            inLoadingScreen = true
+            BeginTransitionGrace(10.0, true)
+        elseif event == "LOADING_SCREEN_DISABLED" then
+            inLoadingScreen = false
+            BeginTransitionGrace(5.0, true)
         elseif event == "PLAYER_ENTERING_WORLD" then
-            local now = (type(GetTime) == "function") and GetTime() or 0
-            suppressAllCrossUntil = math.max(suppressAllCrossUntil, now + 3.0)
-            initialized = false
+            inLoadingScreen = false
+            BeginTransitionGrace(5.0, true)
             if C_Timer and type(C_Timer.After) == "function" then
-                C_Timer.After(1.0, function()
+                C_Timer.After(3.5, function()
                     ReagentManager.CheckCapitalWarning(false)
                 end)
             else
                 ReagentManager.CheckCapitalWarning(false)
             end
-        elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_UPDATE_RESTING" then
+        elseif event == "ZONE_CHANGED_NEW_AREA" then
+            BeginTransitionGrace(3.0, false)
+            ReagentManager.CheckCapitalWarning(false)
+        elseif event == "PLAYER_UPDATE_RESTING" then
             ReagentManager.CheckCapitalWarning(false)
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             if arg1 == "player" then

@@ -127,4 +127,39 @@ do
     assert(#specs == 1 and specs[1].itemID == 18042 and specs[1].isManualPin == true, "Manual pin must override equipped ammo")
 end
 
+-- 5. Zero-stock fallback at L60 picks NPC vendor ammo (Accurate Slugs 11284 / Jagged Arrow 11285), not crafted Thorium
+do
+    local env = SetupAmmoEnv({
+        level = 60,
+        equipped = { [18] = 15995 }, -- Gun equipped, 0 bullets in bags
+    })
+    local specs = env.ns.AmmoTracker.GetSpecs()
+    assert(#specs == 1 and specs[1].itemID == 11284,
+        "L60 gun with 0 bullets must default to NPC vendor Accurate Slugs (11284), got " .. tostring(specs[1] and specs[1].itemID))
+end
+
+-- 6. Regression: pinned ammoManualArrows must NEVER bleed into bullets when ammoManualBullets is nil!
+do
+    local env = SetupAmmoEnv({
+        level = 60,
+        trackBoth = true,
+        equipped = { [18] = 15995, [0] = 11285 }, -- Gun equipped, arrows still in slot 0
+        bags = {
+            [0] = {
+                slots = 16, free = 4, bagType = 0,
+                items = {
+                    [1] = { itemID = 11284, stackCount = 200 }, -- Accurate Slugs
+                    [2] = { itemID = 11285, stackCount = 186 }, -- Jagged Arrow
+                },
+            },
+        },
+    })
+    env.itemCounts[11284] = 200
+    env.itemCounts[11285] = 186
+    env.ns.AmmoTracker.SetManualPin("arrows", 11285)
+    local st = env.ns.AmmoTracker.GetPrimaryStatus()
+    assert(st and st.kind == "bullets" and st.itemID == 11284 and st.isEquipped == false,
+        "Gun with pinned arrows and unpinned bullets must resolve Accurate Slugs (11284), got " .. tostring(st and st.itemID))
+end
+
 print("AmmoTracker tests passed")
