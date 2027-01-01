@@ -2531,7 +2531,7 @@ local function EnsureListFrame()
     addEB:SetTextInsets(6, 6, 0, 0)
     addEB:SetFontObject("GameFontHighlightSmall")
     addEB:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    addEB:SetScript("OnEnterPressed", function(self)
+    addEB:SetScript("OnEnterPressed", function()
         if UI.addGoBtn then UI.addGoBtn:Click() end
     end)
     addEB:SetScript("OnEnter", function(self)
@@ -2762,8 +2762,8 @@ function ShoppingList.Refresh()
     local sdb = GetShopDB()
     local tab = sdb.activeTab
     local rows = {}
-    local totalBankPull = 0
-    local totalEstCost = 0
+    local totalBankPull
+    local totalEstCost
     local hasBankCache = ShoppingList.HasBankCache()
 
     if tab == "crafting" then

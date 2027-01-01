@@ -198,6 +198,12 @@ local function NextSpecForPlayer(curSpec)
     return cycle[2]
 end
 
+local function ApplyFontSafe(fs, size)
+    if fs and ns.Theme and ns.Theme.ApplyFont then
+        ns.Theme.ApplyFont(fs, size or 11)
+    end
+end
+
 -- =============================================================================
 -- Visual Slot Overlays Directly on CharacterFrame PaperDoll Slots
 -- =============================================================================
@@ -428,15 +434,7 @@ local function StyleEditBox(eb, p)
     eb:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
     eb:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.90)
     eb:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-    if ns.Theme and ns.Theme.ApplyFont then
-        ns.Theme.ApplyFont(eb, 11)
-    end
-end
-
-local function ApplyFontSafe(fs, size)
-    if fs and ns.Theme and ns.Theme.ApplyFont then
-        ns.Theme.ApplyFont(fs, size or 11)
-    end
+    ApplyFontSafe(eb, 11)
 end
 
 local function GetDrawerWidth()
