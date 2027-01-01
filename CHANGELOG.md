@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.12.2] - 2027-01-01
+
+### Bugfixes & Härtung: Kleiderschrank Zonen-Layer & Instanz-Übergänge (`Core/Wardrobe.lua`, `Locale.lua`)
+- **On-Use-Trinket-Schutz bei Zonen-Layern:** `protectOnUseTrinkets` greift nur noch für kurzfristige Transit-Layer (`Reiten` / `Schwimmen` / `Stadt`). Explizite Dungeon-/Zonen-Layer (z. B. *Argentumdämmerung* in Scholomance / Stratholme / Naxxramas) tauschen nun immer exakt den gewählten Schmuck-Slot (z. B. *Siegel der Dämmerung* auf Trinket 2, auch über einem On-Use-Trinket) und stellen beim Verlassen der Instanz das ursprüngliche Trinket wieder her.
+- **2-Phasen-Auto-Trigger & Portal-Reihenfolge:** Deaktiviert bei Zonen-/Instanzwechseln immer zuerst abgelaufene Layer (z. B. `Reiten` beim Ins-Portal-Reiten, inkl. `autoActivated`-Tracking über Ladebildschirme/`/reload` hinweg) und aktiviert erst danach neu passende Layer (`Argentumdämmerung`).
+- **Ladebildschirm-Schutz & Verifikation:** `0,8 s`-Delay nach `PLAYER_ENTERING_WORLD` / `ZONE_CHANGED_NEW_AREA`, `IsInventoryReady()`-Guard (verhindert fehlerhafte `EMPTY`-Undo-Einträge während Ladebildschirmen) sowie `0,35 s`-Post-Equip-Retry.
+- **Kein falsches „Bag is full“ & kein stilles `on`:** Beim Ablegen (`EMPTY`) wird jetzt über alle Spielertaschen (`0..NUM_BAG_SLOTS`) statt nur über Bag 0 (`PutItemInBackpack`) gesucht; Layer werden nicht mehr als aktiv markiert, wenn 0 Slots angelegt werden konnten.
+- **Tests:** 3 neue Regressionstests in `tests/Wardrobe_test.lua` (Scholomance-Portal auf Mount mit On-Use-Trinket, 2× On-Use beim Mounten, Ladebildschirm-Guard).
+
 ## [0.12.1] - 2027-01-01
 
 ### Bugfixes & CI-Stabilität (`Core/WardrobeUI.lua`, `Core/ShoppingList.lua`)
