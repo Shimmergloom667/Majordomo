@@ -1217,12 +1217,7 @@ function Wardrobe.ActivateLayer(layerId, isAuto)
     end
 
     -- Never silently mark a layer as active if zero slots can be applied (e.g. all slots skipped by protection).
-    local hasAnyEffective = false
-    for _ in pairs(effectiveSlots) do
-        hasAnyEffective = true
-        break
-    end
-    if not hasAnyEffective then
+    if next(effectiveSlots) == nil then
         return false
     end
 
