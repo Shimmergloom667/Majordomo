@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.12.1] - 2027-01-01
+
+### Bugfixes & CI-Stabilität (`Core/WardrobeUI.lua`, `Core/ShoppingList.lua`)
+- **Kleiderschrank Slot-Editor (`Core/WardrobeUI.lua`):** `ApplyFontSafe` über `UpdateSlotOverlays()` hochgezogen — behebt einen Runtime-Fehler beim Anzeigen der Slot-Overlays am Charakterfenster.
+- **Einkaufsliste (`Core/ShoppingList.lua`):** `ns.Theme`-Guard in `EnsureAHAttachButton()` und `EnsureProfButtons()` ergänzt sowie `luacheck`-Warnungen bereinigt (alle 23/23 Lua-5.1-Testsuites & `luacheck` grün).
+
 ## [0.12.0] - 2027-01-01
 
 ### Erweiterte 3-Tab-Einkaufsliste, Crafting-Planer & AH-/Auctionator-Integration (`Core/ShoppingList.lua`, `Core/Init.lua`, `Core/Settings.lua`)
