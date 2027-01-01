@@ -247,6 +247,7 @@ local function UpdateSlotOverlays()
             end
             if ov then
                 if show then
+                    ApplyFontSafe(ov.badge, 11)
                     if isInc then
                         ov:SetBackdropBorderColor(0.24, 0.84, 0.44, 0.95)
                         ov.badge:SetText("+")
@@ -432,6 +433,12 @@ local function StyleEditBox(eb, p)
     end
 end
 
+local function ApplyFontSafe(fs, size)
+    if fs and ns.Theme and ns.Theme.ApplyFont then
+        ns.Theme.ApplyFont(fs, size or 11)
+    end
+end
+
 local function GetDrawerWidth()
     if drawerFrame and drawerFrame.GetWidth then
         local w = drawerFrame:GetWidth()
@@ -570,15 +577,18 @@ local function ApplyWeightsWindowTheme()
     end
     if weightsSourceFS then
         weightsSourceFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(weightsSourceFS, 10)
     end
     if weightsPawnLbl then
         weightsPawnLbl:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(weightsPawnLbl, 10)
     end
     local tc = p.titleColor or { 0.94, 0.97, 1.00 }
     for i = 1, #weightFieldRows do
         local wr = weightFieldRows[i]
         StyleEditBox(wr.eb, p)
         wr.lbl:SetTextColor(tc[1], tc[2], tc[3])
+        ApplyFontSafe(wr.lbl, 11)
     end
     if pawnImportEB then StyleEditBox(pawnImportEB, p) end
     if pawnImportBtn then ns.Theme.PaintThemedButton(pawnImportBtn, true, false) end
@@ -642,8 +652,24 @@ local function ApplyDrawerTheme()
         upgradeBanner:SetBackdropColor(0.26, 0.20, 0.06, 0.92)
         upgradeBanner:SetBackdropBorderColor(0.95, 0.78, 0.30, 0.85)
     end
+    if upgradeBannerFS then
+        upgradeBannerFS:SetTextColor(1.00, 0.92, 0.68)
+        ApplyFontSafe(upgradeBannerFS, 10)
+    end
     if upgradeApplyBtn then
         ns.Theme.PaintThemedButton(upgradeApplyBtn, true, false)
+    end
+    if assistSummaryFS then
+        assistSummaryFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(assistSummaryFS, 10)
+    end
+    if tabPages.slots and tabPages.slots.hintFS then
+        tabPages.slots.hintFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(tabPages.slots.hintFS, 10)
+    end
+    if slotStatusFS then
+        slotStatusFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+        ApplyFontSafe(slotStatusFS, 11)
     end
     for id, btn in pairs(critButtons) do
         ns.Theme.PaintThemedButton(btn, selectedCriterion == id, false)
@@ -670,6 +696,7 @@ local function ApplyDrawerTheme()
             if p.isBlizzard then iconPickerFrame.titleFS:Hide() else
                 iconPickerFrame.titleFS:Show()
                 iconPickerFrame.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+                ApplyFontSafe(iconPickerFrame.titleFS, 11)
             end
         end
         if iconPickerFrame.closeBtn then
@@ -698,6 +725,7 @@ local function ApplyDrawerTheme()
             if p.isBlizzard then ZP.frame.titleFS:Hide() else
                 ZP.frame.titleFS:Show()
                 ZP.frame.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+                ApplyFontSafe(ZP.frame.titleFS, 11)
             end
         end
         if ZP.frame.closeBtn then
@@ -731,6 +759,7 @@ local function ApplyDrawerTheme()
             r:SetBackdropColor(0, 0, 0, 0)
             r:SetBackdropBorderColor(0, 0, 0, 0)
             r.headerFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+            ApplyFontSafe(r.headerFS, 11)
         else
             r:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.75)
             r:SetBackdropBorderColor(
@@ -739,7 +768,10 @@ local function ApplyDrawerTheme()
                 r._active and p.accent[3] or p.border[3],
                 r._active and 0.90 or 0.55
             )
+            r.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ApplyFontSafe(r.titleFS, 11)
             r.subFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+            ApplyFontSafe(r.subFS, 10)
             ns.Theme.PaintThemedButton(r.btnMain, r._active, false)
             ns.Theme.PaintThemedButton(r.btnAux, false, false)
             ns.Theme.PaintThemedButton(r.btnEdit, false, false)
@@ -758,16 +790,21 @@ local function ApplyDrawerTheme()
             else
                 r.headerFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
             end
+            ApplyFontSafe(r.headerFS, 11)
         elseif r._isSwap then
             r:SetBackdropColor(0.08, 0.17, 0.11, 0.85)
             r:SetBackdropBorderColor(0.32, 0.78, 0.44, 0.85)
             r.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
             r.scoreFS:SetTextColor(0.45, 0.95, 0.55)
+            ApplyFontSafe(r.titleFS, 11)
+            ApplyFontSafe(r.scoreFS, 11)
         else
             r:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.55)
             r:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.42)
             r.titleFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
             r.scoreFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+            ApplyFontSafe(r.titleFS, 11)
+            ApplyFontSafe(r.scoreFS, 11)
         end
         if r.chkBox and not r._isHeader then
             local inc = r._entry and r._entry.included
@@ -2190,6 +2227,7 @@ local function BuildSlotsTab(pSlots)
     slotHintFS:SetJustifyH("LEFT")
     slotHintFS:SetWordWrap(true)
     slotHintFS:SetText(L.WARDROBE_SLOT_EDITOR_HINT)
+    pSlots.hintFS = slotHintFS
 
     slotStatusFS = pSlots:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     slotStatusFS:SetPoint("TOPLEFT", pSlots, "TOPLEFT", 2, -56)

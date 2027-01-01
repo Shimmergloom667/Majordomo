@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 16
+local DB_SCHEMA_VERSION = 17
 
 ns.modules = {}
 ns.activeModule = nil
@@ -318,6 +318,53 @@ local function InitSavedVariables()
     end
     if type(db.bankCache) ~= "table" then
         db.bankCache = {}
+    end
+    if type(db.mailCache) ~= "table" then
+        db.mailCache = {}
+    end
+    if type(db.shopping) ~= "table" then
+        db.shopping = {}
+    end
+    local sdb = db.shopping
+    if sdb.activeTab ~= "supplies" and sdb.activeTab ~= "onetime" and sdb.activeTab ~= "crafting" then
+        sdb.activeTab = "supplies"
+    end
+    if type(sdb.winW) ~= "number" then
+        sdb.winW = 424
+    else
+        sdb.winW = math.max(360, math.min(660, math.floor(sdb.winW + 0.5)))
+    end
+    if type(sdb.winH) ~= "number" then
+        sdb.winH = 480
+    else
+        sdb.winH = math.max(360, math.min(760, math.floor(sdb.winH + 0.5)))
+    end
+    sdb.winPos = NormalizePos(sdb.winPos, {
+        point = "CENTER",
+        relativePoint = "CENTER",
+        x = 0,
+        y = 40,
+    })
+    if type(sdb.collapsed) ~= "table" then
+        sdb.collapsed = {}
+    end
+    if sdb.craftIncludeBank == nil then
+        sdb.craftIncludeBank = true
+    end
+    if sdb.craftIncludeAlts == nil then
+        sdb.craftIncludeAlts = false
+    end
+    if sdb.autoOpenAtAH == nil then
+        sdb.autoOpenAtAH = false
+    end
+    if sdb.autoOpenAtProf == nil then
+        sdb.autoOpenAtProf = false
+    end
+    if type(sdb.oneTime) ~= "table" then
+        sdb.oneTime = {}
+    end
+    if type(sdb.craftByChar) ~= "table" then
+        sdb.craftByChar = {}
     end
     if type(db.wardrobe) ~= "table" then
         db.wardrobe = {}

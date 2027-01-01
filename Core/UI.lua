@@ -1882,7 +1882,7 @@ function UI.Init()
     end)
     settingsBtn:SetPoint("RIGHT", minBtn, "LEFT", -3, 0)
 
-    listBtn = CreateTinyHeaderButton(headerBar, "C", L.TIP_SHOPPING_LIST, function()
+    listBtn = CreateTinyHeaderButton(headerBar, "$", L.TIP_SHOPPING_LIST, function()
         if ns.ShoppingList and ns.ShoppingList.Toggle then
             ns.ShoppingList.Toggle()
         end

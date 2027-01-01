@@ -1,31 +1,34 @@
 local _, ns = ...
 local L = ns.L
 
+-- =============================================================================
+-- Majordomo Shopping List (v0.12.0):
+--   - 3 Tabs: Supplies (permanent), Shopping (one-time), Crafting (Professions)
+--   - Auctionator.API.v1 price cache & 1-click Shopping List export (optional)
+--   - Native WoW Forever AH (C_AuctionHouse.SearchForItemKeys + Commodity prefill)
+--   - Post-purchase "In Mail" tracking + Mailbox sync (GetInboxItem)
+--   - Character Bank Butler (C_Bank tabs) + Alt Bank tooltip breakdown
+--   - Docks cleanly to AuctionHouseFrame and ProfessionsFrame (past right tabs)
+-- =============================================================================
+
 local ShoppingList = {}
 ns.ShoppingList = ShoppingList
 
--- Live-verified in WoW Forever 1.60.1 (Build 71619, 31.12.2026):
---   - Forever uses Retail C_Bank character tabs: C_Bank.FetchPurchasedBankTabIDs(0) -> { 6, 7, 8, 9, 10, ... }
---   - BankFrame:IsShown() is false on the exact BANKFRAME_OPENED event frame -> gate on bankOpen flag + timer.
---   - Auction House uses Retail AuctionHouseFrame.SearchBar.SearchBox + C_AuctionHouse.
-
 local BANK_TYPE_CHARACTER = (Enum and Enum.BankType and Enum.BankType.Character) or 0
-local LIST_WIDTH = 392
-local LIST_HEIGHT = 430
-local ROW_HEIGHT = 34
-
-local initialized = false
-local bankOpen = false
-local listFrame = nil
-local dropZoneBtn = nil
-local dropZoneFS = nil
-local scrollChild = nil
-local emptyFS = nil
-local bankStatusFS = nil
-local pullBankBtn = nil
-local bankAttachBtn = nil
-local rowPool = {}
-local activeWithdrawJob = nil
+local DEFAULT_W = 424
+local DEFAULT_H = 480
+local MIN_W = 360
+local MIN_H = 360
+local MAX_W = 660
+local MAX_H = 760
+local ROW_H = 42
+local ROW_H_SINGLE = 32
+local CRAFT_ROW_H = 42
+local FALLBACK_ICON = 134400
+local AUCT_CALLER_ID = "Majordomo"
+local COIN_GOLD   = "|TInterface\\MoneyFrame\\UI-GoldIcon:11:11:1:0|t"
+local COIN_SILVER = "|TInterface\\MoneyFrame\\UI-SilverIcon:11:11:1:0|t"
+local COIN_COPPER = "|TInterface\\MoneyFrame\\UI-CopperIcon:11:11:1:0|t"
 
 local FLAT_BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -34,6 +37,78 @@ local FLAT_BACKDROP = {
     edgeSize = 1,
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
+
+-- Grouped runtime state (keeps local count well below Lua 5.1's 200 limit)
+local S = {
+    initialized = false,
+    bankOpen = false,
+    ahOpen = false,
+    mailOpen = false,
+    profOpen = false,
+    dockMode = "free", -- "free" | "ah" | "prof"
+    activeWithdrawJob = nil,
+    ahLivePrices = {},       -- [itemID] = { price = copper, qty = n, isCommodity = bool, scannedAt = t }
+    sessionPurchased = {},   -- [itemID] = qty bought in AH since last mail sync
+    lastSelectedAHItemID = nil,
+    pendingBrowseScan = false,
+    pendingPreFill = nil,    -- { itemID = number, qty = number }
+    auctRegistered = false,
+    profHooked = false,
+    chatLinkHooked = false,
+}
+
+-- Grouped UI widgets
+local UI = {
+    frame = nil,
+    resizeGrip = nil,
+    tabButtons = {},
+    tabOrder = { "supplies", "onetime", "crafting" },
+    addBar = nil,
+    dropBtn = nil,
+    dropFS = nil,
+    addEB = nil,
+    addQtyEB = nil,
+    addGoBtn = nil,
+    craftBar = nil,
+    craftBankChk = nil,
+    craftAltChk = nil,
+    scrollFrame = nil,
+    scrollChild = nil,
+    emptyFS = nil,
+    rowPool = {},
+    summaryFS = nil,
+    statusFS = nil,
+    btnClear = nil,
+    btnAuct = nil,
+    btnScanAH = nil,
+    btnPullBank = nil,
+    -- External attach buttons
+    bankAttachBtn = nil,
+    ahAttachBtn = nil,
+    profToggleBtn = nil,
+    profAddRecipeBtn = nil,
+}
+
+-- =============================================================================
+-- Safe Helpers & DB Accessors
+-- =============================================================================
+
+local function ApplyFontSafe(fs, size)
+    if fs and ns.Theme and ns.Theme.ApplyFont then
+        ns.Theme.ApplyFont(fs, size or 11)
+    end
+end
+
+local function GetPaletteSafe()
+    return (ns.Theme and ns.Theme.GetPalette) and ns.Theme.GetPalette() or {
+        isBlizzard = false,
+        bg = { 0.07, 0.09, 0.13, 0.95 },
+        border = { 0.24, 0.34, 0.48, 0.95 },
+        accent = { 0.42, 0.76, 1.00 },
+        titleColor = { 0.94, 0.97, 1.00 },
+        textMuted = { 0.74, 0.79, 0.88 },
+    }
+end
 
 local function GetCharKey()
     local name = (type(UnitName) == "function" and UnitName("player")) or "Player"
@@ -44,21 +119,60 @@ local function GetCharKey()
     return name
 end
 
+local function ShortCharName(charKey)
+    if type(charKey) ~= "string" then
+        return "?"
+    end
+    local dash = string.find(charKey, "-", 1, true)
+    return dash and string.sub(charKey, 1, dash - 1) or charKey
+end
+
+local function GetShopDB()
+    if not ns.db then
+        ns.db = {}
+    end
+    if type(ns.db.shopping) ~= "table" then
+        ns.db.shopping = {}
+    end
+    local sdb = ns.db.shopping
+    if sdb.activeTab ~= "supplies" and sdb.activeTab ~= "onetime" and sdb.activeTab ~= "crafting" then
+        sdb.activeTab = "supplies"
+    end
+    if type(sdb.winW) ~= "number" then sdb.winW = DEFAULT_W end
+    if type(sdb.winH) ~= "number" then sdb.winH = DEFAULT_H end
+    if type(sdb.collapsed) ~= "table" then sdb.collapsed = {} end
+    if sdb.craftIncludeBank == nil then sdb.craftIncludeBank = true end
+    if sdb.craftIncludeAlts == nil then sdb.craftIncludeAlts = false end
+    if sdb.autoOpenAtAH == nil then sdb.autoOpenAtAH = false end
+    if sdb.autoOpenAtProf == nil then sdb.autoOpenAtProf = false end
+    if type(sdb.oneTime) ~= "table" then sdb.oneTime = {} end
+    if type(sdb.craftByChar) ~= "table" then sdb.craftByChar = {} end
+    return sdb
+end
+
+local function GetCraftQueue(createIfMissing)
+    local sdb = GetShopDB()
+    local key = GetCharKey()
+    if type(sdb.craftByChar[key]) ~= "table" then
+        if not createIfMissing then
+            return {}
+        end
+        sdb.craftByChar[key] = {}
+    end
+    return sdb.craftByChar[key]
+end
+
 local function GetBankCacheTable(createIfMissing)
     if not ns.db then
         return nil
     end
     if type(ns.db.bankCache) ~= "table" then
-        if not createIfMissing then
-            return nil
-        end
+        if not createIfMissing then return nil end
         ns.db.bankCache = {}
     end
     local key = GetCharKey()
     if type(ns.db.bankCache[key]) ~= "table" then
-        if not createIfMissing then
-            return nil
-        end
+        if not createIfMissing then return nil end
         ns.db.bankCache[key] = { items = {}, scannedAt = 0 }
     end
     if type(ns.db.bankCache[key].items) ~= "table" then
@@ -67,7 +181,105 @@ local function GetBankCacheTable(createIfMissing)
     return ns.db.bankCache[key]
 end
 
--- Returns the list of container bagIDs belonging to the player's Character Bank.
+local function GetMailCacheTable(createIfMissing)
+    if not ns.db then
+        return nil
+    end
+    if type(ns.db.mailCache) ~= "table" then
+        if not createIfMissing then return nil end
+        ns.db.mailCache = {}
+    end
+    local key = GetCharKey()
+    if type(ns.db.mailCache[key]) ~= "table" then
+        if not createIfMissing then return nil end
+        ns.db.mailCache[key] = { items = {}, scannedAt = 0 }
+    end
+    if type(ns.db.mailCache[key].items) ~= "table" then
+        ns.db.mailCache[key].items = {}
+    end
+    return ns.db.mailCache[key]
+end
+
+local function GetItemMeta(itemID, fallbackName)
+    if ns.ReagentManager and type(ns.ReagentManager.GetItemMeta) == "function" then
+        return ns.ReagentManager.GetItemMeta(itemID, fallbackName, 20)
+    end
+    local name = fallbackName or ("item:" .. tostring(itemID))
+    local icon = FALLBACK_ICON
+    local stack = 20
+    if C_Item and type(C_Item.GetItemInfo) == "function" then
+        local ok, n, _, _, _, _, _, _, st, _, ic = pcall(C_Item.GetItemInfo, itemID)
+        if ok then
+            if type(n) == "string" and n ~= "" then name = n end
+            if type(st) == "number" and st > 0 then stack = st end
+            if ic then icon = ic end
+        end
+    end
+    return { itemID = itemID, name = name, iconID = icon, stackSize = stack }
+end
+
+local function CountItemInBags(itemID)
+    if ns.SpellUtil and type(ns.SpellUtil.CountItemSafe) == "function" then
+        return ns.SpellUtil.CountItemSafe(itemID)
+    end
+    if C_Item and type(C_Item.GetItemCount) == "function" then
+        local ok, n = pcall(C_Item.GetItemCount, itemID, false)
+        if ok and type(n) == "number" then
+            return n
+        end
+    end
+    return 0
+end
+
+function ShoppingList.FormatMoneyShort(copper)
+    local amount = math.max(0, math.floor(tonumber(copper) or 0))
+    local g = math.floor(amount / 10000)
+    local s = math.floor((amount % 10000) / 100)
+    local c = amount % 100
+    if g >= 100 then
+        return tostring(g) .. COIN_GOLD
+    elseif g > 0 then
+        if s > 0 then
+            return tostring(g) .. COIN_GOLD .. " " .. tostring(s) .. COIN_SILVER
+        end
+        return tostring(g) .. COIN_GOLD
+    elseif s > 0 then
+        if c > 0 then
+            return tostring(s) .. COIN_SILVER .. " " .. tostring(c) .. COIN_COPPER
+        end
+        return tostring(s) .. COIN_SILVER
+    end
+    return tostring(c) .. COIN_COPPER
+end
+
+function ShoppingList.ExtractItemID(input)
+    if type(input) == "number" then
+        return (input > 0) and math.floor(input) or nil
+    end
+    if type(input) ~= "string" then
+        return nil
+    end
+    local trimmed = strtrim and strtrim(input) or input
+    if trimmed == "" then
+        return nil
+    end
+    local linkId = string.match(trimmed, "item:(%d+)")
+    if linkId then
+        local n = tonumber(linkId)
+        return (n and n > 0) and n or nil
+    end
+    local plainId = string.match(trimmed, "^(%d+)$")
+    if plainId then
+        local n = tonumber(plainId)
+        return (n and n > 0) and n or nil
+    end
+    return nil
+end
+
+-- =============================================================================
+-- Bank, Mailbox & Alt Stock Cache
+-- =============================================================================
+
 function ShoppingList.GetCharacterBankBagIDs()
     local ids = {}
     if C_Bank and type(C_Bank.FetchPurchasedBankTabIDs) == "function" then
@@ -81,8 +293,6 @@ function ShoppingList.GetCharacterBankBagIDs()
             return ids
         end
     end
-
-    -- Fallback: check Enum.BagIndex.CharacterBankTab_1..6
     if Enum and Enum.BagIndex then
         for i = 1, 6 do
             local b = Enum.BagIndex["CharacterBankTab_" .. i]
@@ -95,12 +305,15 @@ function ShoppingList.GetCharacterBankBagIDs()
 end
 
 function ShoppingList.IsBankOpen()
-    return bankOpen
+    return S.bankOpen
 end
 
--- Scans open Character Bank containers and refreshes the per-character cache.
+function ShoppingList.IsAuctionHouseOpen()
+    return S.ahOpen or ((AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown()) and true or false)
+end
+
 function ShoppingList.ScanOpenBank()
-    if not bankOpen then
+    if not S.bankOpen then
         return false
     end
     if not (C_Container and type(C_Container.GetContainerNumSlots) == "function"
@@ -155,7 +368,182 @@ function ShoppingList.HasBankCache()
     return (cache and type(cache.scannedAt) == "number" and cache.scannedAt > 0) and true or false
 end
 
--- Builds the grouped shopping report from all active ReagentManager specs.
+function ShoppingList.ScanOpenMail()
+    if not S.mailOpen then
+        return false
+    end
+    if type(GetInboxNumItems) ~= "function" or type(GetInboxItem) ~= "function" then
+        return false
+    end
+    local okN, numItems = pcall(GetInboxNumItems)
+    if not okN or type(numItems) ~= "number" then
+        return false
+    end
+    local items = {}
+    local maxAttach = (type(ATTACHMENTS_MAX_RECEIVE) == "number") and ATTACHMENTS_MAX_RECEIVE or 12
+    for idx = 1, numItems do
+        local hasItem = 1
+        if type(GetInboxHeaderInfo) == "function" then
+            local okH, _, _, _, _, _, _, _, hi = pcall(GetInboxHeaderInfo, idx)
+            if okH then
+                hasItem = hi or 0
+            end
+        end
+        if hasItem and hasItem > 0 then
+            for a = 1, maxAttach do
+                local okI, _, itemID, _, count = pcall(GetInboxItem, idx, a)
+                if okI and type(itemID) == "number" and itemID > 0 then
+                    items[itemID] = (items[itemID] or 0) + (count or 1)
+                end
+            end
+        end
+    end
+
+    local cache = GetMailCacheTable(true)
+    if cache then
+        cache.items = items
+        cache.scannedAt = (type(time) == "function" and time()) or 1
+    end
+    -- Real mailbox contents supersede temporary session AH purchase estimates.
+    S.sessionPurchased = {}
+    return true
+end
+
+function ShoppingList.GetMailCount(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return 0
+    end
+    local cached = 0
+    local cache = GetMailCacheTable(false)
+    if cache and type(cache.items) == "table" then
+        cached = cache.items[itemID] or 0
+    end
+    local session = S.sessionPurchased[itemID] or 0
+    return cached + session
+end
+
+function ShoppingList.RecordSessionPurchase(itemID, qty)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    local add = math.max(1, math.floor(tonumber(qty) or 1))
+    S.sessionPurchased[itemID] = (S.sessionPurchased[itemID] or 0) + add
+    return true
+end
+
+function ShoppingList.GetAltStockBreakdown(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 or not ns.db then
+        return 0, {}
+    end
+    local myKey = GetCharKey()
+    local byChar = {}
+    if type(ns.db.bankCache) == "table" then
+        for ck, data in pairs(ns.db.bankCache) do
+            if ck ~= myKey and type(data) == "table" and type(data.items) == "table" then
+                local n = data.items[itemID]
+                if type(n) == "number" and n > 0 then
+                    byChar[ck] = (byChar[ck] or 0) + n
+                end
+            end
+        end
+    end
+    if type(ns.db.mailCache) == "table" then
+        for ck, data in pairs(ns.db.mailCache) do
+            if ck ~= myKey and type(data) == "table" and type(data.items) == "table" then
+                local n = data.items[itemID]
+                if type(n) == "number" and n > 0 then
+                    byChar[ck] = (byChar[ck] or 0) + n
+                end
+            end
+        end
+    end
+
+    local total = 0
+    local list = {}
+    for ck, count in pairs(byChar) do
+        total = total + count
+        list[#list + 1] = { charKey = ck, char = ShortCharName(ck), count = count }
+    end
+    table.sort(list, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        return a.char < b.char
+    end)
+    return total, list
+end
+
+-- =============================================================================
+-- Auctionator.API.v1 & Live AH Price Lookup
+-- =============================================================================
+
+function ShoppingList.IsAuctionatorAvailable()
+    return (Auctionator and type(Auctionator.API) == "table" and type(Auctionator.API.v1) == "table") and true or false
+end
+
+function ShoppingList.GetPriceInfo(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+
+    local ahPrice = nil
+    local ahQty = nil
+    local source = nil
+    local ageDays = nil
+    local vendorPrice = nil
+
+    -- 1. Live AH scan result (highest priority while current)
+    local live = S.ahLivePrices[itemID]
+    if type(live) == "table" and type(live.price) == "number" and live.price > 0 then
+        ahPrice = live.price
+        ahQty = live.qty
+        source = "live"
+    end
+
+    -- 2. Auctionator cached AH price, age & vendor price (works away from AH!)
+    if ShoppingList.IsAuctionatorAvailable() then
+        local api = Auctionator.API.v1
+        if not ahPrice and type(api.GetAuctionPriceByItemID) == "function" then
+            local okP, p = pcall(api.GetAuctionPriceByItemID, AUCT_CALLER_ID, itemID)
+            if okP and type(p) == "number" and p > 0 then
+                ahPrice = p
+                source = "auctionator"
+            end
+        end
+        if type(api.GetAuctionAgeByItemID) == "function" then
+            local okA, a = pcall(api.GetAuctionAgeByItemID, AUCT_CALLER_ID, itemID)
+            if okA and type(a) == "number" then
+                ageDays = a
+            end
+        end
+        if type(api.GetVendorPriceByItemID) == "function" then
+            local okV, v = pcall(api.GetVendorPriceByItemID, AUCT_CALLER_ID, itemID)
+            if okV and type(v) == "number" and v > 0 then
+                vendorPrice = v
+            end
+        end
+    end
+
+    if not ahPrice and not vendorPrice then
+        return nil
+    end
+
+    local preferVendor = (vendorPrice ~= nil) and ((not ahPrice) or (vendorPrice < ahPrice))
+    local effectivePrice = preferVendor and vendorPrice or ahPrice
+
+    return {
+        ahPrice = ahPrice,
+        ahQty = ahQty,
+        ageDays = ageDays,
+        vendorPrice = vendorPrice,
+        preferVendor = preferVendor,
+        effectivePrice = effectivePrice,
+        source = preferVendor and "vendor" or source,
+    }
+end
+
+-- =============================================================================
+-- Tab 1: Supplies Report (Permanent Stock — backward-compatible with v0.10/v0.11)
+-- =============================================================================
+
 function ShoppingList.BuildReport()
     local report = {
         fromBank = {},
@@ -164,6 +552,7 @@ function ShoppingList.BuildReport()
         disabled = {},
         totalMissingItems = 0,
         totalBankPullUnits = 0,
+        totalEstimatedCost = 0,
         hasBankCache = ShoppingList.HasBankCache(),
     }
 
@@ -180,6 +569,9 @@ function ShoppingList.BuildReport()
             local target = ev.target or 0
             local missing = math.max(0, target - ev.count)
             local inBank = ShoppingList.GetBankCount(ev.itemID)
+            local inMail = ShoppingList.GetMailCount(ev.itemID)
+            local altTotal, alts = ShoppingList.GetAltStockBreakdown(ev.itemID)
+            local priceInfo = ShoppingList.GetPriceInfo(ev.itemID)
             local maxLimit = (ev.spec and ev.spec.maxLimit) or ((ev.spec and ev.spec.source == "ammo") and 4000 or 999)
             local entry = {
                 itemID = ev.itemID,
@@ -190,6 +582,10 @@ function ShoppingList.BuildReport()
                 target = target,
                 missing = missing,
                 inBank = inBank,
+                inMail = inMail,
+                altTotal = altTotal,
+                alts = alts,
+                priceInfo = priceInfo,
                 maxLimit = maxLimit,
                 source = ev.spec and ev.spec.source or "class",
                 category = ev.spec and ev.spec.category or nil,
@@ -208,11 +604,20 @@ function ShoppingList.BuildReport()
                     report.fromBank[#report.fromBank + 1] = bankEntry
                     report.totalBankPullUnits = report.totalBankPullUnits + pullFromBank
                 end
-                local needAcquire = missing - pullFromBank
+                local needAcquire = math.max(0, missing - pullFromBank - inMail)
                 if needAcquire > 0 then
                     local acqEntry = ns.CopyTable(entry)
                     acqEntry.needCount = needAcquire
+                    if priceInfo and priceInfo.effectivePrice then
+                        acqEntry.estCost = priceInfo.effectivePrice * needAcquire
+                        report.totalEstimatedCost = report.totalEstimatedCost + acqEntry.estCost
+                    end
                     report.toAcquire[#report.toAcquire + 1] = acqEntry
+                elseif inMail > 0 and pullFromBank < missing then
+                    -- Already bought & waiting in mailbox -> show in stocked with mail tag
+                    local mailEntry = ns.CopyTable(entry)
+                    mailEntry.waitingInMail = true
+                    report.stocked[#report.stocked + 1] = mailEntry
                 end
             end
         end
@@ -222,7 +627,560 @@ function ShoppingList.BuildReport()
 end
 
 -- =============================================================================
--- 1-Click Bank Withdrawal
+-- Tab 2: One-Time Shopping List (No ReagentManager Warning Toasts!)
+-- =============================================================================
+
+function ShoppingList.GetOneTimeItems()
+    return GetShopDB().oneTime
+end
+
+function ShoppingList.AddOneTimeItem(itemID, qty)
+    local id = ShoppingList.ExtractItemID(itemID)
+    if not id then
+        return false
+    end
+    local sdb = GetShopDB()
+    local addQty = math.max(1, math.min(9999, math.floor(tonumber(qty) or 1)))
+    for i = 1, #sdb.oneTime do
+        local it = sdb.oneTime[i]
+        if type(it) == "table" and it.itemID == id then
+            it.qty = math.min(9999, (it.qty or 0) + addQty)
+            it.checked = false
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+    sdb.oneTime[#sdb.oneTime + 1] = {
+        itemID = id,
+        qty = addQty,
+        checked = false,
+    }
+    ShoppingList.Refresh()
+    return true
+end
+
+function ShoppingList.SetOneTimeQty(itemID, qty)
+    local sdb = GetShopDB()
+    local n = math.max(0, math.min(9999, math.floor(tonumber(qty) or 0)))
+    for i = #sdb.oneTime, 1, -1 do
+        local it = sdb.oneTime[i]
+        if type(it) == "table" and it.itemID == itemID then
+            if n <= 0 then
+                table.remove(sdb.oneTime, i)
+            else
+                it.qty = n
+                it.checked = false
+            end
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+    return false
+end
+
+function ShoppingList.ToggleOneTimeChecked(itemID)
+    local sdb = GetShopDB()
+    for i = 1, #sdb.oneTime do
+        local it = sdb.oneTime[i]
+        if type(it) == "table" and it.itemID == itemID then
+            it.checked = not (it.checked and true or false)
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+    return false
+end
+
+function ShoppingList.RemoveOneTimeItem(itemID)
+    local sdb = GetShopDB()
+    for i = #sdb.oneTime, 1, -1 do
+        local it = sdb.oneTime[i]
+        if type(it) == "table" and it.itemID == itemID then
+            table.remove(sdb.oneTime, i)
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+    return false
+end
+
+function ShoppingList.ClearCompletedOneTime()
+    local rep = ShoppingList.BuildOneTimeReport()
+    local doneIds = {}
+    for i = 1, #rep.done do
+        doneIds[rep.done[i].itemID] = true
+    end
+    local sdb = GetShopDB()
+    local removed = 0
+    for i = #sdb.oneTime, 1, -1 do
+        local it = sdb.oneTime[i]
+        if type(it) == "table" and doneIds[it.itemID] then
+            table.remove(sdb.oneTime, i)
+            removed = removed + 1
+        end
+    end
+    ShoppingList.Refresh()
+    return removed
+end
+
+function ShoppingList.BuildOneTimeReport()
+    local report = {
+        fromBank = {},
+        toAcquire = {},
+        done = {},
+        totalBankPullUnits = 0,
+        totalEstimatedCost = 0,
+        hasBankCache = ShoppingList.HasBankCache(),
+    }
+
+    local list = GetShopDB().oneTime
+    for i = 1, #list do
+        local it = list[i]
+        if type(it) == "table" and type(it.itemID) == "number" and it.itemID > 0 then
+            local meta = GetItemMeta(it.itemID)
+            local owned = CountItemInBags(it.itemID)
+            local inBank = ShoppingList.GetBankCount(it.itemID)
+            local inMail = ShoppingList.GetMailCount(it.itemID)
+            local altTotal, alts = ShoppingList.GetAltStockBreakdown(it.itemID)
+            local priceInfo = ShoppingList.GetPriceInfo(it.itemID)
+            local target = math.max(1, it.qty or 1)
+            local missing = math.max(0, target - owned)
+
+            local entry = {
+                itemID = it.itemID,
+                name = meta.name,
+                iconID = meta.iconID,
+                stackSize = meta.stackSize,
+                owned = owned,
+                target = target,
+                missing = missing,
+                inBank = inBank,
+                inMail = inMail,
+                altTotal = altTotal,
+                alts = alts,
+                priceInfo = priceInfo,
+                checked = it.checked and true or false,
+            }
+
+            if entry.checked or (owned + inMail >= target and missing <= inMail) then
+                entry.waitingInMail = (not entry.checked) and (owned < target) and (inMail > 0)
+                report.done[#report.done + 1] = entry
+            else
+                local pullFromBank = math.min(missing, inBank)
+                if pullFromBank > 0 then
+                    local bankEntry = ns.CopyTable(entry)
+                    bankEntry.pullCount = pullFromBank
+                    report.fromBank[#report.fromBank + 1] = bankEntry
+                    report.totalBankPullUnits = report.totalBankPullUnits + pullFromBank
+                end
+                local needAcquire = math.max(0, missing - pullFromBank - inMail)
+                if needAcquire > 0 then
+                    local acqEntry = ns.CopyTable(entry)
+                    acqEntry.needCount = needAcquire
+                    if priceInfo and priceInfo.effectivePrice then
+                        acqEntry.estCost = priceInfo.effectivePrice * needAcquire
+                        report.totalEstimatedCost = report.totalEstimatedCost + acqEntry.estCost
+                    end
+                    report.toAcquire[#report.toAcquire + 1] = acqEntry
+                elseif pullFromBank <= 0 then
+                    report.done[#report.done + 1] = entry
+                end
+            end
+        end
+    end
+
+    return report
+end
+
+-- =============================================================================
+-- Tab 3: Crafting Queue & Material Aggregation (ProfessionsFrame)
+-- =============================================================================
+
+local function ReadRecipeSchematic(recipeID)
+    if type(recipeID) ~= "number" or recipeID <= 0 then
+        return nil
+    end
+    if not (C_TradeSkillUI and type(C_TradeSkillUI.GetRecipeSchematic) == "function") then
+        return nil
+    end
+    local okS, sch = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false)
+    if not okS or type(sch) ~= "table" then
+        return nil
+    end
+
+    local info = nil
+    if type(C_TradeSkillUI.GetRecipeInfo) == "function" then
+        local okI, ri = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
+        if okI and type(ri) == "table" then
+            info = ri
+        end
+    end
+
+    local baseProf = nil
+    if type(C_TradeSkillUI.GetBaseProfessionInfo) == "function" then
+        local okP, pi = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+        if okP and type(pi) == "table" then
+            baseProf = pi
+        end
+    end
+
+    local reagents = {}
+    if type(sch.reagentSlotSchematics) == "table" then
+        for i = 1, #sch.reagentSlotSchematics do
+            local slot = sch.reagentSlotSchematics[i]
+            if type(slot) == "table" and slot.required ~= false and type(slot.reagents) == "table" and #slot.reagents > 0 then
+                local rg = slot.reagents[1]
+                if type(rg) == "table" and type(rg.itemID) == "number" and rg.itemID > 0 then
+                    local qty = math.max(1, slot.quantityRequired or 1)
+                    reagents[#reagents + 1] = { itemID = rg.itemID, qty = qty }
+                end
+            end
+        end
+    end
+
+    local icon = (info and info.icon) or sch.icon or FALLBACK_ICON
+    if (not icon or icon == FALLBACK_ICON) and type(sch.outputItemID) == "number" then
+        icon = GetItemMeta(sch.outputItemID).iconID
+    end
+
+    return {
+        recipeID = recipeID,
+        name = (info and info.name) or sch.name or ("Recipe #" .. tostring(recipeID)),
+        icon = icon,
+        isEnchant = ((info and info.isEnchantingRecipe) or (sch.recipeType == 3)) and true or false,
+        skillLineID = (baseProf and baseProf.professionID) or 0,
+        reagents = reagents,
+    }
+end
+
+function ShoppingList.AddCraftRecipe(recipeID, count, overrideData)
+    local data = overrideData or ReadRecipeSchematic(recipeID)
+    if not data or type(data.recipeID) ~= "number" then
+        return false
+    end
+    local addCount = math.max(1, math.min(999, math.floor(tonumber(count) or 1)))
+    local queue = GetCraftQueue(true)
+
+    for i = 1, #queue do
+        local q = queue[i]
+        if type(q) == "table" and q.recipeID == data.recipeID then
+            q.count = math.min(999, (q.count or 1) + addCount)
+            q.name = data.name or q.name
+            q.icon = data.icon or q.icon
+            q.isEnchant = data.isEnchant and true or false
+            if data.skillLineID and data.skillLineID > 0 then
+                q.skillLineID = data.skillLineID
+            end
+            if type(data.reagents) == "table" and #data.reagents > 0 then
+                q.reagents = ns.CopyTable(data.reagents)
+            end
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+
+    queue[#queue + 1] = {
+        recipeID = data.recipeID,
+        name = data.name,
+        icon = data.icon or FALLBACK_ICON,
+        count = addCount,
+        isEnchant = data.isEnchant and true or false,
+        skillLineID = data.skillLineID or 0,
+        reagents = ns.CopyTable(data.reagents or {}),
+    }
+    ShoppingList.Refresh()
+    return true
+end
+
+function ShoppingList.SetCraftRecipeCount(recipeID, count)
+    local queue = GetCraftQueue(false)
+    local n = math.floor(tonumber(count) or 0)
+    for i = #queue, 1, -1 do
+        local q = queue[i]
+        if type(q) == "table" and q.recipeID == recipeID then
+            if n <= 0 then
+                table.remove(queue, i)
+            else
+                q.count = math.min(999, n)
+            end
+            ShoppingList.Refresh()
+            return true
+        end
+    end
+    return false
+end
+
+function ShoppingList.RemoveCraftRecipe(recipeID)
+    return ShoppingList.SetCraftRecipeCount(recipeID, 0)
+end
+
+function ShoppingList.ClearCraftQueue()
+    local sdb = GetShopDB()
+    sdb.craftByChar[GetCharKey()] = {}
+    ShoppingList.Refresh()
+end
+
+function ShoppingList.GetActiveProfessionRecipe()
+    if not (ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.SchematicForm) then
+        return nil, 1
+    end
+    local sf = ProfessionsFrame.CraftingPage.SchematicForm
+    if type(sf.GetRecipeInfo) ~= "function" then
+        return nil, 1
+    end
+    local okR, ri = pcall(sf.GetRecipeInfo, sf)
+    if not okR or type(ri) ~= "table" or type(ri.recipeID) ~= "number" then
+        return nil, 1
+    end
+    local mult = 1
+    local mb = ProfessionsFrame.CraftingPage.CreateMultipleInputBox
+    if mb and mb.IsShown and mb:IsShown() and type(mb.GetNumber) == "function" then
+        local okM, n = pcall(mb.GetNumber, mb)
+        if okM and type(n) == "number" and n > 1 then
+            mult = math.floor(n)
+        end
+    end
+    return ri, mult
+end
+
+function ShoppingList.CraftPlannedRecipe(recipeObj)
+    if not recipeObj or type(recipeObj.recipeID) ~= "number" then
+        return false
+    end
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+
+    local profShown = (ProfessionsFrame and ProfessionsFrame.IsShown and ProfessionsFrame:IsShown()) and true or false
+    local curSkillLine = 0
+    if profShown and C_TradeSkillUI and type(C_TradeSkillUI.GetBaseProfessionInfo) == "function" then
+        local okP, pi = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+        if okP and type(pi) == "table" and type(pi.professionID) == "number" then
+            curSkillLine = pi.professionID
+        end
+    end
+
+    local sameProf = profShown and (recipeObj.skillLineID == 0 or curSkillLine == recipeObj.skillLineID)
+
+    -- Enchanting requires a target item -> select the recipe in ProfessionsFrame instead of blind crafting.
+    if recipeObj.isEnchant or not sameProf then
+        if sameProf and ProfessionsFrame.CraftingPage and type(ProfessionsFrame.CraftingPage.SelectRecipe) == "function"
+            and C_TradeSkillUI and type(C_TradeSkillUI.GetRecipeInfo) == "function"
+        then
+            local okI, ri = pcall(C_TradeSkillUI.GetRecipeInfo, recipeObj.recipeID)
+            if okI and type(ri) == "table" then
+                pcall(ProfessionsFrame.CraftingPage.SelectRecipe, ProfessionsFrame.CraftingPage, ri, false)
+                if recipeObj.isEnchant then
+                    ns.Print(string.format(L.SHOP_CRAFT_SELECT_ENCHANT, recipeObj.name or ""))
+                end
+                return true
+            end
+        end
+        ns.Print(L.SHOP_CRAFT_OPEN_PROF)
+        return false
+    end
+
+    if C_TradeSkillUI and type(C_TradeSkillUI.CraftRecipe) == "function" then
+        local okC = pcall(C_TradeSkillUI.CraftRecipe, recipeObj.recipeID, 1)
+        if okC then
+            if (recipeObj.count or 1) > 1 then
+                ShoppingList.SetCraftRecipeCount(recipeObj.recipeID, recipeObj.count - 1)
+            else
+                ShoppingList.RemoveCraftRecipe(recipeObj.recipeID)
+            end
+            return true
+        end
+    end
+    return false
+end
+
+function ShoppingList.BuildCraftingReport()
+    local sdb = GetShopDB()
+    local includeBank = sdb.craftIncludeBank and true or false
+    local includeAlts = sdb.craftIncludeAlts and true or false
+    local queue = GetCraftQueue(false)
+
+    local report = {
+        planned = {},
+        materials = {},
+        fromBank = {},
+        toAcquire = {},
+        totalBankPullUnits = 0,
+        totalEstimatedCost = 0,
+        includeBank = includeBank,
+        includeAlts = includeAlts,
+        hasBankCache = ShoppingList.HasBankCache(),
+    }
+
+    local matMap = {}
+    local matOrder = {}
+
+    for i = 1, #queue do
+        local q = queue[i]
+        if type(q) == "table" and type(q.recipeID) == "number" and (q.count or 0) > 0 then
+            local canCraftBags = true
+            local singleCost = 0
+            local hasAnyPrice = false
+            for j = 1, #(q.reagents or {}) do
+                local rg = q.reagents[j]
+                if type(rg) == "table" and type(rg.itemID) == "number" then
+                    local needOne = math.max(1, rg.qty or 1)
+                    local needTotal = needOne * q.count
+                    if CountItemInBags(rg.itemID) < needOne then
+                        canCraftBags = false
+                    end
+                    local pi = ShoppingList.GetPriceInfo(rg.itemID)
+                    if pi and pi.effectivePrice then
+                        singleCost = singleCost + (pi.effectivePrice * needOne)
+                        hasAnyPrice = true
+                    end
+                    local m = matMap[rg.itemID]
+                    if not m then
+                        m = { itemID = rg.itemID, needTotal = 0 }
+                        matMap[rg.itemID] = m
+                        matOrder[#matOrder + 1] = rg.itemID
+                    end
+                    m.needTotal = m.needTotal + needTotal
+                end
+            end
+
+            report.planned[#report.planned + 1] = {
+                recipeID = q.recipeID,
+                name = q.name,
+                icon = q.icon or FALLBACK_ICON,
+                count = q.count,
+                isEnchant = q.isEnchant and true or false,
+                skillLineID = q.skillLineID or 0,
+                canCraftNow = canCraftBags,
+                unitCost = hasAnyPrice and singleCost or nil,
+            }
+        end
+    end
+
+    for i = 1, #matOrder do
+        local itemID = matOrder[i]
+        local raw = matMap[itemID]
+        local meta = GetItemMeta(itemID)
+        local inBags = CountItemInBags(itemID)
+        local inBank = ShoppingList.GetBankCount(itemID)
+        local inMail = ShoppingList.GetMailCount(itemID)
+        local altTotal, alts = ShoppingList.GetAltStockBreakdown(itemID)
+        local priceInfo = ShoppingList.GetPriceInfo(itemID)
+
+        local haveEffective = inBags + inMail
+        if includeBank then
+            haveEffective = haveEffective + inBank
+        end
+        if includeAlts then
+            haveEffective = haveEffective + altTotal
+        end
+
+        local missingInBags = math.max(0, raw.needTotal - inBags)
+        local pullFromBank = math.min(missingInBags, inBank)
+        local needAcquire = math.max(0, raw.needTotal - haveEffective)
+
+        local matEntry = {
+            itemID = itemID,
+            name = meta.name,
+            iconID = meta.iconID,
+            stackSize = meta.stackSize,
+            owned = inBags,
+            haveEffective = haveEffective,
+            target = raw.needTotal,
+            needTotal = raw.needTotal,
+            inBank = inBank,
+            inMail = inMail,
+            altTotal = altTotal,
+            alts = alts,
+            pullCount = pullFromBank,
+            needCount = needAcquire,
+            priceInfo = priceInfo,
+        }
+        report.materials[#report.materials + 1] = matEntry
+
+        if pullFromBank > 0 then
+            report.fromBank[#report.fromBank + 1] = ns.CopyTable(matEntry)
+            report.totalBankPullUnits = report.totalBankPullUnits + pullFromBank
+        end
+
+        if needAcquire > 0 then
+            local acq = ns.CopyTable(matEntry)
+            if priceInfo and priceInfo.effectivePrice then
+                acq.estCost = priceInfo.effectivePrice * needAcquire
+                report.totalEstimatedCost = report.totalEstimatedCost + acq.estCost
+            end
+            report.toAcquire[#report.toAcquire + 1] = acq
+        end
+    end
+
+    return report
+end
+
+-- Helper: collects missing bank-pull items for one tab or all 3 tabs combined.
+function ShoppingList.CollectBankPullEntries(scopeTab)
+    local byId = {}
+    local order = {}
+    local function MergeList(list)
+        for i = 1, #list do
+            local e = list[i]
+            if e and e.itemID and (e.pullCount or 0) > 0 then
+                local existing = byId[e.itemID]
+                if not existing then
+                    existing = {
+                        itemID = e.itemID,
+                        name = e.name,
+                        owned = e.owned or 0,
+                        target = e.target or 0,
+                        pullCount = 0,
+                        inBank = e.inBank or ShoppingList.GetBankCount(e.itemID),
+                    }
+                    byId[e.itemID] = existing
+                    order[#order + 1] = e.itemID
+                end
+                existing.pullCount = math.min(existing.inBank, existing.pullCount + e.pullCount)
+                existing.target = math.max(existing.target, e.target or 0)
+            end
+        end
+    end
+
+    if scopeTab == "supplies" then
+        MergeList(ShoppingList.BuildReport().fromBank)
+    elseif scopeTab == "onetime" then
+        MergeList(ShoppingList.BuildOneTimeReport().fromBank)
+    elseif scopeTab == "crafting" then
+        MergeList(ShoppingList.BuildCraftingReport().fromBank)
+    else
+        MergeList(ShoppingList.BuildReport().fromBank)
+        MergeList(ShoppingList.BuildOneTimeReport().fromBank)
+        MergeList(ShoppingList.BuildCraftingReport().fromBank)
+    end
+
+    local result = {}
+    local totalUnits = 0
+    for i = 1, #order do
+        local rec = byId[order[i]]
+        if rec.pullCount > 0 then
+            result[#result + 1] = rec
+            totalUnits = totalUnits + rec.pullCount
+        end
+    end
+    return result, totalUnits
+end
+
+-- Helper: returns the `toAcquire` list for a given tab (defaults to active tab).
+local function GetAcquireEntriesForTab(tabId)
+    tabId = tabId or GetShopDB().activeTab
+    if tabId == "onetime" then
+        return ShoppingList.BuildOneTimeReport().toAcquire, L.SHOP_TAB_ONETIME
+    elseif tabId == "crafting" then
+        return ShoppingList.BuildCraftingReport().toAcquire, L.SHOP_TAB_CRAFTING
+    end
+    return ShoppingList.BuildReport().toAcquire, L.SHOP_TAB_SUPPLIES
+end
+
+-- =============================================================================
+-- 1-Click Bank Withdrawal (per active tab or combined from BankFrame button)
 -- =============================================================================
 
 local function FindFreePlayerBagSlot(itemID)
@@ -241,7 +1199,6 @@ local function FindFreePlayerBagSlot(itemID)
     end
 
     local maxBag = NUM_BAG_SLOTS or 4
-    -- Pass 1: specialized quiver/pouch for ammo first, then normal bags
     for pass = 1, 2 do
         for bag = 0, maxBag do
             local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
@@ -271,16 +1228,16 @@ local function FindFreePlayerBagSlot(itemID)
     return nil, nil
 end
 
-function ShoppingList.WithdrawMissingFromBank()
+function ShoppingList.WithdrawMissingFromBank(scopeTab)
     if ns.IsInCombat and ns.IsInCombat() then
         ns.Print(L.COMBAT_BLOCKED)
         return false
     end
-    if not bankOpen then
+    if not S.bankOpen then
         ns.Print(L.SHOP_BANK_NOT_OPEN)
         return false
     end
-    if activeWithdrawJob then
+    if S.activeWithdrawJob then
         return false
     end
     if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo
@@ -290,21 +1247,20 @@ function ShoppingList.WithdrawMissingFromBank()
     end
 
     ShoppingList.ScanOpenBank()
-    local report = ShoppingList.BuildReport()
-    if #report.fromBank == 0 then
+    local pullEntries = ShoppingList.CollectBankPullEntries(scopeTab)
+    if #pullEntries == 0 then
         ns.Print(L.SHOP_BANK_NOTHING)
         return false
     end
 
     local remainingByItem = {}
     local nameByItem = {}
-    for i = 1, #report.fromBank do
-        local e = report.fromBank[i]
+    for i = 1, #pullEntries do
+        local e = pullEntries[i]
         remainingByItem[e.itemID] = e.pullCount
         nameByItem[e.itemID] = e.name
     end
 
-    -- Plan concrete slot operations across purchased character bank tabs.
     local ops = {}
     local bankBags = ShoppingList.GetCharacterBankBagIDs()
     for bi = 1, #bankBags do
@@ -345,10 +1301,10 @@ function ShoppingList.WithdrawMissingFromBank()
         pulledOrder = {},
         limitedBySpace = false,
     }
-    activeWithdrawJob = job
+    S.activeWithdrawJob = job
 
     local function Finish()
-        activeWithdrawJob = nil
+        S.activeWithdrawJob = nil
         if #job.pulledOrder > 0 then
             local parts = {}
             for i = 1, #job.pulledOrder do
@@ -377,7 +1333,7 @@ function ShoppingList.WithdrawMissingFromBank()
     end
 
     local function Step()
-        if activeWithdrawJob ~= job or not bankOpen or (ns.IsInCombat and ns.IsInCombat()) then
+        if S.activeWithdrawJob ~= job or not S.bankOpen or (ns.IsInCombat and ns.IsInCombat()) then
             Finish()
             return
         end
@@ -442,7 +1398,7 @@ function ShoppingList.WithdrawMissingFromBank()
 end
 
 -- =============================================================================
--- Auction House Quick Search (Retail AuctionHouseFrame in Forever 16001)
+-- Auction House Actions (Native Forever AH + Auctionator Export)
 -- =============================================================================
 
 function ShoppingList.SearchInAuctionHouse(itemName)
@@ -467,22 +1423,176 @@ function ShoppingList.SearchInAuctionHouse(itemName)
     return false
 end
 
+function ShoppingList.OpenItemInAuctionHouse(itemID, itemName, needQty)
+    if not ShoppingList.IsAuctionHouseOpen() then
+        return false
+    end
+    local qty = math.max(1, math.floor(tonumber(needQty) or 1))
+    if type(itemID) == "number" and itemID > 0
+        and C_AuctionHouse and type(C_AuctionHouse.MakeItemKey) == "function"
+        and AuctionHouseFrame and type(AuctionHouseFrame.SelectBrowseResult) == "function"
+    then
+        local okK, key = pcall(C_AuctionHouse.MakeItemKey, itemID)
+        if okK and type(key) == "table" then
+            local live = S.ahLivePrices[itemID]
+            S.lastSelectedAHItemID = itemID
+            S.pendingPreFill = { itemID = itemID, qty = qty }
+            local okSel = pcall(AuctionHouseFrame.SelectBrowseResult, AuctionHouseFrame, {
+                itemKey = key,
+                minPrice = (live and live.price) or 0,
+                totalQuantity = (live and live.qty) or 0,
+            })
+            if okSel then
+                ns.Print(string.format(L.SHOP_AH_OPENED_ITEM, itemName or tostring(itemID), qty))
+                return true
+            end
+        end
+    end
+    if ShoppingList.SearchInAuctionHouse(itemName) then
+        ns.Print(string.format(L.SHOP_AH_SEARCHED, itemName or ""))
+        return true
+    end
+    return false
+end
+
+function ShoppingList.ScanAuctionHousePrices(tabId)
+    if not ShoppingList.IsAuctionHouseOpen() then
+        ns.Print(L.SHOP_AH_NOT_OPEN)
+        return false
+    end
+    if not (C_AuctionHouse and type(C_AuctionHouse.MakeItemKey) == "function"
+        and type(C_AuctionHouse.SearchForItemKeys) == "function")
+    then
+        return false
+    end
+
+    local entries = GetAcquireEntriesForTab(tabId)
+    local keys = {}
+    local seen = {}
+    for i = 1, #entries do
+        local id = entries[i].itemID
+        if type(id) == "number" and id > 0 and not seen[id] then
+            seen[id] = true
+            local okK, key = pcall(C_AuctionHouse.MakeItemKey, id)
+            if okK and type(key) == "table" then
+                keys[#keys + 1] = key
+            end
+            if #keys >= 30 then
+                break
+            end
+        end
+    end
+
+    if #keys == 0 then
+        ns.Print(L.SHOP_AH_NOTHING_TO_SCAN)
+        return false
+    end
+
+    local sorts = {}
+    if Enum and Enum.AuctionHouseSortOrder then
+        sorts[1] = { sortOrder = Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false }
+    end
+
+    S.pendingBrowseScan = true
+    local ok = pcall(C_AuctionHouse.SearchForItemKeys, keys, sorts)
+    if ok then
+        ns.Print(string.format(L.SHOP_AH_SCANNING, #keys))
+    else
+        S.pendingBrowseScan = false
+    end
+    return ok
+end
+
+function ShoppingList.SendToAuctionator(tabId)
+    if not ShoppingList.IsAuctionatorAvailable() then
+        ns.Print(L.SHOP_AUCT_MISSING)
+        return false
+    end
+    local api = Auctionator.API.v1
+    if type(api.ConvertToSearchString) ~= "function" or type(api.CreateShoppingList) ~= "function" then
+        ns.Print(L.SHOP_AUCT_MISSING)
+        return false
+    end
+
+    local entries, tabLabel = GetAcquireEntriesForTab(tabId)
+    local terms = {}
+    local skippedVendor = 0
+    for i = 1, #entries do
+        local e = entries[i]
+        local pi = e.priceInfo
+        if pi and pi.preferVendor then
+            skippedVendor = skippedVendor + 1
+        elseif type(e.name) == "string" and e.name ~= "" and (e.needCount or 0) > 0 then
+            local okT, sStr = pcall(api.ConvertToSearchString, AUCT_CALLER_ID, {
+                searchString = e.name,
+                isExact = true,
+                quantity = e.needCount,
+            })
+            if okT and type(sStr) == "string" and sStr ~= "" then
+                terms[#terms + 1] = sStr
+            end
+        end
+    end
+
+    -- If every missing item was a vendor item, include them anyway if user explicitly clicked Send.
+    if #terms == 0 and skippedVendor > 0 then
+        for i = 1, #entries do
+            local e = entries[i]
+            if type(e.name) == "string" and e.name ~= "" and (e.needCount or 0) > 0 then
+                local okT, sStr = pcall(api.ConvertToSearchString, AUCT_CALLER_ID, {
+                    searchString = e.name,
+                    isExact = true,
+                    quantity = e.needCount,
+                })
+                if okT and type(sStr) == "string" and sStr ~= "" then
+                    terms[#terms + 1] = sStr
+                end
+            end
+        end
+    end
+
+    if #terms == 0 then
+        ns.Print(L.SHOP_AUCT_EMPTY)
+        return false
+    end
+
+    local listName = string.format("Majordomo: %s", tabLabel or L.SHOP_TAB_SUPPLIES)
+    local okC = pcall(api.CreateShoppingList, AUCT_CALLER_ID, listName, terms)
+    if okC then
+        ns.Print(string.format(L.SHOP_AUCT_SENT, #terms, listName))
+    end
+    return okC
+end
+
 -- =============================================================================
--- Bank Frame 1-Click Attach Button
+-- External Frame Attach Buttons (BankFrame, AuctionHouseFrame, ProfessionsFrame)
 -- =============================================================================
 
-local function PaintBankAttachButton(btn)
-    if not btn then
+local function RaiseButtonAboveParent(btn, parentFrame)
+    if not (btn and btn.SetFrameLevel and parentFrame) then
         return
     end
-    local p = (ns.Theme and ns.Theme.GetPalette) and ns.Theme.GetPalette() or {
-        isBlizzard = false,
-        bg = { 0.07, 0.09, 0.13, 0.94 },
-        border = { 0.24, 0.34, 0.48, 0.95 },
-        accent = { 0.42, 0.76, 1.00 },
-        titleColor = { 0.94, 0.97, 1.00 },
-        textMuted = { 0.74, 0.79, 0.88 },
+    local lvl = (parentFrame.GetFrameLevel and parentFrame:GetFrameLevel() or 1) + 12
+    local candidates = {
+        parentFrame.NineSlice,
+        parentFrame.TitleContainer,
+        parentFrame.CloseButton,
     }
+    for i = 1, #candidates do
+        local f = candidates[i]
+        if f and type(f.GetFrameLevel) == "function" then
+            local fl = f:GetFrameLevel()
+            if type(fl) == "number" and (fl + 5) > lvl then
+                lvl = fl + 5
+            end
+        end
+    end
+    btn:SetFrameLevel(lvl)
+end
+
+local function PaintBankAttachButton(btn)
+    if not btn then return end
+    local p = GetPaletteSafe()
     local canPull = btn._mdCanPull and true or false
     btn:ClearAllPoints()
     if p.isBlizzard then
@@ -529,26 +1639,24 @@ local function PaintBankAttachButton(btn)
         else
             btn.label:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
         end
-        if ns.Theme and ns.Theme.ApplyFont then
-            ns.Theme.ApplyFont(btn.label, 11)
-        end
+        ApplyFontSafe(btn.label, 11)
     end
 end
 
 local function EnsureBankAttachButton()
-    if bankAttachBtn or not BankFrame or type(CreateFrame) ~= "function" then
-        return bankAttachBtn
+    if UI.bankAttachBtn or not BankFrame or type(CreateFrame) ~= "function" then
+        return UI.bankAttachBtn
     end
     local btn
     if ns.Theme and type(ns.Theme.CreateThemedButton) == "function" then
         btn = ns.Theme.CreateThemedButton(BankFrame, 154, 28, L.SHOP_BANK_BTN_EMPTY, function()
-            ShoppingList.WithdrawMissingFromBank()
+            ShoppingList.WithdrawMissingFromBank(nil)
         end)
     else
         btn = CreateFrame("Button", "MajordomoBankPullButton", BankFrame, "UIPanelButtonTemplate")
         btn:SetSize(154, 28)
         btn:SetScript("OnClick", function()
-            ShoppingList.WithdrawMissingFromBank()
+            ShoppingList.WithdrawMissingFromBank(nil)
         end)
     end
     local mdIcon = btn:CreateTexture(nil, "ARTWORK")
@@ -569,17 +1677,15 @@ local function EnsureBankAttachButton()
         btn:SetFrameLevel((BankFrame:GetFrameLevel() or 1) + 10)
     end
     btn:SetScript("OnEnter", function(self)
-        if not GameTooltip then
-            return
-        end
+        if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L.SHOP_BANK_TIP_TITLE)
-        local rep = ShoppingList.BuildReport()
-        for i = 1, #rep.fromBank do
-            local e = rep.fromBank[i]
+        local entries = ShoppingList.CollectBankPullEntries(nil)
+        for i = 1, #entries do
+            local e = entries[i]
             GameTooltip:AddLine(string.format("%s: %d/%d (+%d)", e.name, e.owned, e.target, e.pullCount), 0.95, 0.85, 0.45)
         end
-        if #rep.fromBank == 0 then
+        if #entries == 0 then
             GameTooltip:AddLine(L.SHOP_BANK_NOTHING, 0.65, 0.90, 0.72)
         else
             GameTooltip:AddLine(" ")
@@ -591,32 +1697,27 @@ local function EnsureBankAttachButton()
         if GameTooltip then GameTooltip:Hide() end
     end)
     btn:Hide()
-    bankAttachBtn = btn
+    UI.bankAttachBtn = btn
     PaintBankAttachButton(btn)
     return btn
 end
 
 function ShoppingList.UpdateBankButton()
-    if not bankOpen then
-        if bankAttachBtn then
-            bankAttachBtn:Hide()
-        end
+    if not S.bankOpen then
+        if UI.bankAttachBtn then UI.bankAttachBtn:Hide() end
         return
     end
+    local entries, totalUnits = ShoppingList.CollectBankPullEntries(nil)
     local rep = ShoppingList.BuildReport()
-    if #rep.fromBank == 0 and #rep.toAcquire == 0 then
-        if bankAttachBtn then
-            bankAttachBtn:Hide()
-        end
+    if #entries == 0 and #rep.toAcquire == 0 then
+        if UI.bankAttachBtn then UI.bankAttachBtn:Hide() end
         return
     end
     local btn = EnsureBankAttachButton()
-    if not btn then
-        return
-    end
-    if rep.totalBankPullUnits > 0 then
+    if not btn then return end
+    if totalUnits > 0 then
         btn._mdCanPull = true
-        btn:SetText(string.format(L.SHOP_BANK_BTN_PULL, rep.totalBankPullUnits))
+        btn:SetText(string.format(L.SHOP_BANK_BTN_PULL, totalUnits))
     else
         btn._mdCanPull = false
         btn:SetText(L.SHOP_BANK_BTN_EMPTY)
@@ -625,16 +1726,282 @@ function ShoppingList.UpdateBankButton()
     btn:Show()
 end
 
+local function EnsureAHAttachButton()
+    if UI.ahAttachBtn then
+        RaiseButtonAboveParent(UI.ahAttachBtn, AuctionHouseFrame)
+        if ns.Theme and ns.Theme.PaintThemedButton then
+            ns.Theme.PaintThemedButton(UI.ahAttachBtn, (UI.frame and UI.frame:IsShown()) and true or false, false)
+        end
+        return UI.ahAttachBtn
+    end
+    if not AuctionHouseFrame or type(CreateFrame) ~= "function" then
+        return nil
+    end
+    local btn = ns.Theme.CreateThemedButton(AuctionHouseFrame, 102, 20, L.SHOP_BTN_SHORT, function()
+        if UI.frame and UI.frame:IsShown() and S.dockMode == "ah" then
+            UI.frame:Hide()
+        else
+            ShoppingList.OpenDocked("ah")
+        end
+    end)
+    btn:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -32, -2)
+    RaiseButtonAboveParent(btn, AuctionHouseFrame)
+    UI.ahAttachBtn = btn
+    return btn
+end
+
+local function ComputeProfRightOffset()
+    local overhang = 0
+    if ProfessionsFrame and type(ProfessionsFrame.rightProfessionTabs) == "table" and ProfessionsFrame.GetRight then
+        local pfR = ProfessionsFrame:GetRight()
+        if type(pfR) == "number" then
+            for i = 1, #ProfessionsFrame.rightProfessionTabs do
+                local tab = ProfessionsFrame.rightProfessionTabs[i]
+                if tab and tab.IsShown and tab:IsShown() and tab.GetRight then
+                    local tR = tab:GetRight()
+                    if type(tR) == "number" and (tR - pfR) > overhang then
+                        overhang = tR - pfR
+                    end
+                end
+            end
+        end
+    end
+    -- ForeverProbe v0.9.0 verified: rightProfessionTabs overhang ProfessionsFrame by 55.0 px.
+    if overhang <= 0 then
+        overhang = 55
+    end
+    return math.floor(overhang + 6 + 0.5)
+end
+
+local function EnsureProfButtons()
+    if not (ProfessionsFrame and ProfessionsFrame.CraftingPage) or type(CreateFrame) ~= "function" then
+        return
+    end
+    if not UI.profToggleBtn then
+        local btn = ns.Theme.CreateThemedButton(ProfessionsFrame, 54, 22, L.SHOP_BTN_TOGGLE_MINI, function()
+            if UI.frame and UI.frame:IsShown() and S.dockMode == "prof" then
+                UI.frame:Hide()
+            else
+                ShoppingList.OpenDocked("prof", "crafting")
+            end
+        end)
+        -- Sits cleanly above rightProfessionTabs (which start ~117px below ProfessionsFrame top)
+        -- so it never overlaps title bar buttons like "Unlearned" or "Most profitable".
+        btn:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, -6)
+        RaiseButtonAboveParent(btn, ProfessionsFrame)
+        btn:SetScript("OnEnter", function(self)
+            if GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(L.SHOP_WINDOW_TITLE)
+                GameTooltip:Show()
+            end
+        end)
+        btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        UI.profToggleBtn = btn
+    else
+        RaiseButtonAboveParent(UI.profToggleBtn, ProfessionsFrame)
+    end
+
+    if not UI.profAddRecipeBtn then
+        local addBtn = ns.Theme.CreateThemedButton(ProfessionsFrame.CraftingPage, 76, 22, L.SHOP_CRAFT_BTN_ADD, function()
+            local ri, mult = ShoppingList.GetActiveProfessionRecipe()
+            if ri and ri.recipeID then
+                if ShoppingList.AddCraftRecipe(ri.recipeID, mult) then
+                    ns.Print(string.format(L.SHOP_CRAFT_ADDED, mult, ri.name or tostring(ri.recipeID)))
+                    ShoppingList.OpenDocked("prof", "crafting")
+                end
+            end
+        end)
+        -- Placed cleanly above the "Track Recipe" row & skill bar, aligned with CreateButton on the right.
+        local anchor = ProfessionsFrame.CraftingPage.CreateButton
+        if anchor then
+            addBtn:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 42)
+        else
+            addBtn:SetPoint("BOTTOMRIGHT", ProfessionsFrame.CraftingPage, "BOTTOMRIGHT", -12, 76)
+        end
+        RaiseButtonAboveParent(addBtn, ProfessionsFrame.CraftingPage)
+        addBtn:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L.SHOP_CRAFT_TIP_ADD_TITLE)
+            GameTooltip:AddLine(L.SHOP_CRAFT_TIP_ADD_BODY, 0.85, 0.90, 0.96, true)
+            local ri, mult = ShoppingList.GetActiveProfessionRecipe()
+            if ri and ri.recipeID then
+                local sch = ReadRecipeSchematic(ri.recipeID)
+                if sch and #(sch.reagents or {}) > 0 then
+                    GameTooltip:AddLine(" ")
+                    local total = 0
+                    local anyPrice = false
+                    for i = 1, #sch.reagents do
+                        local rg = sch.reagents[i]
+                        local meta = GetItemMeta(rg.itemID)
+                        local need = rg.qty * mult
+                        local have = CountItemInBags(rg.itemID)
+                        local pi = ShoppingList.GetPriceInfo(rg.itemID)
+                        local pTxt = ""
+                        if pi and pi.effectivePrice then
+                            local c = pi.effectivePrice * need
+                            total = total + c
+                            anyPrice = true
+                            pTxt = " (~" .. ShoppingList.FormatMoneyShort(c) .. ")"
+                        end
+                        local rCol = (have >= need) and 0.45 or 0.95
+                        local gCol = (have >= need) and 0.90 or 0.72
+                        GameTooltip:AddLine(string.format("%s: %d/%d%s", meta.name, have, need, pTxt), rCol, gCol, 0.45)
+                    end
+                    if anyPrice then
+                        GameTooltip:AddLine(string.format(L.SHOP_EST_COST_FMT, ShoppingList.FormatMoneyShort(total)), 0.95, 0.85, 0.45)
+                    end
+                end
+            end
+            GameTooltip:Show()
+        end)
+        addBtn:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        UI.profAddRecipeBtn = addBtn
+    end
+
+    if ns.Theme and ns.Theme.PaintThemedButton then
+        local shown = (UI.frame and UI.frame:IsShown() and S.dockMode == "prof") and true or false
+        ns.Theme.PaintThemedButton(UI.profToggleBtn, shown, false)
+        ns.Theme.PaintThemedButton(UI.profAddRecipeBtn, true, false)
+    end
+end
+
 -- =============================================================================
--- Compact Shopping List Window (/md list | /md shop)
+-- Main 3-Tab Shopping List Window (Resizable, Dockable, Fully Themed)
 -- =============================================================================
 
-local function EnsureRow(idx)
-    if rowPool[idx] then
-        return rowPool[idx]
+local function GetWindowWidth()
+    if UI.frame and UI.frame.GetWidth then
+        local w = UI.frame:GetWidth()
+        if type(w) == "number" and w >= MIN_W then
+            return math.floor(w + 0.5)
+        end
     end
-    local row = CreateFrame("Button", nil, scrollChild, "BackdropTemplate")
-    row:SetSize(LIST_WIDTH - 46, ROW_HEIGHT)
+    return math.max(MIN_W, math.min(MAX_W, GetShopDB().winW or DEFAULT_W))
+end
+
+local function SaveFreePosition()
+    if not (UI.frame and UI.frame.GetPoint) then return end
+    local pt, _, relPt, x, y = UI.frame:GetPoint(1)
+    if type(pt) == "string" and type(x) == "number" and type(y) == "number" then
+        GetShopDB().winPos = {
+            point = pt,
+            relativePoint = relPt or pt,
+            x = math.floor(x + 0.5),
+            y = math.floor(y + 0.5),
+        }
+    end
+end
+
+local function AnchorListFrame()
+    if not UI.frame then return end
+    UI.frame:ClearAllPoints()
+    if S.dockMode == "ah" and AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown() then
+        UI.frame:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 6, 0)
+        return
+    end
+    if S.dockMode == "prof" and ProfessionsFrame and ProfessionsFrame.IsShown and ProfessionsFrame:IsShown() then
+        local xOff = ComputeProfRightOffset()
+        UI.frame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", xOff, 0)
+        return
+    end
+    S.dockMode = "free"
+    local pos = GetShopDB().winPos
+    if type(pos) == "table" and type(pos.point) == "string" then
+        UI.frame:SetPoint(pos.point, UIParent, pos.relativePoint or pos.point, pos.x or 0, pos.y or 40)
+    else
+        UI.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    end
+end
+
+local function PaintResizeGrip(p, hovered)
+    if not (UI.resizeGrip and UI.resizeGrip.dots) then return end
+    local col = hovered and p.accent or p.textMuted
+    local alpha = hovered and 0.98 or 0.55
+    for i = 1, #UI.resizeGrip.dots do
+        UI.resizeGrip.dots[i]:SetColorTexture(col[1], col[2], col[3], alpha)
+    end
+end
+
+local function LayoutWindowContents(width)
+    if not UI.frame then return end
+    local w = math.max(MIN_W, math.floor((width or GetWindowWidth()) + 0.5))
+    local innerW = w - 24
+    local rowW = math.max(140, innerW - 22)
+
+    local tabW = math.floor((innerW - 8) / 3)
+    for i = 1, #UI.tabOrder do
+        local tb = UI.tabButtons[UI.tabOrder[i]]
+        if tb then
+            tb:SetWidth(tabW)
+            tb:ClearAllPoints()
+            tb:SetPoint("TOPLEFT", UI.frame, "TOPLEFT", 12 + (i - 1) * (tabW + 4), -34)
+        end
+    end
+
+    if UI.scrollChild then
+        UI.scrollChild:SetWidth(rowW)
+    end
+    for i = 1, #UI.rowPool do
+        UI.rowPool[i]:SetWidth(rowW)
+    end
+end
+
+local function FormatPriceTag(priceInfo, qty)
+    if not priceInfo or not priceInfo.effectivePrice then
+        return ""
+    end
+    local sum = priceInfo.effectivePrice * math.max(1, qty or 1)
+    if priceInfo.preferVendor then
+        return "NPC " .. ShoppingList.FormatMoneyShort(sum)
+    end
+    return ShoppingList.FormatMoneyShort(sum)
+end
+
+local function AddItemPriceAndAltTooltip(tooltip, priceInfo, inBank, inMail, altTotal, alts)
+    if not tooltip then return end
+    if (inBank or 0) > 0 or (inMail or 0) > 0 then
+        tooltip:AddLine(" ")
+        if (inBank or 0) > 0 then
+            tooltip:AddLine(string.format(L.SHOP_TIP_IN_BANK, inBank), 0.48, 0.82, 1.00)
+        end
+        if (inMail or 0) > 0 then
+            tooltip:AddLine(string.format(L.SHOP_TIP_IN_MAIL, inMail), 0.65, 0.92, 0.72)
+        end
+    end
+    if (altTotal or 0) > 0 and type(alts) == "table" and #alts > 0 then
+        local parts = {}
+        for i = 1, math.min(#alts, 5) do
+            parts[#parts + 1] = string.format("%s (%d)", alts[i].char, alts[i].count)
+        end
+        tooltip:AddLine(string.format(L.SHOP_TIP_ALT_BANK, table.concat(parts, ", ")), 0.78, 0.74, 0.98, true)
+    end
+    if priceInfo then
+        tooltip:AddLine(" ")
+        if priceInfo.ahPrice then
+            local srcLabel = (priceInfo.source == "live") and L.SHOP_PRICE_SRC_LIVE
+                or ((priceInfo.ageDays ~= nil) and string.format(L.SHOP_PRICE_SRC_AUCT_AGE, priceInfo.ageDays) or L.SHOP_PRICE_SRC_AUCT)
+            tooltip:AddLine(string.format(L.SHOP_TIP_AH_PRICE, ShoppingList.FormatMoneyShort(priceInfo.ahPrice), srcLabel), 0.95, 0.85, 0.45)
+            if type(priceInfo.ahQty) == "number" then
+                tooltip:AddLine(string.format(L.SHOP_TIP_AH_AVAIL, priceInfo.ahQty), 0.74, 0.82, 0.92)
+            end
+        end
+        if priceInfo.vendorPrice then
+            local col = priceInfo.preferVendor and { 0.45, 0.95, 0.55 } or { 0.74, 0.79, 0.88 }
+            tooltip:AddLine(string.format(L.SHOP_TIP_VENDOR_PRICE, ShoppingList.FormatMoneyShort(priceInfo.vendorPrice)), col[1], col[2], col[3])
+        end
+    end
+end
+
+local function EnsureRow(idx)
+    if UI.rowPool[idx] then
+        return UI.rowPool[idx]
+    end
+    local row = CreateFrame("Button", nil, UI.scrollChild, "BackdropTemplate")
+    row:SetSize(math.max(140, GetWindowWidth() - 46), ROW_H)
     row:SetBackdrop(FLAT_BACKDROP)
 
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
@@ -642,24 +2009,65 @@ local function EnsureRow(idx)
     hl:SetPoint("BOTTOMRIGHT", -1, 1)
     hl:SetColorTexture(1, 1, 1, 0.08)
 
+    local chkBox = CreateFrame("Button", nil, row, "BackdropTemplate")
+    chkBox:SetSize(14, 14)
+    chkBox:SetPoint("LEFT", row, "LEFT", 6, 0)
+    chkBox:SetBackdrop(FLAT_BACKDROP)
+    local chkFill = chkBox:CreateTexture(nil, "ARTWORK")
+    chkFill:SetPoint("TOPLEFT", chkBox, "TOPLEFT", 3, -3)
+    chkFill:SetPoint("BOTTOMRIGHT", chkBox, "BOTTOMRIGHT", -3, 3)
+    chkBox.fill = chkFill
+    chkBox:SetScript("OnClick", function()
+        if row._onCheck then row._onCheck() end
+    end)
+    chkBox:Hide()
+    row.chkBox = chkBox
+
     local icon = row:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(20, 20)
+    icon:SetSize(24, 24)
     icon:SetPoint("LEFT", row, "LEFT", 6, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row.icon = icon
 
     local removeBtn = ns.Theme.CreateThemedButton(row, 18, 18, "x", function()
-        if row._mdItemID and ns.ReagentManager and ns.ReagentManager.RemoveCustomItem then
-            ns.ReagentManager.RemoveCustomItem(row._mdItemID)
-            ShoppingList.Refresh()
-        end
+        if row._onRemove then row._onRemove() end
     end)
     removeBtn:SetPoint("RIGHT", row, "RIGHT", -5, 0)
     removeBtn:Hide()
     row.removeBtn = removeBtn
 
+    -- Crafting row controls: [Craft] [-] [count] [+] [x]
+    local plusBtn = ns.Theme.CreateThemedButton(row, 18, 18, "+", function()
+        if row._onDelta then row._onDelta(1) end
+    end)
+    plusBtn:SetPoint("RIGHT", removeBtn, "LEFT", -3, 0)
+    plusBtn:Hide()
+    row.plusBtn = plusBtn
+
+    local countFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countFS:SetPoint("RIGHT", plusBtn, "LEFT", -4, 0)
+    countFS:SetWidth(24)
+    countFS:SetJustifyH("CENTER")
+    countFS:Hide()
+    row.countFS = countFS
+
+    local minusBtn = ns.Theme.CreateThemedButton(row, 18, 18, "-", function()
+        if row._onDelta then row._onDelta(-1) end
+    end)
+    minusBtn:SetPoint("RIGHT", countFS, "LEFT", -4, 0)
+    minusBtn:Hide()
+    row.minusBtn = minusBtn
+
+    local craftBtn = ns.Theme.CreateThemedButton(row, 48, 18, L.SHOP_CRAFT_BTN_DO, function()
+        if row._onCraft then row._onCraft() end
+    end)
+    craftBtn:SetPoint("RIGHT", minusBtn, "LEFT", -4, 0)
+    craftBtn:Hide()
+    row.craftBtn = craftBtn
+
+    -- Editable target EditBox (Supplies & One-Time tabs)
     local targetEB = CreateFrame("EditBox", nil, row, "BackdropTemplate")
-    targetEB:SetSize(44, 20)
+    targetEB:SetSize(42, 20)
     targetEB:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     targetEB:SetBackdrop(FLAT_BACKDROP)
     targetEB:SetAutoFocus(false)
@@ -682,9 +2090,8 @@ local function EnsureRow(idx)
             n = math.max(0, math.min(maxVal, math.floor(n + 0.5)))
             eb._mdValue = n
             eb:SetText(tostring(n))
-            if row._mdItemID and ns.ReagentManager and ns.ReagentManager.SetItemConfig then
-                ns.ReagentManager.SetItemConfig(row._mdItemID, nil, n, maxVal)
-                ShoppingList.Refresh()
+            if row._onTargetCommit then
+                row._onTargetCommit(n, maxVal)
             end
         else
             eb:SetText(tostring(eb._mdValue or 0))
@@ -731,36 +2138,64 @@ local function EnsureRow(idx)
     row.deltaFS = deltaFS
 
     local titleFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    titleFS:SetPoint("LEFT", icon, "RIGHT", 7, 0)
+    titleFS:SetPoint("TOPLEFT", icon, "TOPRIGHT", 7, -2)
     titleFS:SetPoint("RIGHT", deltaFS, "LEFT", -6, 0)
     titleFS:SetJustifyH("LEFT")
     titleFS:SetWordWrap(false)
     row.titleFS = titleFS
 
+    local subFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    subFS:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 7, 1)
+    subFS:SetPoint("RIGHT", deltaFS, "LEFT", -6, 0)
+    subFS:SetJustifyH("LEFT")
+    subFS:SetWordWrap(false)
+    subFS:Hide()
+    row.subFS = subFS
+
     local headerFS = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     headerFS:SetPoint("LEFT", row, "LEFT", 4, 0)
+    headerFS:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     headerFS:SetJustifyH("LEFT")
     headerFS:Hide()
     row.headerFS = headerFS
 
     row:SetScript("OnClick", function(self)
-        if self._mdItemName and self._mdSearchable then
-            if ShoppingList.SearchInAuctionHouse(self._mdItemName) then
-                ns.Print(string.format(L.SHOP_AH_SEARCHED, self._mdItemName))
-            end
+        if self._mdIsHeader and self._mdCollapseKey then
+            local col = GetShopDB().collapsed
+            col[self._mdCollapseKey] = not (col[self._mdCollapseKey] and true or false)
+            ShoppingList.Refresh()
+            return
+        end
+        if self._mdSearchable and self._mdItemID then
+            ShoppingList.OpenItemInAuctionHouse(self._mdItemID, self._mdItemName, self._mdNeedQty)
         end
     end)
     row:SetScript("OnEnter", function(self)
-        if not GameTooltip or not self._mdItemID then
+        if not GameTooltip or self._mdIsHeader then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self._mdRecipeID then
+            GameTooltip:SetText(self._mdItemName or "")
+            if self._mdSubTip then
+                GameTooltip:AddLine(self._mdSubTip, 0.85, 0.90, 0.96, true)
+            end
+            GameTooltip:Show()
             return
         end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not self._mdItemID then return end
         if GameTooltip.SetItemByID then
             GameTooltip:SetItemByID(self._mdItemID)
         else
             GameTooltip:SetText(self._mdItemName or "")
         end
-        if self._mdSearchable and AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown() then
+        AddItemPriceAndAltTooltip(
+            GameTooltip,
+            self._mdPriceInfo,
+            self._mdInBank,
+            self._mdInMail,
+            self._mdAltTotal,
+            self._mdAlts
+        )
+        if self._mdSearchable and ShoppingList.IsAuctionHouseOpen() then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(L.SHOP_TIP_AH_CLICK, 0.6, 0.9, 0.6)
         end
@@ -770,114 +2205,217 @@ local function EnsureRow(idx)
         if GameTooltip then GameTooltip:Hide() end
     end)
 
-    rowPool[idx] = row
+    UI.rowPool[idx] = row
     return row
 end
 
+local function StyleEditBox(eb, p)
+    if not eb then return end
+    eb:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
+    eb:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.90)
+    eb:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+    ApplyFontSafe(eb, 11)
+end
+
 local function ApplyListTheme()
-    if not listFrame then
-        return
-    end
-    local p = (ns.Theme and ns.Theme.GetPalette) and ns.Theme.GetPalette() or {
-        isBlizzard = false,
-        bg = { 0.07, 0.09, 0.13, 0.95 },
-        border = { 0.24, 0.34, 0.48, 0.95 },
-        accent = { 0.42, 0.76, 1.00 },
-        titleColor = { 0.94, 0.97, 1.00 },
-        textMuted = { 0.74, 0.79, 0.88 },
-    }
+    if not UI.frame then return end
+    local p = GetPaletteSafe()
+    local activeTab = GetShopDB().activeTab
+
     if ns.Theme and ns.Theme.ApplyBackdrop then
-        ns.Theme.ApplyBackdrop(listFrame, {
+        ns.Theme.ApplyBackdrop(UI.frame, {
             isPopup = true,
             blizzChrome = true,
             title = L.SHOP_WINDOW_TITLE,
             titleAlign = "LEFT",
-            onClose = function() listFrame:Hide() end,
+            onClose = function() UI.frame:Hide() end,
         })
     end
-    if listFrame.titleFS then
+    if UI.frame.titleFS then
         if p.isBlizzard then
-            listFrame.titleFS:Hide()
+            UI.frame.titleFS:Hide()
         else
-            listFrame.titleFS:Show()
-            listFrame.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-            if ns.Theme and ns.Theme.ApplyFont then ns.Theme.ApplyFont(listFrame.titleFS, 13) end
+            UI.frame.titleFS:Show()
+            UI.frame.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ApplyFontSafe(UI.frame.titleFS, 13)
         end
     end
-    if listFrame.closeBtn and listFrame.configBtn then
+    if UI.frame.closeBtn and UI.frame.configBtn then
         if p.isBlizzard then
-            listFrame.closeBtn:Hide()
-            listFrame.configBtn:ClearAllPoints()
-            listFrame.configBtn:SetPoint("TOPRIGHT", listFrame, "TOPRIGHT", -30, -4)
+            UI.frame.closeBtn:Hide()
+            UI.frame.configBtn:ClearAllPoints()
+            UI.frame.configBtn:SetPoint("TOPRIGHT", UI.frame, "TOPRIGHT", -30, -4)
         else
-            listFrame.closeBtn:Show()
-            listFrame.configBtn:ClearAllPoints()
-            listFrame.configBtn:SetPoint("RIGHT", listFrame.closeBtn, "LEFT", -6, 0)
-            if ns.Theme and ns.Theme.PaintThemedButton then
-                ns.Theme.PaintThemedButton(listFrame.closeBtn, false, false)
-            end
+            UI.frame.closeBtn:Show()
+            UI.frame.configBtn:ClearAllPoints()
+            UI.frame.configBtn:SetPoint("RIGHT", UI.frame.closeBtn, "LEFT", -6, 0)
+            ns.Theme.PaintThemedButton(UI.frame.closeBtn, false, false)
         end
-        if ns.Theme and ns.Theme.PaintThemedButton then
-            ns.Theme.PaintThemedButton(listFrame.configBtn, false, false)
-        end
+        ns.Theme.PaintThemedButton(UI.frame.configBtn, false, false)
     end
-    if pullBankBtn and ns.Theme and ns.Theme.PaintThemedButton then
-        local canPull = pullBankBtn._mdCanPull and true or false
-        ns.Theme.PaintThemedButton(pullBankBtn, canPull, not canPull)
+
+    for id, tb in pairs(UI.tabButtons) do
+        ns.Theme.PaintThemedButton(tb, activeTab == id, false)
     end
-    if dropZoneBtn then
-        dropZoneBtn:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.55)
-        dropZoneBtn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.55)
+
+    if UI.dropBtn then
+        UI.dropBtn:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.55)
+        UI.dropBtn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.55)
     end
-    if dropZoneFS then
-        dropZoneFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
-        if ns.Theme and ns.Theme.ApplyFont then ns.Theme.ApplyFont(dropZoneFS, 10) end
+    if UI.dropFS then
+        UI.dropFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(UI.dropFS, 10)
     end
-    if bankStatusFS then
-        bankStatusFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
-        if ns.Theme and ns.Theme.ApplyFont then ns.Theme.ApplyFont(bankStatusFS, 10) end
+    StyleEditBox(UI.addEB, p)
+    StyleEditBox(UI.addQtyEB, p)
+    if UI.addGoBtn then ns.Theme.PaintThemedButton(UI.addGoBtn, true, false) end
+
+    if UI.craftBankChk then ns.Theme.PaintThemedCheckbox(UI.craftBankChk) end
+    if UI.craftAltChk then ns.Theme.PaintThemedCheckbox(UI.craftAltChk) end
+
+    if UI.emptyFS then
+        UI.emptyFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(UI.emptyFS, 11)
     end
-    if emptyFS then
-        emptyFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+    if UI.summaryFS then
+        UI.summaryFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ApplyFontSafe(UI.summaryFS, 10)
     end
-    for i = 1, #rowPool do
-        local r = rowPool[i]
+    if UI.statusFS then
+        UI.statusFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ApplyFontSafe(UI.statusFS, 10)
+    end
+
+    if UI.btnClear then ns.Theme.PaintThemedButton(UI.btnClear, false, false) end
+    if UI.btnAuct then
+        local hasAuct = ShoppingList.IsAuctionatorAvailable()
+        ns.Theme.PaintThemedButton(UI.btnAuct, hasAuct, not hasAuct)
+    end
+    if UI.btnScanAH then
+        local ahOn = ShoppingList.IsAuctionHouseOpen()
+        ns.Theme.PaintThemedButton(UI.btnScanAH, ahOn, not ahOn)
+    end
+    if UI.btnPullBank then
+        local canPull = UI.btnPullBank._mdCanPull and true or false
+        ns.Theme.PaintThemedButton(UI.btnPullBank, canPull, not canPull)
+    end
+
+    PaintResizeGrip(p, UI.resizeGrip and UI.resizeGrip._hovered)
+
+    for i = 1, #UI.rowPool do
+        local r = UI.rowPool[i]
         if r._mdIsHeader then
             r:SetBackdropColor(0, 0, 0, 0)
             r:SetBackdropBorderColor(0, 0, 0, 0)
             r.headerFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
+            ApplyFontSafe(r.headerFS, 11)
         else
             r:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.72)
             r:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.55)
+            r.titleFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ApplyFontSafe(r.titleFS, 11)
+            r.subFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+            ApplyFontSafe(r.subFS, 10)
             r.ownedFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
-            r.targetEB:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.95)
-            r.targetEB:SetBackdropBorderColor(p.border[1], p.border[2], p.border[3], 0.90)
-            r.targetEB:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
-            if ns.Theme and ns.Theme.ApplyFont then
-                ns.Theme.ApplyFont(r.targetEB, 11)
+            ApplyFontSafe(r.ownedFS, 11)
+            ApplyFontSafe(r.deltaFS, 11)
+            r.countFS:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+            ApplyFontSafe(r.countFS, 11)
+            StyleEditBox(r.targetEB, p)
+            if r.chkBox and r.chkBox:IsShown() then
+                r.chkBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.92)
+                r.chkBox:SetBackdropBorderColor(
+                    r._mdChecked and p.accent[1] or p.border[1],
+                    r._mdChecked and p.accent[2] or p.border[2],
+                    r._mdChecked and p.accent[3] or p.border[3],
+                    0.90
+                )
+                r.chkBox.fill:SetColorTexture(p.accent[1], p.accent[2], p.accent[3], 0.95)
+                if r._mdChecked then r.chkBox.fill:Show() else r.chkBox.fill:Hide() end
             end
-            if r.removeBtn and ns.Theme and ns.Theme.PaintThemedButton then
-                ns.Theme.PaintThemedButton(r.removeBtn, false, false)
+            if r.removeBtn and r.removeBtn:IsShown() then ns.Theme.PaintThemedButton(r.removeBtn, false, false) end
+            if r.plusBtn and r.plusBtn:IsShown() then ns.Theme.PaintThemedButton(r.plusBtn, false, false) end
+            if r.minusBtn and r.minusBtn:IsShown() then ns.Theme.PaintThemedButton(r.minusBtn, false, false) end
+            if r.craftBtn and r.craftBtn:IsShown() then
+                ns.Theme.PaintThemedButton(r.craftBtn, r._mdCanCraft and true or false, false)
             end
         end
     end
+
+    if UI.ahAttachBtn and ns.Theme and ns.Theme.PaintThemedButton then
+        ns.Theme.PaintThemedButton(UI.ahAttachBtn, (UI.frame:IsShown() and S.dockMode == "ah"), false)
+    end
+    if UI.profToggleBtn and ns.Theme and ns.Theme.PaintThemedButton then
+        ns.Theme.PaintThemedButton(UI.profToggleBtn, (UI.frame:IsShown() and S.dockMode == "prof"), false)
+    end
+    if UI.profAddRecipeBtn and ns.Theme and ns.Theme.PaintThemedButton then
+        ns.Theme.PaintThemedButton(UI.profAddRecipeBtn, true, false)
+    end
+end
+
+local function AddItemFromInput(text, qtyVal)
+    local id = ShoppingList.ExtractItemID(text)
+    if not id then
+        ns.Print(L.SHOP_ADD_INVALID)
+        return false
+    end
+    local tab = GetShopDB().activeTab
+    local qty = math.max(1, math.floor(tonumber(qtyVal) or 1))
+    local meta = GetItemMeta(id)
+    if tab == "onetime" then
+        ShoppingList.AddOneTimeItem(id, qty)
+        ns.Print(string.format(L.SHOP_ONETIME_ADDED, qty, meta.name))
+        return true
+    elseif ns.ReagentManager and ns.ReagentManager.AddCustomItem then
+        local defLow = math.max(1, math.floor(qty * 0.25))
+        ns.ReagentManager.AddCustomItem(id, nil, defLow, qty)
+        ns.Print(string.format(L.REAGENT_CUSTOM_ADDED, meta.name))
+        ShoppingList.Refresh()
+        return true
+    end
+    return false
 end
 
 local function EnsureListFrame()
-    if listFrame or type(CreateFrame) ~= "function" then
-        return listFrame
+    if UI.frame or type(CreateFrame) ~= "function" then
+        return UI.frame
     end
+    local sdb = GetShopDB()
+    local initW = math.max(MIN_W, math.min(MAX_W, sdb.winW or DEFAULT_W))
+    local initH = math.max(MIN_H, math.min(MAX_H, sdb.winH or DEFAULT_H))
+
     local f = CreateFrame("Frame", "MajordomoShoppingListFrame", UIParent, "BackdropTemplate")
-    f:SetSize(LIST_WIDTH, LIST_HEIGHT)
-    f:SetPoint("CENTER", 0, 40)
+    f:SetSize(initW, initH)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
+    f:SetResizable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
+    if f.SetResizeBounds then
+        pcall(f.SetResizeBounds, f, MIN_W, MIN_H, MAX_W, MAX_H)
+    elseif f.SetMinResize and f.SetMaxResize then
+        pcall(f.SetMinResize, f, MIN_W, MIN_H)
+        pcall(f.SetMaxResize, f, MAX_W, MAX_H)
+    end
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStart", function(self)
+        S.dockMode = "free"
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SaveFreePosition()
+    end)
+    f:SetScript("OnSizeChanged", function(_, width)
+        LayoutWindowContents(width)
+    end)
+    f:SetScript("OnHide", function()
+        ApplyListTheme()
+    end)
     f:Hide()
+    if UISpecialFrames then
+        table.insert(UISpecialFrames, "MajordomoShoppingListFrame")
+    end
 
     local titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     titleFS:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
@@ -900,306 +2438,1128 @@ local function EnsureListFrame()
     configBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
     f.configBtn = configBtn
 
-    -- Drag-and-drop bar right inside the Shopping List window
-    dropZoneBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
-    dropZoneBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -36)
-    dropZoneBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -36)
-    dropZoneBtn:SetHeight(26)
-    dropZoneBtn:SetBackdrop(FLAT_BACKDROP)
-    dropZoneBtn:RegisterForDrag("LeftButton")
+    -- 3 Top Tabs: Supplies | Shopping (One-Time) | Crafting
+    local tabDefs = {
+        { id = "supplies", label = L.SHOP_TAB_SUPPLIES },
+        { id = "onetime",  label = L.SHOP_TAB_ONETIME },
+        { id = "crafting", label = L.SHOP_TAB_CRAFTING },
+    }
+    for i = 1, #tabDefs do
+        local td = tabDefs[i]
+        local tb = ns.Theme.CreateThemedButton(f, 110, 22, td.label, function()
+            GetShopDB().activeTab = td.id
+            ShoppingList.Refresh()
+        end)
+        UI.tabButtons[td.id] = tb
+    end
+
+    -- Add / Drop bar (shown in Supplies & One-Time tabs)
+    local addBar = CreateFrame("Frame", nil, f)
+    addBar:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -60)
+    addBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -60)
+    addBar:SetHeight(50)
+    UI.addBar = addBar
+
+    local dropBtn = CreateFrame("Button", nil, addBar, "BackdropTemplate")
+    dropBtn:SetPoint("TOPLEFT", addBar, "TOPLEFT", 0, 0)
+    dropBtn:SetPoint("TOPRIGHT", addBar, "TOPRIGHT", 0, 0)
+    dropBtn:SetHeight(22)
+    dropBtn:SetBackdrop(FLAT_BACKDROP)
+    dropBtn:RegisterForDrag("LeftButton")
     local function TryAcceptDrop()
-        if ns.ReagentManager and ns.ReagentManager.AddCursorItem then
-            if ns.ReagentManager.AddCursorItem() then
+        if type(GetCursorInfo) ~= "function" then return end
+        local infoType, itemID = GetCursorInfo()
+        if infoType == "item" and type(itemID) == "number" and itemID > 0 then
+            if type(ClearCursor) == "function" then pcall(ClearCursor) end
+            local tab = GetShopDB().activeTab
+            if tab == "onetime" then
+                local q = math.max(1, tonumber(UI.addQtyEB and UI.addQtyEB:GetText()) or 1)
+                ShoppingList.AddOneTimeItem(itemID, q)
+                local meta = GetItemMeta(itemID)
+                ns.Print(string.format(L.SHOP_ONETIME_ADDED, q, meta.name))
+            elseif ns.ReagentManager and ns.ReagentManager.AddCustomItem then
+                ns.ReagentManager.AddCustomItem(itemID)
+                local meta = GetItemMeta(itemID)
+                ns.Print(string.format(L.REAGENT_CUSTOM_ADDED, meta.name))
                 ShoppingList.Refresh()
             end
         end
     end
-    dropZoneBtn:SetScript("OnReceiveDrag", TryAcceptDrop)
-    dropZoneBtn:SetScript("OnClick", TryAcceptDrop)
+    dropBtn:SetScript("OnReceiveDrag", TryAcceptDrop)
+    dropBtn:SetScript("OnClick", TryAcceptDrop)
+    UI.dropBtn = dropBtn
 
-    dropZoneFS = dropZoneBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    dropZoneFS:SetPoint("CENTER", dropZoneBtn, "CENTER", 0, 0)
-    dropZoneFS:SetText(L.REAGENT_DROP_ZONE_TEXT)
+    local dropFS = dropBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dropFS:SetPoint("CENTER", dropBtn, "CENTER", 0, 0)
+    dropFS:SetText(L.REAGENT_DROP_ZONE_TEXT)
+    UI.dropFS = dropFS
 
+    local addGoBtn = ns.Theme.CreateThemedButton(addBar, 46, 22, L.SHOP_BTN_ADD, function()
+        local txt = UI.addEB and UI.addEB:GetText() or ""
+        local q = UI.addQtyEB and UI.addQtyEB:GetText() or "1"
+        if AddItemFromInput(txt, q) then
+            UI.addEB:SetText("")
+            UI.addEB:ClearFocus()
+        end
+    end)
+    addGoBtn:SetPoint("BOTTOMRIGHT", addBar, "BOTTOMRIGHT", 0, 0)
+    UI.addGoBtn = addGoBtn
+
+    local addQtyEB = CreateFrame("EditBox", nil, addBar, "BackdropTemplate")
+    addQtyEB:SetSize(40, 22)
+    addQtyEB:SetPoint("RIGHT", addGoBtn, "LEFT", -4, 0)
+    addQtyEB:SetBackdrop(FLAT_BACKDROP)
+    addQtyEB:SetAutoFocus(false)
+    addQtyEB:SetJustifyH("CENTER")
+    addQtyEB:SetMaxLetters(4)
+    addQtyEB:SetTextInsets(2, 2, 0, 0)
+    addQtyEB:SetFontObject("GameFontHighlightSmall")
+    addQtyEB:SetText("20")
+    addQtyEB:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    addQtyEB:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        if UI.addGoBtn then UI.addGoBtn:Click() end
+    end)
+    UI.addQtyEB = addQtyEB
+
+    local addEB = CreateFrame("EditBox", nil, addBar, "BackdropTemplate")
+    addEB:SetPoint("BOTTOMLEFT", addBar, "BOTTOMLEFT", 0, 0)
+    addEB:SetPoint("RIGHT", addQtyEB, "LEFT", -4, 0)
+    addEB:SetHeight(22)
+    addEB:SetBackdrop(FLAT_BACKDROP)
+    addEB:SetAutoFocus(false)
+    addEB:SetTextInsets(6, 6, 0, 0)
+    addEB:SetFontObject("GameFontHighlightSmall")
+    addEB:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    addEB:SetScript("OnEnterPressed", function(self)
+        if UI.addGoBtn then UI.addGoBtn:Click() end
+    end)
+    addEB:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.SHOP_ADD_INPUT_TIP)
+            GameTooltip:Show()
+        end
+    end)
+    addEB:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    UI.addEB = addEB
+
+    -- Hook Shift-Click link insertion when our addEB has focus (classic & Retail ChatFrameUtil)!
+    if not S.chatLinkHooked and type(hooksecurefunc) == "function" then
+        S.chatLinkHooked = true
+        local function OnLinkInserted(link)
+            if UI.addEB and UI.addEB:IsVisible() and UI.addEB:HasFocus() and type(link) == "string" then
+                UI.addEB:SetText(link)
+            end
+        end
+        if type(_G.ChatEdit_InsertLink) == "function" then
+            hooksecurefunc("ChatEdit_InsertLink", OnLinkInserted)
+        end
+        if type(_G.ChatFrameUtil) == "table" and type(_G.ChatFrameUtil.InsertLink) == "function" then
+            hooksecurefunc(_G.ChatFrameUtil, "InsertLink", OnLinkInserted)
+        end
+    end
+
+    -- Crafting toggles bar (shown in Crafting tab)
+    local craftBar = CreateFrame("Frame", nil, f)
+    craftBar:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -60)
+    craftBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -60)
+    craftBar:SetHeight(24)
+    craftBar:Hide()
+    UI.craftBar = craftBar
+
+    local cBank = ns.Theme.CreateThemedCheckbox(craftBar, L.SHOP_CRAFT_INC_BANK, function(_, checked)
+        GetShopDB().craftIncludeBank = checked and true or false
+        ShoppingList.Refresh()
+    end)
+    cBank:SetPoint("LEFT", craftBar, "LEFT", 0, 0)
+    UI.craftBankChk = cBank
+
+    local cAlt = ns.Theme.CreateThemedCheckbox(craftBar, L.SHOP_CRAFT_INC_ALTS, function(_, checked)
+        GetShopDB().craftIncludeAlts = checked and true or false
+        ShoppingList.Refresh()
+    end)
+    cAlt:SetPoint("LEFT", cBank, "RIGHT", 14, 0)
+    UI.craftAltChk = cAlt
+
+    -- Scroll area
     local sf = CreateFrame("ScrollFrame", "MajordomoShoppingListScroll", f, "UIPanelScrollFrameTemplate")
-    sf:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -68)
-    sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -30, 52)
+    sf:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -116)
+    sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -30, 66)
+    UI.scrollFrame = sf
 
     local sc = CreateFrame("Frame", nil, sf)
-    sc:SetSize(LIST_WIDTH - 46, 200)
+    sc:SetSize(initW - 46, 200)
     sf:SetScrollChild(sc)
-    scrollChild = sc
+    UI.scrollChild = sc
 
-    emptyFS = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local emptyFS = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyFS:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, -8)
     emptyFS:SetPoint("TOPRIGHT", sc, "TOPRIGHT", -6, -8)
     emptyFS:SetJustifyH("LEFT")
     emptyFS:SetWordWrap(true)
     emptyFS:SetText(L.SHOP_ALL_STOCKED)
     emptyFS:Hide()
+    UI.emptyFS = emptyFS
 
-    bankStatusFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    bankStatusFS:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 16)
-    bankStatusFS:SetPoint("RIGHT", f, "BOTTOMRIGHT", -150, 16)
-    bankStatusFS:SetJustifyH("LEFT")
-    bankStatusFS:SetWordWrap(false)
+    -- Footer info line (Estimated cost vs gold + Bank status)
+    local summaryFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    summaryFS:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 42)
+    summaryFS:SetPoint("RIGHT", f, "BOTTOMRIGHT", -16, 42)
+    summaryFS:SetJustifyH("LEFT")
+    summaryFS:SetWordWrap(false)
+    UI.summaryFS = summaryFS
 
-    pullBankBtn = ns.Theme.CreateThemedButton(f, 134, 24, L.SHOP_BANK_BTN_EMPTY, function()
-        ShoppingList.WithdrawMissingFromBank()
+    local statusFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    statusFS:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 14)
+    statusFS:SetPoint("RIGHT", f, "BOTTOMRIGHT", -240, 14)
+    statusFS:SetJustifyH("LEFT")
+    statusFS:SetWordWrap(false)
+    UI.statusFS = statusFS
+
+    -- Footer action buttons
+    local btnPullBank = ns.Theme.CreateThemedButton(f, 118, 22, L.SHOP_BANK_BTN_EMPTY, function()
+        ShoppingList.WithdrawMissingFromBank(GetShopDB().activeTab)
     end)
-    pullBankBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+    btnPullBank:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 12)
+    UI.btnPullBank = btnPullBank
 
-    listFrame = f
+    local btnAuct = ns.Theme.CreateThemedButton(f, 108, 22, L.SHOP_BTN_SEND_AUCT, function()
+        ShoppingList.SendToAuctionator(GetShopDB().activeTab)
+    end)
+    btnAuct:SetPoint("RIGHT", btnPullBank, "LEFT", -6, 0)
+    btnAuct:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.SHOP_TIP_SEND_AUCT)
+            GameTooltip:Show()
+        end
+    end)
+    btnAuct:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    UI.btnAuct = btnAuct
+
+    local btnScanAH = ns.Theme.CreateThemedButton(f, 78, 22, L.SHOP_BTN_SCAN_AH, function()
+        ShoppingList.ScanAuctionHousePrices(GetShopDB().activeTab)
+    end)
+    btnScanAH:SetPoint("RIGHT", btnAuct, "LEFT", -6, 0)
+    btnScanAH:SetScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L.SHOP_TIP_SCAN_AH)
+            GameTooltip:Show()
+        end
+    end)
+    btnScanAH:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    UI.btnScanAH = btnScanAH
+
+    local btnClear = ns.Theme.CreateThemedButton(f, 84, 22, L.SHOP_BTN_CLEAR, function()
+        local tab = GetShopDB().activeTab
+        if tab == "crafting" then
+            ShoppingList.ClearCraftQueue()
+        elseif tab == "onetime" then
+            ShoppingList.ClearCompletedOneTime()
+        end
+    end)
+    btnClear:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 12)
+    btnClear:Hide()
+    UI.btnClear = btnClear
+
+    -- Bottom-right 6-dot resize grip (matches WardrobeUI)
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+    if f.GetFrameLevel and grip.SetFrameLevel then
+        grip:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
+    end
+    grip.dots = {}
+    local dotCoords = {
+        { -2,  2 }, { -6,  2 }, { -10, 2 },
+        { -2,  6 }, { -6,  6 },
+        { -2, 10 },
+    }
+    for i = 1, #dotCoords do
+        local dot = grip:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(2, 2)
+        dot:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", dotCoords[i][1], dotCoords[i][2])
+        grip.dots[#grip.dots + 1] = dot
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" and f.StartSizing then
+            f:StartSizing("BOTTOMRIGHT")
+        end
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if f.StopMovingOrSizing then f:StopMovingOrSizing() end
+        local db = GetShopDB()
+        if f.GetWidth and f.GetHeight then
+            db.winW = math.max(MIN_W, math.min(MAX_W, math.floor(f:GetWidth() + 0.5)))
+            db.winH = math.max(MIN_H, math.min(MAX_H, math.floor(f:GetHeight() + 0.5)))
+        end
+        LayoutWindowContents(f:GetWidth())
+    end)
+    grip:SetScript("OnEnter", function(self)
+        self._hovered = true
+        PaintResizeGrip(GetPaletteSafe(), true)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L.WARDROBE_RESIZE_TIP)
+            GameTooltip:Show()
+        end
+    end)
+    grip:SetScript("OnLeave", function(self)
+        self._hovered = false
+        PaintResizeGrip(GetPaletteSafe(), false)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    UI.resizeGrip = grip
+
+    UI.frame = f
+    AnchorListFrame()
+    LayoutWindowContents(initW)
     ApplyListTheme()
     return f
 end
 
+-- =============================================================================
+-- Row List Builders & Window Refresh
+-- =============================================================================
+
+local function BuildSubText(e, qtyForPrice, showBankHint)
+    local parts = {}
+    if showBankHint and (e.inBank or 0) > 0 then
+        parts[#parts + 1] = string.format(L.SHOP_TAG_BANK, e.inBank)
+    end
+    if (e.inMail or 0) > 0 then
+        parts[#parts + 1] = string.format(L.SHOP_TAG_MAIL, e.inMail)
+    end
+    if (e.altTotal or 0) > 0 then
+        parts[#parts + 1] = string.format(L.SHOP_TAG_ALTS, e.altTotal)
+    end
+    local pTag = FormatPriceTag(e.priceInfo, qtyForPrice)
+    if pTag ~= "" then
+        parts[#parts + 1] = pTag
+    end
+    return table.concat(parts, " · ")
+end
+
+local function AppendSectionHeader(rows, text, collapseKey)
+    local collapsed = collapseKey and GetShopDB().collapsed[collapseKey] and true or false
+    local prefix = collapseKey and (collapsed and "> " or "v ") or ""
+    rows[#rows + 1] = {
+        isHeader = true,
+        text = prefix .. text,
+        collapseKey = collapseKey,
+    }
+    return collapsed
+end
+
 function ShoppingList.Refresh()
-    if not (listFrame and listFrame:IsShown()) then
+    if not (UI.frame and UI.frame:IsShown()) then
         return
     end
-    local rep = ShoppingList.BuildReport()
+    local sdb = GetShopDB()
+    local tab = sdb.activeTab
     local rows = {}
+    local totalBankPull = 0
+    local totalEstCost = 0
+    local hasBankCache = ShoppingList.HasBankCache()
 
-    if #rep.fromBank > 0 then
-        rows[#rows + 1] = { isHeader = true, text = string.format(L.SHOP_SEC_BANK, #rep.fromBank) }
-        for i = 1, #rep.fromBank do
-            local e = rep.fromBank[i]
-            rows[#rows + 1] = {
-                itemID = e.itemID,
-                name = e.name,
-                iconID = e.iconID,
-                owned = e.owned,
-                target = e.target,
-                maxLimit = e.maxLimit,
-                isCustom = (e.source == "custom"),
-                isAmmo = (e.source == "ammo"),
-                deltaText = string.format("+%d", e.pullCount),
-                deltaColor = { 0.48, 0.82, 1.00 },
-                searchable = false,
-            }
+    if tab == "crafting" then
+        UI.addBar:Hide()
+        UI.craftBar:Show()
+        UI.craftBankChk:SetChecked(sdb.craftIncludeBank)
+        UI.craftAltChk:SetChecked(sdb.craftIncludeAlts)
+        UI.scrollFrame:ClearAllPoints()
+        UI.scrollFrame:SetPoint("TOPLEFT", UI.frame, "TOPLEFT", 12, -88)
+        UI.scrollFrame:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -30, 66)
+        UI.btnClear:SetText(L.SHOP_BTN_CLEAR)
+        UI.btnClear:Show()
+
+        local rep = ShoppingList.BuildCraftingReport()
+        totalBankPull = rep.totalBankPullUnits
+        totalEstCost = rep.totalEstimatedCost
+
+        if #rep.planned > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_CRAFT_SEC_PLANNED, #rep.planned), nil)
+            for i = 1, #rep.planned do
+                local pl = rep.planned[i]
+                local sub = pl.unitCost and string.format(L.SHOP_CRAFT_COST_ONE, ShoppingList.FormatMoneyShort(pl.unitCost)) or ""
+                rows[#rows + 1] = {
+                    kind = "recipe",
+                    recipeObj = pl,
+                    recipeID = pl.recipeID,
+                    name = pl.name,
+                    iconID = pl.icon,
+                    count = pl.count,
+                    canCraftNow = pl.canCraftNow,
+                    isEnchant = pl.isEnchant,
+                    subText = sub,
+                }
+            end
         end
+
+        if #rep.materials > 0 then
+            local colMat = AppendSectionHeader(rows, string.format(L.SHOP_CRAFT_SEC_MATS, #rep.materials), "craft_mats")
+            if not colMat then
+                for i = 1, #rep.materials do
+                    local m = rep.materials[i]
+                    local ok = (m.needCount <= 0)
+                    rows[#rows + 1] = {
+                        kind = "material",
+                        itemID = m.itemID,
+                        name = m.name,
+                        iconID = m.iconID,
+                        ownedText = string.format("%d/%d", m.haveEffective, m.needTotal),
+                        deltaText = ok and "OK" or string.format("-%d", m.needCount),
+                        deltaColor = ok and { 0.55, 0.88, 0.65 } or { 0.95, 0.62, 0.38 },
+                        subText = BuildSubText(m, m.needCount > 0 and m.needCount or m.needTotal, true),
+                        searchable = (m.needCount > 0),
+                        needQty = m.needCount,
+                        entry = m,
+                    }
+                end
+            end
+        end
+
+        if #rep.toAcquire > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_CRAFT_SEC_TOGET, #rep.toAcquire), nil)
+            for i = 1, #rep.toAcquire do
+                local e = rep.toAcquire[i]
+                rows[#rows + 1] = {
+                    kind = "material",
+                    itemID = e.itemID,
+                    name = e.name,
+                    iconID = e.iconID,
+                    ownedText = "",
+                    deltaText = string.format("-%d", e.needCount),
+                    deltaColor = { 0.95, 0.45, 0.45 },
+                    subText = BuildSubText(e, e.needCount, false),
+                    searchable = true,
+                    needQty = e.needCount,
+                    entry = e,
+                }
+            end
+        end
+        UI.emptyFS:SetText(L.SHOP_CRAFT_EMPTY)
+
+    elseif tab == "onetime" then
+        UI.craftBar:Hide()
+        UI.addBar:Show()
+        UI.scrollFrame:ClearAllPoints()
+        UI.scrollFrame:SetPoint("TOPLEFT", UI.frame, "TOPLEFT", 12, -116)
+        UI.scrollFrame:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -30, 66)
+        UI.btnClear:SetText(L.SHOP_BTN_CLEAR_DONE)
+        UI.btnClear:Show()
+
+        local rep = ShoppingList.BuildOneTimeReport()
+        totalBankPull = rep.totalBankPullUnits
+        totalEstCost = rep.totalEstimatedCost
+
+        if #rep.fromBank > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_SEC_BANK, #rep.fromBank), nil)
+            for i = 1, #rep.fromBank do
+                local e = rep.fromBank[i]
+                rows[#rows + 1] = {
+                    kind = "onetime",
+                    itemID = e.itemID,
+                    name = e.name,
+                    iconID = e.iconID,
+                    owned = e.owned,
+                    target = e.target,
+                    maxLimit = 9999,
+                    checked = e.checked,
+                    deltaText = string.format("+%d", e.pullCount),
+                    deltaColor = { 0.48, 0.82, 1.00 },
+                    subText = BuildSubText(e, e.pullCount, true),
+                    searchable = false,
+                    entry = e,
+                }
+            end
+        end
+
+        if #rep.toAcquire > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_SEC_BUY, #rep.toAcquire), nil)
+            for i = 1, #rep.toAcquire do
+                local e = rep.toAcquire[i]
+                rows[#rows + 1] = {
+                    kind = "onetime",
+                    itemID = e.itemID,
+                    name = e.name,
+                    iconID = e.iconID,
+                    owned = e.owned,
+                    target = e.target,
+                    maxLimit = 9999,
+                    checked = e.checked,
+                    deltaText = string.format("-%d", e.needCount),
+                    deltaColor = (e.owned <= 0) and { 0.95, 0.42, 0.42 } or { 0.95, 0.78, 0.30 },
+                    subText = BuildSubText(e, e.needCount, false),
+                    searchable = true,
+                    needQty = e.needCount,
+                    entry = e,
+                }
+            end
+        end
+
+        if #rep.done > 0 then
+            local colDone = AppendSectionHeader(rows, string.format(L.SHOP_SEC_DONE, #rep.done), "onetime_done")
+            if not colDone then
+                for i = 1, #rep.done do
+                    local e = rep.done[i]
+                    rows[#rows + 1] = {
+                        kind = "onetime",
+                        itemID = e.itemID,
+                        name = e.name,
+                        iconID = e.iconID,
+                        owned = e.owned,
+                        target = e.target,
+                        maxLimit = 9999,
+                        checked = e.checked,
+                        deltaText = e.waitingInMail and L.SHOP_TAG_POST_SHORT or "OK",
+                        deltaColor = { 0.55, 0.88, 0.65 },
+                        subText = BuildSubText(e, e.target, false),
+                        searchable = false,
+                        entry = e,
+                    }
+                end
+            end
+        end
+        UI.emptyFS:SetText(L.SHOP_ONETIME_EMPTY)
+
+    else
+        -- Tab 1: Supplies (Permanent stock)
+        UI.craftBar:Hide()
+        UI.addBar:Show()
+        UI.scrollFrame:ClearAllPoints()
+        UI.scrollFrame:SetPoint("TOPLEFT", UI.frame, "TOPLEFT", 12, -116)
+        UI.scrollFrame:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -30, 66)
+        UI.btnClear:Hide()
+
+        local rep = ShoppingList.BuildReport()
+        totalBankPull = rep.totalBankPullUnits
+        totalEstCost = rep.totalEstimatedCost
+
+        if #rep.fromBank > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_SEC_BANK, #rep.fromBank), nil)
+            for i = 1, #rep.fromBank do
+                local e = rep.fromBank[i]
+                rows[#rows + 1] = {
+                    kind = "supply",
+                    itemID = e.itemID,
+                    name = e.name,
+                    iconID = e.iconID,
+                    owned = e.owned,
+                    target = e.target,
+                    maxLimit = e.maxLimit,
+                    isCustom = (e.source == "custom"),
+                    isAmmo = (e.source == "ammo"),
+                    deltaText = string.format("+%d", e.pullCount),
+                    deltaColor = { 0.48, 0.82, 1.00 },
+                    subText = BuildSubText(e, e.pullCount, true),
+                    searchable = false,
+                    entry = e,
+                }
+            end
+        end
+
+        if #rep.toAcquire > 0 then
+            AppendSectionHeader(rows, string.format(L.SHOP_SEC_BUY, #rep.toAcquire), nil)
+            for i = 1, #rep.toAcquire do
+                local e = rep.toAcquire[i]
+                rows[#rows + 1] = {
+                    kind = "supply",
+                    itemID = e.itemID,
+                    name = e.name,
+                    iconID = e.iconID,
+                    owned = e.owned,
+                    target = e.target,
+                    maxLimit = e.maxLimit,
+                    isCustom = (e.source == "custom"),
+                    isAmmo = (e.source == "ammo"),
+                    deltaText = string.format("-%d", e.needCount),
+                    deltaColor = (e.owned <= 0) and { 0.95, 0.42, 0.42 } or { 0.95, 0.78, 0.30 },
+                    subText = BuildSubText(e, e.needCount, false),
+                    searchable = true,
+                    needQty = e.needCount,
+                    entry = e,
+                }
+            end
+        end
+
+        if #rep.stocked > 0 then
+            local colSt = AppendSectionHeader(rows, string.format(L.SHOP_SEC_STOCKED, #rep.stocked), "supplies_stocked")
+            if not colSt then
+                for i = 1, #rep.stocked do
+                    local e = rep.stocked[i]
+                    rows[#rows + 1] = {
+                        kind = "supply",
+                        itemID = e.itemID,
+                        name = e.name,
+                        iconID = e.iconID,
+                        owned = e.owned,
+                        target = e.target,
+                        maxLimit = e.maxLimit,
+                        isCustom = (e.source == "custom"),
+                        isAmmo = (e.source == "ammo"),
+                        deltaText = e.waitingInMail and L.SHOP_TAG_POST_SHORT or "OK",
+                        deltaColor = { 0.55, 0.88, 0.65 },
+                        subText = BuildSubText(e, e.target, false),
+                        searchable = false,
+                        entry = e,
+                    }
+                end
+            end
+        end
+
+        if #rep.disabled > 0 then
+            local colDis = AppendSectionHeader(rows, string.format(L.SHOP_SEC_DISABLED, #rep.disabled), "supplies_disabled")
+            if not colDis then
+                for i = 1, #rep.disabled do
+                    local e = rep.disabled[i]
+                    rows[#rows + 1] = {
+                        kind = "supply",
+                        itemID = e.itemID,
+                        name = e.name,
+                        iconID = e.iconID,
+                        owned = e.owned,
+                        target = 0,
+                        maxLimit = e.maxLimit,
+                        isCustom = (e.source == "custom"),
+                        isAmmo = (e.source == "ammo"),
+                        deltaText = L.OFF,
+                        deltaColor = { 0.60, 0.64, 0.72 },
+                        subText = "",
+                        searchable = false,
+                        entry = e,
+                    }
+                end
+            end
+        end
+        UI.emptyFS:SetText(L.SHOP_ALL_STOCKED)
     end
 
-    if #rep.toAcquire > 0 then
-        rows[#rows + 1] = { isHeader = true, text = string.format(L.SHOP_SEC_BUY, #rep.toAcquire) }
-        for i = 1, #rep.toAcquire do
-            local e = rep.toAcquire[i]
-            rows[#rows + 1] = {
-                itemID = e.itemID,
-                name = e.name,
-                iconID = e.iconID,
-                owned = e.owned,
-                target = e.target,
-                maxLimit = e.maxLimit,
-                isCustom = (e.source == "custom"),
-                isAmmo = (e.source == "ammo"),
-                deltaText = string.format("-%d", e.needCount),
-                deltaColor = (e.owned <= 0) and { 0.95, 0.42, 0.42 } or { 0.95, 0.78, 0.30 },
-                searchable = true,
-            }
-        end
-    end
-
-    if #rep.stocked > 0 then
-        rows[#rows + 1] = { isHeader = true, text = string.format(L.SHOP_SEC_STOCKED, #rep.stocked) }
-        for i = 1, #rep.stocked do
-            local e = rep.stocked[i]
-            rows[#rows + 1] = {
-                itemID = e.itemID,
-                name = e.name,
-                iconID = e.iconID,
-                owned = e.owned,
-                target = e.target,
-                maxLimit = e.maxLimit,
-                isCustom = (e.source == "custom"),
-                isAmmo = (e.source == "ammo"),
-                deltaText = "OK",
-                deltaColor = { 0.55, 0.88, 0.65 },
-                searchable = false,
-            }
-        end
-    end
-
-    if #rep.disabled > 0 then
-        rows[#rows + 1] = { isHeader = true, text = string.format(L.SHOP_SEC_DISABLED, #rep.disabled) }
-        for i = 1, #rep.disabled do
-            local e = rep.disabled[i]
-            rows[#rows + 1] = {
-                itemID = e.itemID,
-                name = e.name,
-                iconID = e.iconID,
-                owned = e.owned,
-                target = 0,
-                maxLimit = e.maxLimit,
-                isCustom = (e.source == "custom"),
-                isAmmo = (e.source == "ammo"),
-                deltaText = L.OFF,
-                deltaColor = { 0.60, 0.64, 0.72 },
-                searchable = false,
-            }
-        end
-    end
-
-    for i = 1, #rowPool do
-        rowPool[i]:Hide()
+    -- Render rows
+    for i = 1, #UI.rowPool do
+        UI.rowPool[i]:Hide()
     end
 
     local yOff = 0
     if #rows == 0 then
-        emptyFS:Show()
-        yOff = 36
+        UI.emptyFS:Show()
+        yOff = 40
     else
-        emptyFS:Hide()
+        UI.emptyFS:Hide()
         for i = 1, #rows do
-            local rData = rows[i]
+            local d = rows[i]
             local row = EnsureRow(i)
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -yOff)
+            row:SetPoint("TOPLEFT", UI.scrollChild, "TOPLEFT", 0, -yOff)
 
-            if rData.isHeader then
+            -- Reset per-row state
+            row._mdIsHeader = false
+            row._mdCollapseKey = nil
+            row._mdItemID = nil
+            row._mdItemName = nil
+            row._mdSearchable = false
+            row._mdNeedQty = 1
+            row._mdIsAmmo = false
+            row._mdChecked = false
+            row._mdRecipeID = nil
+            row._mdSubTip = nil
+            row._mdCanCraft = false
+            row._mdPriceInfo = nil
+            row._mdInBank = 0
+            row._mdInMail = 0
+            row._mdAltTotal = 0
+            row._mdAlts = nil
+            row._onCheck = nil
+            row._onRemove = nil
+            row._onTargetCommit = nil
+            row._onDelta = nil
+            row._onCraft = nil
+
+            row.headerFS:Hide()
+            row.chkBox:Hide()
+            row.icon:Hide()
+            row.titleFS:Hide()
+            row.subFS:Hide()
+            row.deltaFS:Hide()
+            row.ownedFS:Hide()
+            row.targetEB:Hide()
+            row.removeBtn:Hide()
+            row.craftBtn:Hide()
+            row.minusBtn:Hide()
+            row.countFS:Hide()
+            row.plusBtn:Hide()
+
+            if d.isHeader then
+                if yOff > 0 then
+                    yOff = yOff + 6
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", UI.scrollChild, "TOPLEFT", 0, -yOff)
+                end
                 row._mdIsHeader = true
-                row._mdItemID = nil
-                row._mdItemName = nil
-                row._mdSearchable = false
+                row._mdCollapseKey = d.collapseKey
                 row:SetHeight(20)
-                row.icon:Hide()
-                row.titleFS:Hide()
-                row.deltaFS:Hide()
-                row.ownedFS:Hide()
-                row.targetEB:Hide()
-                row.removeBtn:Hide()
-                row.headerFS:SetText(rData.text)
+                row.headerFS:SetText(d.text)
                 row.headerFS:Show()
-                yOff = yOff + 22
-            else
-                row._mdIsHeader = false
-                row._mdItemID = rData.itemID
-                row._mdItemName = rData.name
-                row._mdSearchable = rData.searchable
-                row._mdIsAmmo = rData.isAmmo
-                row:SetHeight(ROW_HEIGHT)
-                row.headerFS:Hide()
-                row.icon:SetTexture(rData.iconID or 134400)
+                yOff = yOff + 24
+            elseif d.kind == "recipe" then
+                row._mdRecipeID = d.recipeID
+                row._mdItemName = d.name
+                row._mdCanCraft = d.canCraftNow
+                row._mdSubTip = d.isEnchant and L.SHOP_CRAFT_TIP_ENCHANT or L.SHOP_CRAFT_TIP_DO
+                local hasSub = (d.subText and d.subText ~= "") and true or false
+                local rowH = hasSub and CRAFT_ROW_H or ROW_H_SINGLE
+                row:SetHeight(rowH)
+                row.icon:ClearAllPoints()
+                row.icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+                row.icon:SetTexture(d.iconID or FALLBACK_ICON)
                 row.icon:Show()
-                row.titleFS:SetText(rData.name or "")
-                row.titleFS:Show()
 
-                if rData.isCustom then
+                row.removeBtn:Show()
+                row.plusBtn:Show()
+                row.countFS:SetText(tostring(d.count or 1))
+                row.countFS:Show()
+                row.minusBtn:Show()
+                row.craftBtn:SetText(d.isEnchant and L.SHOP_CRAFT_BTN_SELECT or L.SHOP_CRAFT_BTN_DO)
+                row.craftBtn:Show()
+
+                local capturedObj = d.recipeObj
+                row._onCraft = function() ShoppingList.CraftPlannedRecipe(capturedObj) end
+                row._onDelta = function(delta) ShoppingList.SetCraftRecipeCount(capturedObj.recipeID, (capturedObj.count or 1) + delta) end
+                row._onRemove = function() ShoppingList.RemoveCraftRecipe(capturedObj.recipeID) end
+
+                row.titleFS:ClearAllPoints()
+                if hasSub then
+                    row.titleFS:SetPoint("TOP", row, "TOP", 0, -6)
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", row.craftBtn, "LEFT", -6, 0)
+                    row.subFS:ClearAllPoints()
+                    row.subFS:SetPoint("BOTTOM", row, "BOTTOM", 0, 6)
+                    row.subFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.subFS:SetPoint("RIGHT", row.craftBtn, "LEFT", -6, 0)
+                    row.subFS:SetText(d.subText)
+                    row.subFS:Show()
+                else
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", row.craftBtn, "LEFT", -6, 0)
+                end
+                row.titleFS:SetText(d.name or "")
+                row.titleFS:Show()
+                yOff = yOff + rowH + 4
+            elseif d.kind == "material" then
+                local e = d.entry
+                row._mdItemID = d.itemID
+                row._mdItemName = d.name
+                row._mdSearchable = d.searchable
+                row._mdNeedQty = d.needQty or 1
+                if e then
+                    row._mdPriceInfo = e.priceInfo
+                    row._mdInBank = e.inBank
+                    row._mdInMail = e.inMail
+                    row._mdAltTotal = e.altTotal
+                    row._mdAlts = e.alts
+                end
+                local hasSub = (d.subText and d.subText ~= "") and true or false
+                local rowH = hasSub and ROW_H or ROW_H_SINGLE
+                row:SetHeight(rowH)
+                row.icon:ClearAllPoints()
+                row.icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+                row.icon:SetTexture(d.iconID or FALLBACK_ICON)
+                row.icon:Show()
+
+                row.deltaFS:ClearAllPoints()
+                row.deltaFS:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+                row.deltaFS:SetText(d.deltaText or "")
+                if d.deltaColor then
+                    row.deltaFS:SetTextColor(d.deltaColor[1], d.deltaColor[2], d.deltaColor[3])
+                end
+                row.deltaFS:Show()
+
+                local rightAnchor = row.deltaFS
+                if d.ownedText and d.ownedText ~= "" then
+                    row.ownedFS:ClearAllPoints()
+                    row.ownedFS:SetPoint("RIGHT", row.deltaFS, "LEFT", -8, 0)
+                    row.ownedFS:SetText(d.ownedText)
+                    row.ownedFS:Show()
+                    rightAnchor = row.ownedFS
+                end
+
+                row.titleFS:ClearAllPoints()
+                if hasSub then
+                    row.titleFS:SetPoint("TOP", row, "TOP", 0, -6)
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                    row.subFS:ClearAllPoints()
+                    row.subFS:SetPoint("BOTTOM", row, "BOTTOM", 0, 6)
+                    row.subFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.subFS:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                    row.subFS:SetText(d.subText)
+                    row.subFS:Show()
+                else
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+                end
+                row.titleFS:SetText(d.name or "")
+                row.titleFS:Show()
+                yOff = yOff + rowH + 4
+            else
+                -- Supply or One-Time row
+                local e = d.entry
+                local isOneTime = (d.kind == "onetime")
+                row._mdItemID = d.itemID
+                row._mdItemName = d.name
+                row._mdSearchable = d.searchable
+                row._mdNeedQty = d.needQty or 1
+                row._mdIsAmmo = d.isAmmo and true or false
+                row._mdChecked = d.checked and true or false
+                if e then
+                    row._mdPriceInfo = e.priceInfo
+                    row._mdInBank = e.inBank
+                    row._mdInMail = e.inMail
+                    row._mdAltTotal = e.altTotal
+                    row._mdAlts = e.alts
+                end
+                local hasSub = (d.subText and d.subText ~= "") and true or false
+                local rowH = hasSub and ROW_H or ROW_H_SINGLE
+                row:SetHeight(rowH)
+
+                if isOneTime then
+                    row.chkBox:Show()
+                    row.icon:ClearAllPoints()
+                    row.icon:SetPoint("LEFT", row.chkBox, "RIGHT", 6, 0)
+                    local cid = d.itemID
+                    row._onCheck = function() ShoppingList.ToggleOneTimeChecked(cid) end
+                    row._onRemove = function() ShoppingList.RemoveOneTimeItem(cid) end
+                    row._onTargetCommit = function(n) ShoppingList.SetOneTimeQty(cid, n) end
+                else
+                    row.icon:ClearAllPoints()
+                    row.icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+                    local cid = d.itemID
+                    row._onRemove = function()
+                        if ns.ReagentManager and ns.ReagentManager.RemoveCustomItem then
+                            ns.ReagentManager.RemoveCustomItem(cid)
+                            ShoppingList.Refresh()
+                        end
+                    end
+                    row._onTargetCommit = function(n, maxVal)
+                        if ns.ReagentManager and ns.ReagentManager.SetItemConfig then
+                            ns.ReagentManager.SetItemConfig(cid, nil, n, maxVal)
+                            ShoppingList.Refresh()
+                        end
+                    end
+                end
+
+                row.icon:SetTexture(d.iconID or FALLBACK_ICON)
+                row.icon:Show()
+
+                if isOneTime or d.isCustom then
                     row.removeBtn:Show()
                     row.targetEB:ClearAllPoints()
                     row.targetEB:SetPoint("RIGHT", row.removeBtn, "LEFT", -4, 0)
                 else
-                    row.removeBtn:Hide()
                     row.targetEB:ClearAllPoints()
                     row.targetEB:SetPoint("RIGHT", row, "RIGHT", -6, 0)
                 end
 
-                row.targetEB._mdMax = rData.maxLimit or 999
-                row.targetEB._mdValue = rData.target or 0
+                row.targetEB._mdMax = d.maxLimit or 999
+                row.targetEB._mdValue = d.target or 0
                 if not row.targetEB:HasFocus() then
-                    row.targetEB:SetText(tostring(rData.target or 0))
+                    row.targetEB:SetText(tostring(d.target or 0))
                 end
                 row.targetEB:Show()
 
-                row.ownedFS:SetText(string.format("%d /", rData.owned or 0))
+                row.ownedFS:ClearAllPoints()
+                row.ownedFS:SetPoint("RIGHT", row.targetEB, "LEFT", -4, 0)
+                row.ownedFS:SetText(string.format("%d /", d.owned or 0))
                 row.ownedFS:Show()
 
-                row.deltaFS:SetText(rData.deltaText or "")
-                if rData.deltaColor then
-                    row.deltaFS:SetTextColor(rData.deltaColor[1], rData.deltaColor[2], rData.deltaColor[3])
+                row.deltaFS:ClearAllPoints()
+                row.deltaFS:SetPoint("RIGHT", row.ownedFS, "LEFT", -6, 0)
+                row.deltaFS:SetText(d.deltaText or "")
+                if d.deltaColor then
+                    row.deltaFS:SetTextColor(d.deltaColor[1], d.deltaColor[2], d.deltaColor[3])
                 end
                 row.deltaFS:Show()
-                yOff = yOff + ROW_HEIGHT + 4
+
+                row.titleFS:ClearAllPoints()
+                if hasSub then
+                    row.titleFS:SetPoint("TOP", row, "TOP", 0, -6)
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", row.deltaFS, "LEFT", -6, 0)
+                    row.subFS:ClearAllPoints()
+                    row.subFS:SetPoint("BOTTOM", row, "BOTTOM", 0, 6)
+                    row.subFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.subFS:SetPoint("RIGHT", row.deltaFS, "LEFT", -6, 0)
+                    row.subFS:SetText(d.subText)
+                    row.subFS:Show()
+                else
+                    row.titleFS:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+                    row.titleFS:SetPoint("RIGHT", row.deltaFS, "LEFT", -6, 0)
+                end
+                row.titleFS:SetText(d.name or "")
+                row.titleFS:Show()
+                yOff = yOff + rowH + 4
             end
             row:Show()
         end
     end
-    scrollChild:SetHeight(math.max(40, yOff + 8))
+    UI.scrollChild:SetHeight(math.max(40, yOff + 8))
 
-    if bankStatusFS then
-        if bankOpen then
-            bankStatusFS:SetText(L.SHOP_BANK_STATUS_OPEN)
-        elseif rep.hasBankCache then
-            bankStatusFS:SetText(L.SHOP_BANK_STATUS_CACHED)
+    -- Footer summary & contextual action buttons
+    if UI.summaryFS then
+        local money = (type(GetMoney) == "function" and GetMoney()) or 0
+        if totalEstCost > 0 then
+            local costStr = ShoppingList.FormatMoneyShort(totalEstCost)
+            if money > 0 and money < totalEstCost then
+                UI.summaryFS:SetText(string.format(L.SHOP_EST_TOTAL_SHORT_GOLD, costStr, ShoppingList.FormatMoneyShort(money)))
+            else
+                UI.summaryFS:SetText(string.format(L.SHOP_EST_TOTAL, costStr))
+            end
+        elseif #rows > 0 then
+            UI.summaryFS:SetText(string.format(L.SHOP_EST_TOTAL, ShoppingList.FormatMoneyShort(0)))
         else
-            bankStatusFS:SetText(L.SHOP_BANK_STATUS_UNSCANNED)
+            UI.summaryFS:SetText("")
         end
     end
 
-    if pullBankBtn then
-        local canPull = bankOpen and (rep.totalBankPullUnits > 0)
-        pullBankBtn._mdCanPull = canPull
-        if rep.totalBankPullUnits > 0 then
-            pullBankBtn:SetText(string.format(L.SHOP_BANK_BTN_PULL, rep.totalBankPullUnits))
+    -- Contextual footer buttons: Bank Pull vs AH Scan / Auctionator
+    local ahOn = ShoppingList.IsAuctionHouseOpen()
+    local hasAuct = ShoppingList.IsAuctionatorAvailable()
+
+    if UI.btnPullBank then
+        local canPull = S.bankOpen and (totalBankPull > 0)
+        UI.btnPullBank._mdCanPull = canPull
+        if totalBankPull > 0 then
+            UI.btnPullBank:SetText(string.format(L.SHOP_BANK_BTN_PULL, totalBankPull))
         else
-            pullBankBtn:SetText(L.SHOP_BANK_BTN_EMPTY)
+            UI.btnPullBank:SetText(L.SHOP_BANK_BTN_EMPTY)
         end
-        if ns.Theme and ns.Theme.PaintThemedButton then
-            ns.Theme.PaintThemedButton(pullBankBtn, canPull, not canPull)
+        if ahOn and not S.bankOpen then
+            UI.btnPullBank:Hide()
+        else
+            UI.btnPullBank:Show()
+        end
+    end
+
+    if UI.btnAuct then
+        if hasAuct then
+            UI.btnAuct:ClearAllPoints()
+            if UI.btnPullBank and UI.btnPullBank:IsShown() then
+                UI.btnAuct:SetPoint("RIGHT", UI.btnPullBank, "LEFT", -6, 0)
+            else
+                UI.btnAuct:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -18, 12)
+            end
+            UI.btnAuct:Show()
+        else
+            UI.btnAuct:Hide()
+        end
+    end
+
+    if UI.btnScanAH then
+        if ahOn then
+            UI.btnScanAH:ClearAllPoints()
+            if UI.btnAuct and UI.btnAuct:IsShown() then
+                UI.btnScanAH:SetPoint("RIGHT", UI.btnAuct, "LEFT", -6, 0)
+            elseif UI.btnPullBank and UI.btnPullBank:IsShown() then
+                UI.btnScanAH:SetPoint("RIGHT", UI.btnPullBank, "LEFT", -6, 0)
+            else
+                UI.btnScanAH:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -18, 12)
+            end
+            UI.btnScanAH:Show()
+        else
+            UI.btnScanAH:Hide()
+        end
+    end
+
+    if UI.statusFS then
+        if tab == "supplies" then
+            UI.statusFS:SetText(S.bankOpen and L.SHOP_BANK_STATUS_OPEN or (hasBankCache and L.SHOP_BANK_STATUS_CACHED or L.SHOP_BANK_STATUS_UNSCANNED))
+            UI.statusFS:Show()
+        else
+            UI.statusFS:Hide()
         end
     end
 
     ApplyListTheme()
 end
 
+-- =============================================================================
+-- Open / Toggle / Docked Helpers & Slash Commands
+-- =============================================================================
+
+function ShoppingList.OpenDocked(mode, tabId)
+    local f = EnsureListFrame()
+    if not f then return end
+    if tabId == "supplies" or tabId == "onetime" or tabId == "crafting" then
+        GetShopDB().activeTab = tabId
+    end
+    S.dockMode = mode or "free"
+    AnchorListFrame()
+    f:Show()
+    ShoppingList.Refresh()
+end
+
 function ShoppingList.Toggle()
     local f = EnsureListFrame()
-    if not f then
-        return
-    end
+    if not f then return end
     if f:IsShown() then
         f:Hide()
     else
+        S.dockMode = "free"
+        AnchorListFrame()
         f:Show()
         ShoppingList.Refresh()
     end
 end
 
-function ShoppingList.Open()
-    local f = EnsureListFrame()
-    if not f then
-        return
-    end
-    f:Show()
-    ShoppingList.Refresh()
+function ShoppingList.Open(tabId)
+    ShoppingList.OpenDocked("free", tabId)
 end
 
 function ShoppingList.HandleSlashCommand(arg)
     local sub = string.lower(strtrim and strtrim(arg or "") or (arg or ""))
     if sub == "pull" or sub == "bank" then
-        ShoppingList.WithdrawMissingFromBank()
+        ShoppingList.WithdrawMissingFromBank(nil)
+        return
+    elseif sub == "craft" or sub == "crafting" then
+        ShoppingList.Open("crafting")
+        return
+    elseif sub == "buy" or sub == "onetime" or sub == "shop" then
+        ShoppingList.Open("onetime")
+        return
+    elseif sub == "scan" or sub == "ah" then
+        ShoppingList.ScanAuctionHousePrices(GetShopDB().activeTab)
+        return
+    elseif sub == "auct" or sub == "auctionator" then
+        ShoppingList.SendToAuctionator(GetShopDB().activeTab)
         return
     end
     ShoppingList.Toggle()
 end
 
-function ShoppingList.Init()
-    if initialized then
+-- =============================================================================
+-- Event Wiring & Initialization
+-- =============================================================================
+
+local function ResolvePurchasedItemIDByName(itemName)
+    if type(itemName) ~= "string" or itemName == "" then
+        return nil
+    end
+    local lower = string.lower(itemName)
+    local function CheckList(list)
+        for i = 1, #list do
+            local e = list[i]
+            if type(e.name) == "string" and string.lower(e.name) == lower then
+                return e.itemID
+            end
+        end
+        return nil
+    end
+    return CheckList(ShoppingList.BuildReport().toAcquire)
+        or CheckList(ShoppingList.BuildOneTimeReport().toAcquire)
+        or CheckList(ShoppingList.BuildCraftingReport().toAcquire)
+        or S.lastSelectedAHItemID
+end
+
+local function HookProfessionsFrameIfLoaded()
+    if S.profHooked or not ProfessionsFrame then
         return
     end
-    initialized = true
+    S.profHooked = true
+    EnsureProfButtons()
+    if ProfessionsFrame.HookScript then
+        ProfessionsFrame:HookScript("OnShow", function()
+            S.profOpen = true
+            EnsureProfButtons()
+            if GetShopDB().autoOpenAtProf then
+                ShoppingList.OpenDocked("prof", "crafting")
+            end
+        end)
+        ProfessionsFrame:HookScript("OnHide", function()
+            S.profOpen = false
+            if UI.frame and UI.frame:IsShown() and S.dockMode == "prof" then
+                UI.frame:Hide()
+            end
+        end)
+    end
+    if EventRegistry and type(EventRegistry.RegisterCallback) == "function" then
+        pcall(EventRegistry.RegisterCallback, EventRegistry, "ProfessionsRecipeListMixin.Event.OnRecipeSelected", function()
+            if UI.frame and UI.frame:IsShown() and GetShopDB().activeTab == "crafting" then
+                ShoppingList.Refresh()
+            end
+        end, ShoppingList)
+    end
+end
+
+local function RegisterAuctionatorDBCallback()
+    if S.auctRegistered or not ShoppingList.IsAuctionatorAvailable() then
+        return
+    end
+    local api = Auctionator.API.v1
+    if type(api.RegisterForDBUpdate) == "function" then
+        S.auctRegistered = true
+        pcall(api.RegisterForDBUpdate, AUCT_CALLER_ID, function()
+            ShoppingList.Refresh()
+        end)
+    end
+end
+
+function ShoppingList.Init()
+    if S.initialized then
+        return
+    end
+    S.initialized = true
+
+    RegisterAuctionatorDBCallback()
+    HookProfessionsFrameIfLoaded()
 
     if ns.Theme and ns.Theme.RegisterListener then
         ns.Theme.RegisterListener(function()
             ApplyListTheme()
-            if bankAttachBtn then
-                PaintBankAttachButton(bankAttachBtn)
+            if UI.bankAttachBtn then
+                PaintBankAttachButton(UI.bankAttachBtn)
             end
         end)
     end
 
     local frame = CreateFrame("Frame")
-    frame:RegisterEvent("BANKFRAME_OPENED")
-    frame:RegisterEvent("BANKFRAME_CLOSED")
-    frame:RegisterEvent("BAG_UPDATE_DELAYED")
-    frame:SetScript("OnEvent", function(_, event)
-        if event == "BANKFRAME_OPENED" then
-            bankOpen = true
+    local events = {
+        "ADDON_LOADED",
+        "BANKFRAME_OPENED",
+        "BANKFRAME_CLOSED",
+        "BAG_UPDATE_DELAYED",
+        "AUCTION_HOUSE_SHOW",
+        "AUCTION_HOUSE_CLOSED",
+        "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+        "AUCTION_HOUSE_BROWSE_FAILURE",
+        "COMMODITY_SEARCH_RESULTS_RECEIVED",
+        "COMMODITY_SEARCH_RESULTS_UPDATED",
+        "AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION",
+        "COMMODITY_PURCHASED",
+        "ITEM_PURCHASED",
+        "MAIL_SHOW",
+        "MAIL_CLOSED",
+        "MAIL_INBOX_UPDATE",
+        "TRADE_SKILL_SHOW",
+    }
+    for i = 1, #events do
+        pcall(frame.RegisterEvent, frame, events[i])
+    end
+
+    frame:SetScript("OnEvent", function(_, event, a1, a2)
+        if event == "ADDON_LOADED" then
+            if a1 == "Blizzard_Professions" then
+                HookProfessionsFrameIfLoaded()
+            elseif a1 == "Auctionator" then
+                RegisterAuctionatorDBCallback()
+            end
+        elseif event == "BANKFRAME_OPENED" then
+            S.bankOpen = true
             local function AfterBankReady()
-                if not bankOpen then
-                    return
-                end
+                if not S.bankOpen then return end
                 ShoppingList.ScanOpenBank()
                 ShoppingList.UpdateBankButton()
                 ShoppingList.Refresh()
@@ -1210,16 +3570,108 @@ function ShoppingList.Init()
                 AfterBankReady()
             end
         elseif event == "BANKFRAME_CLOSED" then
-            bankOpen = false
-            activeWithdrawJob = nil
-            if bankAttachBtn then
-                bankAttachBtn:Hide()
-            end
+            S.bankOpen = false
+            S.activeWithdrawJob = nil
+            if UI.bankAttachBtn then UI.bankAttachBtn:Hide() end
             ShoppingList.Refresh()
+        elseif event == "AUCTION_HOUSE_SHOW" then
+            S.ahOpen = true
+            EnsureAHAttachButton()
+            if GetShopDB().autoOpenAtAH then
+                ShoppingList.OpenDocked("ah")
+            else
+                ShoppingList.Refresh()
+            end
+        elseif event == "AUCTION_HOUSE_CLOSED" then
+            S.ahOpen = false
+            S.pendingBrowseScan = false
+            S.pendingPreFill = nil
+            if UI.frame and UI.frame:IsShown() and S.dockMode == "ah" then
+                UI.frame:Hide()
+            else
+                ShoppingList.Refresh()
+            end
+        elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+            if S.pendingBrowseScan and C_AuctionHouse and type(C_AuctionHouse.GetBrowseResults) == "function" then
+                S.pendingBrowseScan = false
+                local okR, res = pcall(C_AuctionHouse.GetBrowseResults)
+                if okR and type(res) == "table" then
+                    local now = (type(GetTime) == "function") and GetTime() or 1
+                    for i = 1, #res do
+                        local r = res[i]
+                        local iid = r and r.itemKey and r.itemKey.itemID
+                        if type(iid) == "number" and iid > 0 then
+                            local isComm = nil
+                            if type(C_AuctionHouse.GetItemKeyInfo) == "function" then
+                                local okK, ki = pcall(C_AuctionHouse.GetItemKeyInfo, r.itemKey)
+                                if okK and type(ki) == "table" then isComm = ki.isCommodity end
+                            end
+                            S.ahLivePrices[iid] = {
+                                price = r.minPrice or 0,
+                                qty = r.totalQuantity or 0,
+                                isCommodity = isComm,
+                                scannedAt = now,
+                            }
+                        end
+                    end
+                    ShoppingList.Refresh()
+                end
+            end
+        elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+            S.pendingBrowseScan = false
+        elseif event == "COMMODITY_SEARCH_RESULTS_RECEIVED" or event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+            if S.pendingPreFill and (a1 == nil or a1 == S.pendingPreFill.itemID) then
+                local req = S.pendingPreFill
+                S.pendingPreFill = nil
+                if AuctionHouseFrame and AuctionHouseFrame.CommoditiesBuyFrame
+                    and AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay
+                    and type(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay.SetQuantitySelected) == "function"
+                then
+                    pcall(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay.SetQuantitySelected, AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay, req.qty)
+                end
+            end
+        elseif event == "AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION" then
+            -- Live-verified in Forever 16001: fires with (commodityName, commodityQuantity).
+            local id = ResolvePurchasedItemIDByName(a1)
+            if id then
+                ShoppingList.RecordSessionPurchase(id, a2)
+                ShoppingList.Refresh()
+            end
+        elseif event == "COMMODITY_PURCHASED" then
+            if type(a1) == "number" and a1 > 0 then
+                ShoppingList.RecordSessionPurchase(a1, a2)
+                ShoppingList.Refresh()
+            end
+        elseif event == "ITEM_PURCHASED" then
+            if type(a1) == "number" and a1 > 0 then
+                ShoppingList.RecordSessionPurchase(a1, 1)
+                ShoppingList.Refresh()
+            end
+        elseif event == "MAIL_SHOW" then
+            S.mailOpen = true
+            ShoppingList.ScanOpenMail()
+            ShoppingList.Refresh()
+        elseif event == "MAIL_INBOX_UPDATE" then
+            if S.mailOpen then
+                ShoppingList.ScanOpenMail()
+                ShoppingList.Refresh()
+            end
+        elseif event == "MAIL_CLOSED" then
+            S.mailOpen = false
+        elseif event == "TRADE_SKILL_SHOW" then
+            S.profOpen = true
+            HookProfessionsFrameIfLoaded()
+            EnsureProfButtons()
+            if GetShopDB().autoOpenAtProf then
+                ShoppingList.OpenDocked("prof", "crafting")
+            end
         elseif event == "BAG_UPDATE_DELAYED" then
-            if bankOpen then
+            if S.bankOpen then
                 ShoppingList.ScanOpenBank()
                 ShoppingList.UpdateBankButton()
+            end
+            if S.mailOpen then
+                ShoppingList.ScanOpenMail()
             end
             ShoppingList.Refresh()
         end

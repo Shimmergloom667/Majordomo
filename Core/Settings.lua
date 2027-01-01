@@ -116,6 +116,7 @@ local appearanceLayoutY = {}
 
 -- Reagents page widgets
 local reagentToggles = {}
+local shoppingToggles = {}
 local wardrobeToggles = {}
 local openWardrobeBtn = nil
 local notifyScreenLbl = nil
@@ -1196,6 +1197,11 @@ local function RefreshReagentsPage()
         if reagentToggles.showCampButton then
             reagentToggles.showCampButton:SetChecked(rdb.showCampButton ~= false)
         end
+        local sdb = ns.db and ns.db.shopping
+        if sdb then
+            if shoppingToggles.autoOpenAtAH then shoppingToggles.autoOpenAtAH:SetChecked(sdb.autoOpenAtAH and true or false) end
+            if shoppingToggles.autoOpenAtProf then shoppingToggles.autoOpenAtProf:SetChecked(sdb.autoOpenAtProf and true or false) end
+        end
         local wdb = ns.db and ns.db.wardrobe
         if wdb then
             if wardrobeToggles.enabled then wardrobeToggles.enabled:SetChecked(wdb.enabled ~= false) end
@@ -1905,6 +1911,19 @@ local function BuildReagentsPage(parent)
     vy = AddReagentToggle(vendorCard.body, "showVendorButton", L.CHK_REAGENT_VENDOR_BTN, nil, vy)
     vy = AddReagentToggle(vendorCard.body, "autoRepair", L.CHK_REPAIR_AUTO, L.TIP_REPAIR_AUTO, vy)
     vy = AddReagentToggle(vendorCard.body, "warnDurability", L.CHK_DURABILITY_WARN, nil, vy)
+
+    local function AddShopToggle(key, label, tooltip, yOff)
+        local t = AddToggle(vendorCard.body, label, function(_, checked)
+            if ns.db and ns.db.shopping then
+                ns.db.shopping[key] = checked and true or false
+            end
+        end, tooltip)
+        t:SetPoint("TOPLEFT", vendorCard.body, "TOPLEFT", 0, yOff)
+        shoppingToggles[key] = t
+        return yOff - 26
+    end
+    vy = AddShopToggle("autoOpenAtAH", L.CHK_SHOP_AUTO_AH, L.TIP_SHOP_AUTO_AH, vy)
+    vy = AddShopToggle("autoOpenAtProf", L.CHK_SHOP_AUTO_PROF, L.TIP_SHOP_AUTO_PROF, vy)
     vendorCard:SetBodyHeight(math.abs(vy))
     y = y - vendorCard:GetHeight() - 12
 

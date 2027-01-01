@@ -17,19 +17,19 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Vorräte, Einkaufsliste, Bank-Butler & klassenübergreifende Leisten-Buttons:**
   - Togglebare Core-Buttons für alle Klassen: **Waffensteine / Zauber- & Manaöle / Angelköder** (`Core/WeaponEnhancement.lua`), **Buff Food** (`Core/BuffFood.lua`) und **Lager & Proviant** (`Core/CampConsumables.lua`: Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen).
   - **Smart-Munition & Köcher (`Core/AmmoTracker.lua`):** Automatische Pfeil-/Kugel-Erkennung für Krieger, Schurken & Jäger (inkl. Zwei-Waffen-Modus & Köcher-/Beutel-Platzlogik bis `4000`).
-  - **Einkaufsliste (`/md list`, `Core/ShoppingList.lua`):** Drag-&-Drop-Proviant, inline editierbare Soll-Mengen (Eingabe + Mausrad), Charakter-Bank-Cache inkl. **1-Klick-Bank-Abruf** (`C_Bank`-Tabs), AH-Schnellsuche sowie Händler-Top-Up & optionale Auto-Reparatur (`/md repair`).
+  - **3-Tab-Einkaufsliste (`/md list`, `Core/ShoppingList.lua`):** *Vorräte* (Dauerbevorratung), *Einkauf* (Einmal-Liste ohne Warn-Toasts) und *Crafting* (direkt ans Berufe-Fenster `ProfessionsFrame` angedockt mit `+ Liste`, Material-Aggregation über Taschen, Bank & Twinks). Drag-&-Drop, Shift-Klick-Itemlink/Item-ID, **Auctionator-API-Integration** (gecachte Preise & NPC-Preise überall + 1-Klick *An Auctionator*), natives AH-Andocken (`C_AuctionHouse.SearchForItemKeys`, Mengen-Vorbelegung, *In Post*-Tracking & Briefkasten-Sync) sowie tab-sensitiver 1-Klick-Bank-Abruf (`C_Bank`).
 - **Kleiderschrank / Wardrobe (`/md wardrobe`, `Core/Wardrobe.lua`, `Core/WardrobeUI.lua`):**
   - **Hybrid aus nativen Blizzard-Sets (`C_EquipmentSet`) und Situations-Layern mit Undo-Stack:** 1-Klick-Wechsel über die Leiste oder das andockbare, skalierbare Charakterfenster-Panel; Situations-Layer (Reiten, Schwimmen mit Debounce, Stadt, Zonen/Instanzen inkl. Argentumdämmerung) stellen beim Deaktivieren exakt die vorherigen Slots wieder her (inkl. Schild-Restore nach 2H-Waffen & On-Use-Trinket-Schutz).
   - **Dual-Spec-Kopplung & Ready-Check-Wächter:** Basis-Sets lassen sich an `Spec 1` / `Spec 2` oder Talentbäume koppeln (optionales automatisches Umziehen beim Spec-Wechsel + Ready-Check-Warnung bei aktivem Layer oder falschem Set) und wechseln beim Bogen-/Gewehr-Wechsel automatisch die passende Munition mit.
   - **Smart-Assistent, Stat-Gewichte & Bank-Butler:** Empirische Live-Rating-Bewertung (`GetCombatRatingBonusForCombatRatingValue`), 16 anpassbare Spec-Presets + Pawn-String-Import, visuelle Slot-Auswahl am Charakterbild, 1-Klick-Einlagern/Zurückholen in/aus der Bank sowie `Majordomo: <Set>`-Hinweise im Item-Tooltip.
-- Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Sidebar & Live-Vorschau, 6-Schritte-Onboarding-Tour (`/md setup`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
+- Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Sidebar & Live-Vorschau, 7-Schritte-Onboarding-Tour (`/md setup`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
 
 - `/md` – Fenster ein-/ausblenden
 - `/md show` | `/md hide` | `/md mini` – Fenster anzeigen, ausblenden oder zur Mini-Leiste minimieren
 - `/md config` – Einstellungsfenster öffnen (inkl. Live-Vorschau & Profil-Export/-Import)
-- `/md setup` – 6-Schritte-Einrichtungstour öffnen
+- `/md setup` – 7-Schritte-Einrichtungstour öffnen
 - `/md unlock` – Layout-/Verschiebe-Modus für alle Majordomo-Anker öffnen
 - `/md bind` – Hover-Keybind-Modus für Majordomo-Buttons öffnen
 - `/md readycheck` – Ready-Check-Prüfung manuell auslösen
@@ -41,7 +41,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md lock` | `/md reset` – Fensterposition sperren/entsperren bzw. zurücksetzen
 - `/md autotrade` – Automatisches Handelsbefüllen ein-/ausschalten (nur Module mit Handel, z. B. Mage)
 - `/md reagents [autobuy|test|reset|add <id>|remove <id>]` – Vorräte anzeigen, Händler-Auto-Top-Up umschalten, eigene Items verwalten oder Toast testen
-- `/md list` | `/md shop [pull]` – Einkaufsliste öffnen bzw. fehlenden Proviant aus der offenen Bank holen
+- `/md list` | `/md shop [pull|craft|buy|scan|auct]` – 3-Tab-Einkaufsliste öffnen, Bank-Abruf, Live-AH-Scan oder Auctionator-Export auslösen
 - `/md wardrobe` | `/md gear` | `/md outfit [toggle|freeze]` – Kleiderschrank öffnen, Leistenbutton umschalten oder Auto-Layer pausieren
 - `/md oil` | `/md stone` | `/md food` | `/md camp` – Core-Buttons für Waffensteine/-Öle, Buff Food bzw. Lager & Proviant umschalten
 - `/md repair [auto]` – Haltbarkeit anzeigen oder Auto-Reparatur beim Händler umschalten
@@ -57,7 +57,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 ## Architektur
 
 - `Locale.lua` – `enUS` und `deDE` Lokalisierung
-- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v16), Event-Routing, Slash-Befehle
+- `Core/Init.lua` – Initialisierung, `MajordomoDB` (Schema v17), Event-Routing, Slash-Befehle
 - `Core/VersionCheck.lua` – Sparsamer In-Game-Versionsabgleich über `C_ChatInfo.SendAddonMessage` (`GUILD`/`PARTY`/`RAID`)
 - `Core/Theme.lua` – Theme-Engine (`modern`, `blizzard`, `ellesmere` via `EllesmereUI.RegisterSkin`)
 - `Core/SpellUtil.lua` – Rang-Erkennung (`IsSpellKnown`), Spell-Metadaten (`C_Spell.GetSpellInfo`), dynamischer `C_SpellBook`-Scan, Taschen-Scanner
@@ -72,7 +72,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Core/BuffFood.lua` – Klassenübergreifender Buff-Food-Button (*Well Fed / Satt*-Erkennung + Rechtsklick-Auswahl)
 - `Core/CampConsumables.lua` – Klassenübergreifender Lager- & Proviant-Button (Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen)
 - `Core/ReagentManager.lua` – Klassenübergreifende Vorrats-Überwachung (Klassen-Reagenzien, Munition, Waffensteine, eigene Items), Warn-Trigger, Händler-Top-Up & Auto-Reparatur
-- `Core/ShoppingList.lua` – Einkaufsliste mit Drag-&-Drop, inline editierbaren Soll-Mengen, `C_Bank`-Cache/1-Klick-Entnahme & AH-Schnellsuche
+- `Core/ShoppingList.lua` – 3-Tab-Einkaufsliste (*Vorräte* / *Einkauf* / *Crafting*), Professions- & AH-Docking, `Auctionator.API.v1`, `C_AuctionHouse`-Scan/Prefill, Briefkasten- & `C_Bank`-Cache/Abruf
 - `Core/Wardrobe.lua` – Kleiderschrank-Engine (native `C_EquipmentSet`-Sets, Situations-Layer mit Undo-Stack, Auto-Trigger, Live-Stat-Bewertung, Pawn-Import, Dual-Spec-Wechsel & Bank-Butler)
 - `Core/WardrobeUI.lua` – Kleiderschrank-Leistenbutton, andockbares skalierbares Charakterfenster-Panel, Gewichte-Fenster, Zonen-/Icon-Picker & visuelle Slot-Overlays am Charakterbild
 - `Core/Settings.lua` – Einstellungsfenster mit Tabs (`Allgemein` | `Vorräte`) für Look, Menü-Stil, Mini-Leisten-Layout, Minimap-Button, Handel, Buff-Schwelle und Reagenzien-Verwaltung

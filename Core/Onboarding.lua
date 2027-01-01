@@ -4,7 +4,7 @@ local L = ns.L
 local Onboarding = {}
 ns.Onboarding = Onboarding
 
-local TOUR_VERSION = 2
+local TOUR_VERSION = 3
 Onboarding.TOUR_VERSION = TOUR_VERSION
 
 local WIN_W = 768
@@ -22,7 +22,7 @@ local FLAT_BACKDROP = {
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 
-local STEP_IDS = { "look", "view", "supplies", "alerts", "wardrobe", "done" }
+local STEP_IDS = { "look", "view", "supplies", "alerts", "wardrobe", "shopping", "done" }
 
 local currentStep = 1
 local autoCheckedThisSession = false
@@ -61,8 +61,10 @@ end
 function Onboarding.GetAutoOpenStep(db)
     db = db or ns.db
     local seen = (type(db) == "table" and type(db.lastSeenTourVersion) == "number") and db.lastSeenTourVersion or 0
-    if seen >= 1 and seen < TOUR_VERSION then
-        return 5 -- Existing users jump straight to the new Wardrobe "What's New" step
+    if seen >= 2 and seen < TOUR_VERSION then
+        return 6 -- v0.11.0 users jump straight to the new Shopping, Crafting & AH "What's New" step
+    elseif seen == 1 then
+        return 5 -- v0.9/0.10 users start at Wardrobe and step through Shopping
     end
     return 1
 end
@@ -91,6 +93,8 @@ local function GetStepMeta(idx)
         return L.TOUR_STEP4_NAME, L.TOUR_STEP4_TITLE, L.TOUR_STEP4_DESC
     elseif idx == 5 then
         return L.TOUR_STEP_WARDROBE_NAME, L.TOUR_STEP_WARDROBE_TITLE, L.TOUR_STEP_WARDROBE_DESC
+    elseif idx == 6 then
+        return L.TOUR_STEP_SHOPPING_NAME, L.TOUR_STEP_SHOPPING_TITLE, L.TOUR_STEP_SHOPPING_DESC
     end
     return L.TOUR_STEP5_NAME, L.TOUR_STEP5_TITLE, L.TOUR_STEP5_DESC
 end
@@ -267,6 +271,25 @@ local function RefreshPreview()
         local wdb = ns.db and ns.db.wardrobe
         local autoTxt = ((not wdb) or wdb.autoEnabled ~= false) and L.ON or L.OFF
         W.previewCaptionFS:SetText(string.format(L.TOUR_PREVIEW_WARDROBE_CAP, autoTxt))
+    elseif currentStep == 6 then
+        W.previewBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], 0.96)
+        W.previewBox:SetBackdropBorderColor(0.95, 0.78, 0.30, 0.95)
+        W.previewBox:SetSize(188, 114)
+        local stripe = W.previewIcons[1]
+        stripe:SetSize(4, 110)
+        stripe:ClearAllPoints()
+        stripe:SetPoint("LEFT", W.previewBox, "LEFT", 2, 0)
+        stripe:SetColorTexture(0.95, 0.78, 0.30, 1.0)
+        stripe:Show()
+
+        W.previewBoxText:ClearAllPoints()
+        W.previewBoxText:SetPoint("TOPLEFT", W.previewBox, "TOPLEFT", 14, -10)
+        W.previewBoxText:SetPoint("BOTTOMRIGHT", W.previewBox, "BOTTOMRIGHT", -8, 8)
+        W.previewBoxText:SetJustifyH("LEFT")
+        W.previewBoxText:SetText(L.TOUR_PREVIEW_SHOPPING_BOX)
+
+        local hasAuct = (ns.ShoppingList and ns.ShoppingList.IsAuctionatorAvailable and ns.ShoppingList.IsAuctionatorAvailable()) and true or false
+        W.previewCaptionFS:SetText(hasAuct and L.TOUR_PREVIEW_SHOPPING_AUCT_ON or L.TOUR_PREVIEW_SHOPPING_AUCT_OFF)
     else
         W.previewBox:SetBackdropColor(p.bg[1], p.bg[2], p.bg[3], p.bg[4])
         W.previewBox:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 0.90)
@@ -373,6 +396,12 @@ function Onboarding.Refresh()
         if W.wardrobeTooltipToggle then W.wardrobeTooltipToggle:SetChecked(wdb.showTooltipTags ~= false) end
     end
 
+    local sdb = ns.db and ns.db.shopping
+    if sdb then
+        if W.shopAutoAHToggle then W.shopAutoAHToggle:SetChecked(sdb.autoOpenAtAH and true or false) end
+        if W.shopAutoProfToggle then W.shopAutoProfToggle:SetChecked(sdb.autoOpenAtProf and true or false) end
+    end
+
     if W.backBtn then
         W.backBtn:SetEnabledState(currentStep > 1)
     end
@@ -466,6 +495,10 @@ local function ApplyWizardTheme()
         W.wardrobeExplainFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
         ns.Theme.ApplyFont(W.wardrobeExplainFS, 10)
     end
+    if W.shoppingExplainFS then
+        W.shoppingExplainFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
+        ns.Theme.ApplyFont(W.shoppingExplainFS, 10)
+    end
 
     W.previewTitleFS:SetTextColor(p.accent[1], p.accent[2], p.accent[3])
     ns.Theme.ApplyFont(W.previewTitleFS, 11)
@@ -480,7 +513,7 @@ local function ApplyWizardTheme()
         ns.Theme.PaintThemedToggle(W.allToggles[i])
     end
 
-    local simpleBtns = { W.skipBtn, W.openUnlockBtn, W.openBindBtn, W.openConfigBtn }
+    local simpleBtns = { W.skipBtn, W.openShopListBtn, W.openUnlockBtn, W.openBindBtn, W.openConfigBtn }
     for i = 1, #simpleBtns do
         if simpleBtns[i] then
             ns.Theme.PaintThemedButton(simpleBtns[i], false, false)
@@ -634,41 +667,68 @@ local function BuildStepContents(f)
         end
     end)
 
-    -- Step 6: Done
+    -- Step 6: Shopping, Crafting & AH (What's New in 0.12.0)
     local s6 = W.stepContainers[6]
-    W.summaryFS = s6:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    W.summaryFS:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, 0)
-    W.summaryFS:SetPoint("TOPRIGHT", s6, "TOPRIGHT", 0, 0)
+    W.shoppingExplainFS = s6:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    W.shoppingExplainFS:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, 0)
+    W.shoppingExplainFS:SetPoint("TOPRIGHT", s6, "TOPRIGHT", 0, 0)
+    W.shoppingExplainFS:SetJustifyH("LEFT")
+    W.shoppingExplainFS:SetWordWrap(true)
+    W.shoppingExplainFS:SetText(L.TOUR_SHOPPING_EXPLAIN)
+
+    W.shopAutoAHToggle = AddTourToggle(s6, L.CHK_SHOP_AUTO_AH, -84, function(_, checked)
+        if ns.db and ns.db.shopping then
+            ns.db.shopping.autoOpenAtAH = checked and true or false
+        end
+    end)
+    W.shopAutoProfToggle = AddTourToggle(s6, L.CHK_SHOP_AUTO_PROF, -118, function(_, checked)
+        if ns.db and ns.db.shopping then
+            ns.db.shopping.autoOpenAtProf = checked and true or false
+        end
+    end)
+
+    W.openShopListBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.BTN_OPEN_SHOPPING_LIST .. " (/md list)", function()
+        if ns.ShoppingList and ns.ShoppingList.Open then
+            ns.ShoppingList.Open()
+        end
+    end)
+    W.openShopListBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -154)
+
+    -- Step 7: Done
+    local s7 = W.stepContainers[7]
+    W.summaryFS = s7:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    W.summaryFS:SetPoint("TOPLEFT", s7, "TOPLEFT", 0, 0)
+    W.summaryFS:SetPoint("TOPRIGHT", s7, "TOPRIGHT", 0, 0)
     W.summaryFS:SetJustifyH("LEFT")
     W.summaryFS:SetWordWrap(true)
     W.summaryFS:SetText(L.TOUR_DONE_BODY)
 
-    W.openUnlockBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.BTN_LAYOUT_UNLOCK .. " (/md unlock)", function()
+    W.openUnlockBtn = ns.Theme.CreateThemedButton(s7, CENTER_INNER_W, 26, L.BTN_LAYOUT_UNLOCK .. " (/md unlock)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.LayoutMode and ns.LayoutMode.Enter then
             ns.LayoutMode.Enter()
         end
     end)
-    W.openUnlockBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -78)
+    W.openUnlockBtn:SetPoint("TOPLEFT", s7, "TOPLEFT", 0, -78)
 
-    W.openBindBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.BTN_KEYBIND_MODE .. " (/md bind)", function()
+    W.openBindBtn = ns.Theme.CreateThemedButton(s7, CENTER_INNER_W, 26, L.BTN_KEYBIND_MODE .. " (/md bind)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.KeybindMode and ns.KeybindMode.Enter then
             ns.KeybindMode.Enter()
         end
     end)
-    W.openBindBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -110)
+    W.openBindBtn:SetPoint("TOPLEFT", s7, "TOPLEFT", 0, -110)
 
-    W.openConfigBtn = ns.Theme.CreateThemedButton(s6, CENTER_INNER_W, 26, L.SETTINGS_TITLE .. " (/md config)", function()
+    W.openConfigBtn = ns.Theme.CreateThemedButton(s7, CENTER_INNER_W, 26, L.SETTINGS_TITLE .. " (/md config)", function()
         Onboarding.MarkCompleted()
         f:Hide()
         if ns.Settings and ns.Settings.Toggle then
             ns.Settings.Toggle()
         end
     end)
-    W.openConfigBtn:SetPoint("TOPLEFT", s6, "TOPLEFT", 0, -142)
+    W.openConfigBtn:SetPoint("TOPLEFT", s7, "TOPLEFT", 0, -142)
 end
 
 local function EnsureWizardFrame()

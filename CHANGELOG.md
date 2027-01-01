@@ -3,6 +3,27 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.12.0] - 2027-01-01
+
+### Erweiterte 3-Tab-Einkaufsliste, Crafting-Planer & AH-/Auctionator-Integration (`Core/ShoppingList.lua`, `Core/Init.lua`, `Core/Settings.lua`)
+- **3 eigenständige Listen-Tabs im resizable & andockbaren Fenster (`/md list`):**
+  - **`Vorräte` (Dauerbevorratung):** Klassen-Reagenzien, Munition, Waffensteine und eigene Dauer-Items mit einklappbaren Sektionen (*Vorrätig*, *Aus / 0*), Item-Hinzufügen per Drag-&-Drop, **Shift-Klick-Itemlink** (Chat/AH/Berufe) oder **Item-ID**, NPC-Händlerpreis-Erkennung und **Twink-Bank-Hinweis im Tooltip**.
+  - **`Einkauf` (Einmal-Besorgung):** Neue Einmal-Liste ohne `ReagentManager`-Warn-Toasts — Items per Drag-&-Drop, Shift-Klick oder Item-ID hinzufügen, abhaken und per *Erledigte weg* aufräumen.
+  - **`Crafting` (Berufe-Planer):** Direkt am Forever-Berufefenster (`ProfessionsFrame`) angeflanscht (dynamisch rechts hinter den `55 px` breiten Beruf-Tabs): **`[+ Liste]`**-Button am gewählten Rezept übernimmt die eingestellte Menge und öffnet den Crafting-Tab automatisch. Aggregiert alle Materialien über alle geplanten Rezepte mit optionalem *Bank einrechnen* & *Twinks einrechnen*, `[Craft]` (bzw. `[Wählen]` bei Verzauberkunst) und `[Liste leeren]`.
+- **Auctionator-Integration (`Auctionator.API.v1`, optional) & natives Forever-AH (`C_AuctionHouse`):**
+  - Zeigt abseits des AHs gecachte **Auctionator-Preise**, Preisalter und NPC-Händlerpreise inkl. geschätzter Gesamtkosten vs. eigenem Gold und aktualisiert sich automatisch über `RegisterForDBUpdate`.
+  - **1-Klick-Export `[An Auctionator]`:** Überträgt die offenen Fehlmengen des aktiven Tabs exakt als Auctionator-Einkaufsliste (`CreateShoppingList` inkl. `quantity`).
+  - **Natives Forever-AH:** Dockt über `[Einkaufsliste]` am `AuctionHouseFrame` an (optional automatisch in den Einstellungen), bietet Live-Batch-Preise via `C_AuctionHouse.SearchForItemKeys` (`[AH prüfen]`) und öffnet beim Klick auf ein fehlendes Item direkt das `CommoditiesBuyFrame` mit vorgefüllter Fehlmenge (`SetQuantitySelected`).
+- **„In Post“-Tracking, Briefkasten-Sync & tab-sensitiver Bank-Butler:**
+  - Schneidet AH-Käufe über das in Forever live verifizierte Event `AUCTION_HOUSE_SHOW_COMMODITY_WON_NOTIFICATION` sofort als *In Post* mit (kein Doppelkaufen im AH) und gleicht beim Öffnen des Briefkastens (`GetInboxItem`) den echten Postbestand in `db.mailCache` ab.
+  - *Aus Bank holen* im Fenster bedient gezielt den aktiven Tab; der 1-Klick-Button am `BankFrame` bündelt alle 3 Tabs.
+
+### Bugfix, Polish & Onboarding v3 (`Core/WardrobeUI.lua`, `Core/ShoppingList.lua`, `Core/UI.lua`, `Core/Onboarding.lua`)
+- **Theme-Fonts in Kleiderschrank & Einkaufsliste:** Wendet `Theme.ApplyFont` (und konsistente `titleColor`/`textMuted`/`accent`-Farben) nun auf sämtliche FontStrings in `WardrobeUI` (Set-/Layer-Zeilen, Assistent, Upgrade-Banner, Slot-Editor, Icon-/Zonen-Picker, Gewichte-Fenster) sowie in `ShoppingList` an — behebt die Misch-Schriftarten bei `Modern` und `EllesmereUI`.
+- **Währungssymbole & Vollfenster-Button:** Nutzt WoWs native Gold-/Silber-/Kupfer-Münz-Icons in Zeilen, Tooltips und Gesamtkosten-Zeile aller 3 Tabs; Header-Button im Vollfenster auf `$` umgestellt.
+- **Onboarding v3 (`/md setup`):** Einrichtungstour auf `TOUR_VERSION = 3` (7 Schritte) erweitert — neuer Schritt 6 *Einkauf & AH* stellt die 3 Listen, Berufe-Anbindung und Auctionator-Integration vor (Bestandskunden springen beim Update einmalig direkt dorthin).
+- **Tests, Schema & i18n:** DB-Schema non-destruktiv auf `v17` erweitert (`db.mailCache`, `db.shopping`), `OptionalDeps: EllesmereUI, Auctionator`, **850 paritätische `enUS`/`deDE`-Keys** und erweiterte Unit-Tests in `tests/ShoppingList_test.lua` & `tests/Onboarding_test.lua`.
+
 ## [0.11.0] - 2027-01-01
 
 ### Neuer Kleiderschrank (Wardrobe): Basis-Sets, Situations-Layer & Assistent (`Core/Wardrobe.lua`, `Core/WardrobeUI.lua`)
