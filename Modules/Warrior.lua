@@ -518,25 +518,60 @@ local function BuildAmmoDescriptor(core)
 
     local borderState, statusText, statusColor = "normal", L.LABEL_NONE, C.muted
     local badge, badgeColor = "", nil
+    local isThrown = (ammo and ammo.kind == "thrown")
     if ammo then
         borderState = ammo.borderState or "normal"
-        if ammo.state == "empty" then
-            statusColor = C.alert
-            statusText = L.WARRIOR_AMMO_EMPTY
-            badgeColor = C.alert
-        elseif ammo.state == "low" then
-            statusColor = C.warn
-            statusText = string.format(L.WARRIOR_AMMO_LOW, ammo.count)
-            badgeColor = C.warn
+        if isThrown then
+            if ammo.state == "empty" then
+                statusColor = C.alert
+                statusText = L.THROWN_BROKEN
+                badgeColor = C.alert
+            elseif ammo.state == "low" then
+                statusColor = C.warn
+                statusText = (ammo.maxCount and ammo.maxCount > 0)
+                    and string.format(L.THROWN_DURABILITY_LOW, ammo.count, ammo.maxCount)
+                    or string.format(L.WARRIOR_AMMO_LOW, ammo.count)
+                badgeColor = C.warn
+            else
+                statusColor = C.ok
+                statusText = (ammo.maxCount and ammo.maxCount > 0)
+                    and string.format(L.THROWN_DURABILITY_OK, ammo.count, ammo.maxCount)
+                    or L.LABEL_READY
+            end
+            badge = (ammo.maxCount and ammo.maxCount > 0) and tostring(ammo.count) or ""
         else
-            statusColor = C.ok
-            statusText = string.format(L.WARRIOR_AMMO_OK, ammo.count)
+            if ammo.state == "empty" then
+                statusColor = C.alert
+                statusText = L.WARRIOR_AMMO_EMPTY
+                badgeColor = C.alert
+            elseif ammo.state == "low" then
+                statusColor = C.warn
+                statusText = string.format(L.WARRIOR_AMMO_LOW, ammo.count)
+                badgeColor = C.warn
+            else
+                statusColor = C.ok
+                statusText = string.format(L.WARRIOR_AMMO_OK, ammo.count)
+            end
+            badge = tostring(ammo.count)
         end
-        badge = tostring(ammo.count)
     end
 
     local options = {}
-    if ammo and core.AmmoTracker and type(core.AmmoTracker.ScanBagAmmo) == "function" then
+    if ammo and isThrown and core.AmmoTracker and type(core.AmmoTracker.ScanBagThrown) == "function" then
+        local bagThrown = core.AmmoTracker.ScanBagThrown()
+        for i = 1, #bagThrown do
+            local t = bagThrown[i]
+            options[#options + 1] = {
+                key = "thrown_" .. tostring(t.itemID),
+                itemID = t.itemID,
+                iconTexture = t.iconID,
+                label = t.name,
+                selected = (ammo.itemID == t.itemID),
+                selectOnly = true,
+                thrownItemID = t.itemID,
+            }
+        end
+    elseif ammo and core.AmmoTracker and type(core.AmmoTracker.ScanBagAmmo) == "function" then
         local bagAmmo = core.AmmoTracker.ScanBagAmmo(ammo.subClassID)
         for i = 1, #bagAmmo do
             local a = bagAmmo[i]
@@ -570,8 +605,9 @@ local function BuildAmmoDescriptor(core)
         globalName = "MajordomoBtnWarriorAmmo",
         section = "utility",
         label = (ammo and ammo.name) or L.LABEL_AMMO,
-        actionType = "item",
-        itemID = (ammo and ammo.count > 0) and ammo.itemID or nil,
+        actionType = isThrown and "spell" or "item",
+        spellID = isThrown and 2764 or nil,
+        itemID = (not isThrown and ammo and ammo.count > 0) and ammo.itemID or nil,
         iconTexture = (ammo and ammo.iconID) or DEFAULT_AMMO_ICON,
         visible = visible,
         borderState = borderState,
@@ -580,22 +616,30 @@ local function BuildAmmoDescriptor(core)
         badge = badge,
         badgeColor = badgeColor,
         options = (#options > 0) and options or nil,
-        menuTitle = L.MENU_AMMO_SELECT,
+        menuTitle = isThrown and L.MENU_THROWN_SELECT or L.MENU_AMMO_SELECT,
         onSelectOption = function(opt)
-            if not (core.AmmoTracker and opt.ammoKind) then
+            if not core.AmmoTracker then
                 return
             end
-            if opt.ammoItemID == false then
-                core.AmmoTracker.SetManualPin(opt.ammoKind, nil)
-            elseif type(opt.ammoItemID) == "number" then
-                core.AmmoTracker.SetManualPin(opt.ammoKind, opt.ammoItemID)
-                core.AmmoTracker.EquipAmmoItem(opt.ammoItemID)
+            if type(opt.thrownItemID) == "number" then
+                core.AmmoTracker.EquipThrownItem(opt.thrownItemID)
+            elseif opt.ammoKind then
+                if opt.ammoItemID == false then
+                    core.AmmoTracker.SetManualPin(opt.ammoKind, nil)
+                elseif type(opt.ammoItemID) == "number" then
+                    core.AmmoTracker.SetManualPin(opt.ammoKind, opt.ammoItemID)
+                    core.AmmoTracker.EquipAmmoItem(opt.ammoItemID)
+                end
             end
         end,
         tooltipBuilder = function(_, tooltip)
             tooltip:AddLine(" ")
-            tooltip:AddLine(string.format("%s: %s", L.LABEL_AMMO, statusText), statusColor[1], statusColor[2], statusColor[3])
-            tooltip:AddLine(L.TIP_AMMO_RIGHTCLICK, 0.65, 0.78, 0.95)
+            tooltip:AddLine(string.format("%s: %s", isThrown and L.LABEL_THROWN or L.LABEL_AMMO, statusText), statusColor[1], statusColor[2], statusColor[3])
+            if isThrown then
+                tooltip:AddLine(L.TIP_THROWN_REPAIR, 0.65, 0.78, 0.95)
+            else
+                tooltip:AddLine(L.TIP_AMMO_RIGHTCLICK, 0.65, 0.78, 0.95)
+            end
         end,
     }
 end

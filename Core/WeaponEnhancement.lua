@@ -491,6 +491,9 @@ end
 
 -- Supplies integration: tracks the active/pinned weapon stone or oil in ReagentManager & ShoppingList.
 function WeaponEnhancement.GetSpecs()
+    if ns.activeModule and ns.activeModule.handlesWeaponEnhancements then
+        return {}
+    end
     local rdb = GetReagentsDB()
     if rdb and rdb.trackWeaponEnh == false then
         return {}
@@ -532,8 +535,9 @@ function WeaponEnhancement.GetActionDescriptor(core)
     }
     local threshold = (core.db and core.db.buffRefreshThreshold) or 300
     local enabled = WeaponEnhancement.IsEnabled()
+    local hiddenByModule = (core.activeModule and core.activeModule.handlesWeaponEnhancements and (not state.isFishingPole)) and true or false
     local hasAny = (state.selectedItemID ~= nil) or (#state.bagItems > 0) or state.mh.active or (state.isDualWield and state.oh.active)
-    local visible = enabled and hasAny
+    local visible = enabled and hasAny and (not hiddenByModule)
 
     local mhOk = state.mh.active and (state.mh.remaining > threshold)
     local ohOk = (not state.isDualWield) or (state.oh.active and (state.oh.remaining > threshold))

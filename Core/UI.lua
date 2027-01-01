@@ -1175,7 +1175,9 @@ function UI.Refresh()
             end
 
             item.button.trackCooldown = desc.trackCooldown and true or false
-            if desc.actionType == "item" and item.button.SetItemAction then
+            if desc.actionType == "macro" and item.button.SetMacroAction then
+                item.button:SetMacroAction(desc.macrotext, desc.iconTexture, desc.iconSpellID, desc.itemID)
+            elseif desc.actionType == "item" and item.button.SetItemAction then
                 item.button:SetItemAction(desc.itemID, desc.targetSlot, desc.iconTexture)
             else
                 item.button:SetSpellAction(desc.spellID, desc.unit, desc.iconSpellID, desc.iconTexture)

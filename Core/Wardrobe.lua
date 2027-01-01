@@ -320,6 +320,31 @@ Wardrobe.SPEC_PRESETS = {
             hastePct = 12.8, spellCritPct = 9.8,
         },
     },
+    -- Rogue (Level 60 Forever baseline; editable & Pawn-importable in Weights Editor)
+    rogue_assassination = {
+        id = "rogue_assassination", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_ASSA",
+        icon = 132292, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.48, agi = 1.0, sta = 0.1, ap = 0.48, dps = 7.2, arp = 0.16, armor = 0.005,
+            hitPct = 15.0, critPct = 14.5, hastePct = 11.0, expPct = 14.5,
+        },
+    },
+    rogue_combat = {
+        id = "rogue_combat", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_COMB",
+        icon = 132090, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.5, agi = 1.0, sta = 0.1, ap = 0.48, dps = 8.0, arp = 0.22, armor = 0.005,
+            hitPct = 14.5, critPct = 13.5, hastePct = 10.5, expPct = 15.0,
+        },
+    },
+    rogue_subtlety = {
+        id = "rogue_subtlety", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_SUB",
+        icon = 132320, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.48, agi = 1.0, sta = 0.1, ap = 0.46, dps = 7.6, arp = 0.2, armor = 0.005,
+            hitPct = 13.8, critPct = 14.2, hastePct = 9.8, expPct = 14.0,
+        },
+    },
 }
 
 local CLASS_SPEC_ORDER = {
@@ -328,6 +353,7 @@ local CLASS_SPEC_ORDER = {
     PALADIN = { "paladin_holy", "paladin_prot", "paladin_ret" },
     SHAMAN  = { "shaman_elem", "shaman_enh", "shaman_resto" },
     DRUID   = { "druid_feral_tank", "druid_feral_dps", "druid_balance", "druid_resto" },
+    ROGUE   = { "rogue_assassination", "rogue_combat", "rogue_subtlety" },
 }
 
 -- Backward-compatible aliases so generic criterion keys still resolve cleanly.
