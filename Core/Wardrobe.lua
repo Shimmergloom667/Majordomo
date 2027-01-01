@@ -940,7 +940,7 @@ function Wardrobe.SaveLayer(layerDef)
         end
     end
     local isNew = (prevLayer == nil)
-    local cleanZones = nil
+    local cleanZones
     if type(layerDef.zones) == "table" then
         cleanZones = {}
         for i = 1, #layerDef.zones do

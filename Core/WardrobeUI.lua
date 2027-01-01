@@ -631,6 +631,9 @@ local function ApplyDrawerTheme()
     if freezeBtn then
         ns.Theme.PaintThemedButton(freezeBtn, ns.Wardrobe.IsFrozen(), false)
     end
+    if tabPages.sets and tabPages.sets.refreshBtn then
+        ns.Theme.PaintThemedButton(tabPages.sets.refreshBtn, false, false)
+    end
     if bankDepositBtn then
         local bOpen = ns.ShoppingList and ns.ShoppingList.IsBankOpen and ns.ShoppingList.IsBankOpen()
         ns.Theme.PaintThemedButton(bankDepositBtn, bOpen, not bOpen)
@@ -990,7 +993,7 @@ local function EnsureIconPicker()
     f:SetClampedToScreen(true)
     f:Hide()
     if UISpecialFrames then
-        UISpecialFrames[#UISpecialFrames + 1] = "MajordomoWardrobeIconPicker"
+        table.insert(UISpecialFrames, "MajordomoWardrobeIconPicker")
     end
 
     local titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1157,7 +1160,7 @@ local function EnsureZonePicker()
     f:SetClampedToScreen(true)
     f:Hide()
     if UISpecialFrames then
-        UISpecialFrames[#UISpecialFrames + 1] = "MajordomoWardrobeZonePicker"
+        table.insert(UISpecialFrames, "MajordomoWardrobeZonePicker")
     end
 
     local titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1657,7 +1660,7 @@ local function EnsureWeightsWindow()
     end)
     f:Hide()
     if UISpecialFrames then
-        UISpecialFrames[#UISpecialFrames + 1] = "MajordomoWardrobeWeightsFrame"
+        table.insert(UISpecialFrames, "MajordomoWardrobeWeightsFrame")
     end
 
     local titleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -2007,6 +2010,7 @@ local function BuildSetsTab(pSets)
         WardrobeUI.RefreshDrawer()
     end)
     refreshBtn:SetPoint("TOPRIGHT", pSets, "TOPRIGHT", 0, -4)
+    pSets.refreshBtn = refreshBtn
 
     upgradeBanner = CreateFrame("Frame", nil, pSets, "BackdropTemplate")
     upgradeBanner:SetPoint("TOPLEFT", pSets, "TOPLEFT", 0, -32)
@@ -2394,12 +2398,40 @@ local function EnsureDrawer()
     return f
 end
 
+local function RaiseCharToggleButton(btn)
+    if not (btn and btn.SetFrameLevel and CharacterFrame) then
+        return
+    end
+    local lvl = (CharacterFrame.GetFrameLevel and CharacterFrame:GetFrameLevel() or 1) + 12
+    local candidates = {
+        CharacterFrame.NineSlice,
+        CharacterFrame.TitleContainer,
+        CharacterFrame.CloseButton,
+        _G.CharacterFrameCloseButton,
+    }
+    for i = 1, #candidates do
+        local f = candidates[i]
+        if f and type(f.GetFrameLevel) == "function" then
+            local fl = f:GetFrameLevel()
+            if type(fl) == "number" and (fl + 5) > lvl then
+                lvl = fl + 5
+            end
+        end
+    end
+    btn:SetFrameLevel(lvl)
+end
+
 local function EnsureCharacterToggleButton()
-    if charToggleBtn or not CharacterFrame or type(CreateFrame) ~= "function" then
+    if charToggleBtn then
+        RaiseCharToggleButton(charToggleBtn)
+        ns.Theme.PaintThemedButton(charToggleBtn, (drawerFrame and drawerFrame:IsShown()) and true or false, false)
         return charToggleBtn
     end
+    if not CharacterFrame or type(CreateFrame) ~= "function" then
+        return nil
+    end
     local btn
-    btn = ns.Theme.CreateThemedButton(CharacterFrame, 92, 20, L.LABEL_WARDROBE, function()
+    btn = ns.Theme.CreateThemedButton(CharacterFrame, 84, 20, L.LABEL_WARDROBE, function()
         local d = EnsureDrawer()
         if not d then return end
         if d:IsShown() then
@@ -2410,10 +2442,9 @@ local function EnsureCharacterToggleButton()
         end
         ns.Theme.PaintThemedButton(btn, d:IsShown(), false)
     end)
-    btn:SetPoint("TOPRIGHT", CharacterFrame, "TOPRIGHT", -30, -3)
-    if CharacterFrame.GetFrameLevel and btn.SetFrameLevel then
-        btn:SetFrameLevel((CharacterFrame:GetFrameLevel() or 1) + 12)
-    end
+    btn:SetPoint("TOPRIGHT", CharacterFrame, "TOPRIGHT", -30, -2)
+    RaiseCharToggleButton(btn)
+    ns.Theme.PaintThemedButton(btn, false, false)
     charToggleBtn = btn
     return btn
 end
@@ -2544,6 +2575,10 @@ function WardrobeUI.Init()
     end
     if ns.Theme and ns.Theme.RegisterListener then
         ns.Theme.RegisterListener(function()
+            if charToggleBtn then
+                RaiseCharToggleButton(charToggleBtn)
+                ns.Theme.PaintThemedButton(charToggleBtn, (drawerFrame and drawerFrame:IsShown()) and true or false, false)
+            end
             ApplyDrawerTheme()
             ApplyWeightsWindowTheme()
             UpdateBankWardrobeButton()
