@@ -1734,7 +1734,9 @@ local function EnsureAHAttachButton()
         end
         return UI.ahAttachBtn
     end
-    if not AuctionHouseFrame or type(CreateFrame) ~= "function" then
+    if not AuctionHouseFrame or type(CreateFrame) ~= "function"
+        or not (ns.Theme and type(ns.Theme.CreateThemedButton) == "function")
+    then
         return nil
     end
     local btn = ns.Theme.CreateThemedButton(AuctionHouseFrame, 102, 20, L.SHOP_BTN_SHORT, function()
@@ -1774,7 +1776,9 @@ local function ComputeProfRightOffset()
 end
 
 local function EnsureProfButtons()
-    if not (ProfessionsFrame and ProfessionsFrame.CraftingPage) or type(CreateFrame) ~= "function" then
+    if not (ProfessionsFrame and ProfessionsFrame.CraftingPage) or type(CreateFrame) ~= "function"
+        or not (ns.Theme and type(ns.Theme.CreateThemedButton) == "function")
+    then
         return
     end
     if not UI.profToggleBtn then
