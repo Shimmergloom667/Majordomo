@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.13.2] - 2027-01-02
+
+### Dokumentation
+- **Fenster-Layering:** Contributing-Anleitung um die Host-Strata- und Frame-Level-Versatz-Regel für angedockte Majordomo-Fenster ergänzt.
+
 ## [0.13.1] - 2027-01-02
 
 ### Paladin-Segen-Flyout
