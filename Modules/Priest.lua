@@ -2042,7 +2042,7 @@ function priestModule.HandleSlashCommand(core, cmd, arg)
         elseif sub == "off" or sub == "heal" then
             cfg.warnShadowform = false
         elseif sub == "" then
-            cfg.warnShadowform = not (cfg.warnShadowform ~= false)
+            cfg.warnShadowform = (cfg.warnShadowform == false)
         else
             core.Print(L.HELP_PRIEST_SHADOWFORM)
             return true
