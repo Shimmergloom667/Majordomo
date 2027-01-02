@@ -78,7 +78,9 @@ end
 
 -- 2a. Fresh install even WITH EllesmereUI loaded -> blizzard + wow
 local freshDB = RunInitWithDB(nil, true)
-assert(freshDB.schemaVersion == 18, "Schema version must be 18")
+assert(freshDB.schemaVersion == 19, "Schema version must be 19")
+assert(freshDB.ui.menuTrigger == "rightclick", "Fresh install must default menuTrigger to rightclick")
+assert(freshDB.ui.hideAssignedInFlyout == false, "Fresh install must default hideAssignedInFlyout to false")
 assert(freshDB.ui.theme == "blizzard", "Fresh install must default to blizzard even when EllesmereUI is present")
 assert(freshDB.ui.modernScheme == "wow", "Fresh install must default modernScheme to wow")
 
