@@ -395,6 +395,31 @@ Wardrobe.SPEC_PRESETS = {
             spellHitPct = 14.5, spellCritPct = 12.8, hastePct = 10.5,
         },
     },
+    -- Priest (Level 60 Forever baseline; editable & Pawn-importable in Weights Editor)
+    priest_discipline = {
+        id = "priest_discipline", class = "PRIEST", labelKey = "WARDROBE_SPEC_PRI_DISC",
+        icon = 135940, weaponMode = "caster",
+        weights = {
+            sta = 0.08, int = 2.0, spi = 1.45, heal = 1.0, mp5 = 2.6, armor = 0.005,
+            hastePct = 13.5, spellCritPct = 11.5,
+        },
+    },
+    priest_holy = {
+        id = "priest_holy", class = "PRIEST", labelKey = "WARDROBE_SPEC_PRI_HOLY",
+        icon = 135920, weaponMode = "caster",
+        weights = {
+            sta = 0.05, int = 1.85, spi = 1.65, heal = 1.0, mp5 = 2.45, armor = 0.005,
+            hastePct = 13.0, spellCritPct = 10.8,
+        },
+    },
+    priest_shadow = {
+        id = "priest_shadow", class = "PRIEST", labelKey = "WARDROBE_SPEC_PRI_SHADOW",
+        icon = 136200, weaponMode = "caster",
+        weights = {
+            sta = 0.15, int = 0.32, spi = 0.18, sp = 1.0, shadowSp = 1.0, mp5 = 0.35, armor = 0.005,
+            spellHitPct = 14.5, spellCritPct = 9.5, hastePct = 11.5,
+        },
+    },
 }
 
 local CLASS_SPEC_ORDER = {
@@ -406,6 +431,7 @@ local CLASS_SPEC_ORDER = {
     ROGUE   = { "rogue_assassination", "rogue_combat", "rogue_subtlety" },
     HUNTER  = { "hunter_bm", "hunter_mm", "hunter_sv" },
     WARLOCK = { "warlock_affliction", "warlock_demonology", "warlock_destruction" },
+    PRIEST  = { "priest_discipline", "priest_holy", "priest_shadow" },
 }
 
 -- Backward-compatible aliases so generic criterion keys still resolve cleanly.

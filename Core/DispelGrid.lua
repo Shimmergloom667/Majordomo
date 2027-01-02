@@ -156,6 +156,8 @@ function DispelGrid.BuildClickPlan(classFile, knownFn)
         plan.left = FirstKnown(knownFn, { 988, 527 })   -- Dispel Magic (R2 / R1)
         if plan.left then
             plan.leftTypes.Magic = true
+            plan.ctrlLeft = plan.left                   -- Offensive Dispel Magic on target
+            plan.ctrlLeftUnit = "target"
         end
         plan.right = FirstKnown(knownFn, { 552, 528 })  -- Abolish Disease / Cure Disease
         if plan.right then

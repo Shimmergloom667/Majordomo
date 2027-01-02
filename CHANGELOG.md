@@ -3,6 +3,28 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.16.0] - 2027-01-02
+
+### Neues Klassenmodul: Priester (`Modules/Priest.lua`) — alle 9 Klassen komplett!
+- **Kern-Buff-Familien (Single & Gebet per Rechtsklick):**
+  - **Seelenstärke (`fortitude`):** *Machtwort: Seelenstärke* R1–R6 (`1243`–`10938`, 1h-Forever-Dauer live verifiziert) & *Gebet der Seelenstärke* R1–R2 (`21562`/`21564`, Party & Raid) über alle Gruppen-/Raidmitglieder inkl. Kerzen-Anzeige und Ready-Check-Prüfung.
+  - **Göttlicher Willen (`spirit`):** *Göttlicher Willen* R1–R4 (`14752`–`27841`, 1h) & *Gebet der Willenskraft* (`27681`) automatisch gefiltert auf Manaklassen.
+  - **Schattenschutz (`shadowProt`):** *Schattenschutz* R1–R3 (`976`–`10958`, 10m) & *Gebet des Schattenschutzes* (`27683`) mit situativem Zielmodus **`OFF` (Standard, still)** / **`SELF`** / **`GROUP`** per Rechtsklick oder `/md shadowprot`.
+- **Self-Buff & Stance:**
+  - **Inneres Feuer (`innerFire`):** R1–R6 (`588`–`10952`) mit Aufladungs-Badge (`applications`), konfigurierbarer Niedrig-Aufladungs-Warnschwelle (`Aus` / `<=3` / `<=5` / `<=8`) und kampfsicherem Cast-Timer.
+  - **Schattengestalt (`shadowform`):** `15473` mit Hybrid-Erkennung (`GetShapeshiftFormInfo` + Aura-Fallback + Kampf-Cast-Toggle) und abschaltbarer Warnung fürs Off-Healen (`/md shadowform`).
+- **Support-Buffs, Wiederbelebung & Utility:**
+  - **Furchtzauberschutz (`fearWard`):** `6346` mit Zielmodus `Auto (Tank)` / gepinntem Spieler (`/md fearward target`) / `Aus`, Buff-Überwachung und kampfsicherem 30s-Cooldown-Tracker.
+  - **Seele der Macht (`powerInfusion`):** `10060` (stärkt in WoW Forever sowohl den Priester als auch das Ziel) mit Caster-priorisiertem Partner-Menü (`/md pi target|self`) und kampfsicherem 3m-Cooldown-Tracker.
+  - **Auferstehung (`resurrection`):** R1–R5 (`2006`–`20770`) mit Toten-Scan und Gruppen-Auswahlmenü.
+  - **Utility (`utility`):** *Levitieren* (`1706` inkl. *Leichte Feder*-Zähler), *Lichtbrunnen*, *Untote fesseln*, *Gedankenbesänftigung/-sicht/-kontrolle* sowie gelernte Rassenzauber (*Schattenwache*, *Berührung der Schwäche*, *Rückkopplung*, Forever-Einzelrang *Elunes Anmut* `2651`).
+- **Reagenzien (`ReagentManager` & Einkaufsliste):** *Heilige Kerze* (`17028`, solange nur Gebet R1 gelernt), *Hochheilige Kerze* (`17029`) und *Leichte Feder* (`17056`).
+
+### Core-Abrundungen
+- **`Core/DispelGrid.lua`:** Priester erhalten zusätzlich **`Strg+Linksklick` = offensives *Magiebannen*** (`988`/`527`) auf `"target"` (analog zu Schamanen-*Reinigen*).
+- **`Core/Wardrobe.lua`:** 3 neue Priester-Spec-Presets (*Disziplin*, *Heilig*, *Schatten*) — damit sind nun alle 9 Klassen im Kleiderschrank abgedeckt.
+- **Tests & i18n:** Vollständige `enUS`/`deDE`-Lokalisierung in `Locale.lua` und neue Unit-Testsuite `tests/Priest_test.lua`.
+
 ## [0.15.0] - 2027-01-02
 
 ### Neues Klassenmodul: Hexenmeister (`Modules/Warlock.lua`)
