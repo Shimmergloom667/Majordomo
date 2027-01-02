@@ -3,8 +3,12 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
-## [0.13.0] - 2027-01-01
+## [0.13.1] - 2027-01-02
 
+### Paladin-Segen-Flyout
+- **Einmaliger Sondersegen auf aktuelles Ziel:** Linksklick auf einen Segen im Flyout wirkt ihn auf das aktuelle WoW-Ziel, ohne die gespeicherte Standardauswahl zu ändern. Rechtsklick wählt weiterhin einen gespeicherten Standard; der Tooltip erläutert das Zielverhalten.
+
+## [0.13.0] - 2027-01-01
 ### Neues Klassenmodul: Schurke (`Modules/Rogue.lua`)
 - **Getrennte Haupthand- & Nebenhand-Gifte (`poisonMH` / `poisonOH`):**
   - Alle in WoW Forever `1.60.1` (`Build 71619`) live verifizierten klassischen Gifte (`Instant` I–VI, `Deadly` I–V, `Crippling` I–II, `Mind-numbing` I–III, `Wound` I–IV) plus Wetz-/Gewichtssteine für Raids.
