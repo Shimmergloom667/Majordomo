@@ -350,8 +350,36 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
             return
         end
         local cdSpellID = self.currentSpellID or (self.trackCooldown and self.displaySpellID or nil)
-        if not enabled or not cdSpellID then
+        local cdItemID = (not cdSpellID) and self.trackCooldown and self.currentItemID or nil
+        if not enabled or (not cdSpellID and not cdItemID) then
             if cdFrame.Clear then
+                cdFrame:Clear()
+            end
+            return
+        end
+        if cdItemID then
+            local fn = (C_Container and type(C_Container.GetItemCooldown) == "function" and C_Container.GetItemCooldown)
+                or (C_Item and type(C_Item.GetItemCooldown) == "function" and C_Item.GetItemCooldown)
+            if not fn then
+                return
+            end
+            local ok, startTime, duration = pcall(fn, cdItemID)
+            if not ok then
+                return
+            end
+            local isStartSecret = ns.IsSecret and ns.IsSecret(startTime)
+            local isDurSecret = ns.IsSecret and ns.IsSecret(duration)
+            if isStartSecret or isDurSecret then
+                if cdFrame.SetCooldown then
+                    pcall(cdFrame.SetCooldown, cdFrame, startTime, duration)
+                end
+                return
+            end
+            if type(startTime) == "number" and type(duration) == "number" and startTime > 0 and duration > 1.5 then
+                if cdFrame.SetCooldown then
+                    pcall(cdFrame.SetCooldown, cdFrame, startTime, duration)
+                end
+            elseif cdFrame.Clear then
                 cdFrame:Clear()
             end
             return

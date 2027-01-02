@@ -906,7 +906,7 @@ function ReagentManager.BuildMerchantPlan()
 
     for i = 1, #specs do
         local spec = specs[i]
-        local idx = vendorIndexByItem[spec.itemID]
+        local idx = (not spec.noShop) and vendorIndexByItem[spec.itemID] or nil
         if idx then
             local okInfo, info = pcall(C_MerchantFrame and C_MerchantFrame.GetItemInfo or function() return nil end, idx)
             if okInfo and type(info) == "table"

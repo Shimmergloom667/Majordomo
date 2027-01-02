@@ -578,6 +578,7 @@ function ShoppingList.BuildReport()
 
     local specs = ns.ReagentManager.GetActiveSpecs() or {}
     for i = 1, #specs do
+        if not specs[i].noShop then
         local ev = ns.ReagentManager.EvaluateSpec(specs[i])
         if ev then
             local target = ev.target or 0
@@ -634,6 +635,7 @@ function ShoppingList.BuildReport()
                     report.stocked[#report.stocked + 1] = mailEntry
                 end
             end
+        end
         end
     end
 

@@ -2,7 +2,7 @@
 
 # Majordomo
 
-Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid**, **Shaman**, **Warrior** und **Rogue**:
+Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid**, **Shaman**, **Warrior**, **Rogue**, **Hunter** und **Warlock**:
 
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
@@ -15,6 +15,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - **Shaman:** Totem-Set-Button (*Call of the Elements/Ancestors/Spirits* ab L20/30/40) + 4 Element-Slots im *Normal*-Stil mit bidirektionaler Blizzard-MultiCast-Synchronisation (`133–144`) und kampfsicheren Laufzeit-Timern (`UNIT_SPELLCAST_SUCCEEDED` + `GetTotemDuration`), *Totemic Recall* / *Totemic Call* (`437009`), Schilde (*Lightning* / *Water Shield* `408510`) mit farbcodiertem Aufladungs-Badge, Waffenverzauberungen (MH + Dual-Wield OH, kampfsicher über `C_Item.GetWeaponEnchantInfo`), *Ancestral Spirit* (Toten-Scan) sowie Reagenzien-Tracking (*Ankh*, *Shiny Fish Scales*, *Fish Oil* — alle IDs live in Build `1.60.1.71619` verifiziert).
 - **Warrior:** *Battle Shout* (R1–R7, kampfsicherer Cast-Timer + Gruppen-Eckpunkte, defensiv *Commanding Shout* falls gelernt), Haltungs- & Prot-Schild-Wächter (`Core/SpecInspector` + Live-Stance im Kampf + Ready-Check-Warnung) sowie Munitions-/Wurfwaffen-Button mit Schnellwechsel.
 - **Rogue:** Getrennte **Haupthand- & Nebenhand-Gift-Buttons** (alle klassischen Gifte + Wetzsteine, Laufzeit- & Aufladungs-Tracking im und außerhalb des Kampfs, Warnung bei niedrigen Charges, *Gifte mischen* im Rechtsklick-Menü, unterdrückt den doppelten Core-Waffenstein-Button außer beim Angeln), **Verstohlenheit** (`IsStealthed`/`GetShapeshiftForm`, kampfsicher), **Schlossknacken** inkl. Erkennung noch verschlossener Schließkassetten in den Taschen (`C_TooltipInfo.GetBagItem`, 1-Klick-Knacken) & 1-Klick-Button im Handelsfenster (Slot 7 *„Wird nicht gehandelt“*), **Wurfwaffen-Haltbarkeit** / Pfeile & Kugeln sowie Klassen-Reagenzien (*Blitzstrahlpulver*, *Blendungspulver*, *Diebeswerkzeug*, aktive Gifte — alle IDs live in Build `1.60.1.71619` verifiziert).
+- **Hunter:** Aspekte (inkl. Forever-Ränge für *Aspekt des Wildtiers* & *Volltrefferaura*, Gruppen-Daze-Guard), Begleiter + integriertes 1-Klick-Füttern (`Core/PetManager.lua`, `C_PetInfo`, generischer Pet-Autocast-Switcher), *Aufspüren* (`C_Minimap.GetTrackingInfo`) und Köcher-/Munitions-Tracking (`Core/AmmoTracker.lua`).
+- **Warlock:** *Dämonenhaut/-rüstung* (plus defensiv *Teufelsrüstung*), **Dämonen-Manager** (`Core/PetManager.lua`, sprachunabhängige NPC-ID-Erkennung, `Demonic Sacrifice`-Schutz, `Soul Link`-Wächter, generischer Pet-Autocast-Switcher & Gruppen-/Ready-Check-Warnungen), **Gesundheitsstein-Notfallbutton** (alle 15 Verbesserten Item-IDs, 2-min-Item-CD-Sweep + automatisches Handelsbefüllen über `TradeManager`), **Seelenstein** (Gruppen-/Raid-Buff-Scan, 30-min-CD, Heiler-priorisiertes Zielmenü & Ready-Check-Wächter), **Seelensplitter & Seelentaschen** (kampfsicher, *Seelendieb*-Rangwahl, `noShop`-Vorrats-Tracking), **Beschwörung** (*Ritual* / *Portal der Beschwörung*) sowie Utility inkl. Forever-Waffenverzauberungs-*Zauberstein* & *Feuerstein* (alle 136 IDs live in Build `1.60.1.71619` verifiziert).
 - **Vorräte, Einkaufsliste, Bank-Butler & klassenübergreifende Leisten-Buttons:**
   - Togglebare Core-Buttons für alle Klassen: **Waffensteine / Zauber- & Manaöle / Angelköder** (`Core/WeaponEnhancement.lua`), **Buff Food** (`Core/BuffFood.lua`) und **Lager & Proviant** (`Core/CampConsumables.lua`: Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen).
   - **Smart-Munition, Wurfwaffen & Köcher (`Core/AmmoTracker.lua`):** Automatische Pfeil-/Kugel-Erkennung für Krieger, Schurken & Jäger (inkl. Zwei-Waffen-Modus & Köcher-/Beutel-Platzlogik bis `4000`) sowie Haltbarkeits-Tracking & Schnellwechsel für Wurfwaffen (`Thrown`, Slot 18).
@@ -48,7 +50,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md repair [auto]` – Haltbarkeit anzeigen oder Auto-Reparatur beim Händler umschalten
 - `/md shout battle|commanding` | `/md stance auto|def|battle|zerk|off` – Krieger-Ruf bzw. Haltungs-Prüfung konfigurieren (Warrior)
 - `/md poison mh|oh auto|<itemID>` | `/md charges <0-100>` – Haupt-/Nebenhand-Gift wählen bzw. Aufladungs-Warnschwelle setzen (Rogue)
-- `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
+- `/md armor` – Bevorzugte Magier- oder Hexenmeister-Rüstung wechseln (Mage / Warlock)
+- `/md demon [imp|voidwalker|succubus|felhunter|taunt]` | `/md shards [Soll]` | `/md soulstone` – Dämon, Seelensplitter-Ziel bzw. Seelenstein-Status verwalten (Warlock)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
 - `/md blessing <player|party1-4|raid1-40|target> <Spezialisierung|auto>` – Paladin-Spezialisierung für einen Spieler setzen oder auf automatische Erkennung zurücksetzen
@@ -87,6 +90,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Modules/Shaman.lua` – Totem-Sets & 4 Element-Slots (MultiCast-Sync + In-Combat-Timer), Totemic Recall/Call, Schilde (Aufladungen), Waffenverzauberungen (MH/OH), Geist der Ahnen & Reagenzien
 - `Modules/Warrior.lua` – Battle/Commanding Shout (In-Combat-Timer + Gruppen-Eckpunkte), Haltungs- & Prot-Schild-Wächter, Munitions-/Wurfwaffen-Button
 - `Modules/Rogue.lua` – MH/OH-Gifte inkl. Aufladungen, Verstohlenheit, Schlossknacken (Taschen-Kisten & Trade Slot 7), Munition/Wurfwaffen, Reagenzien & Diebeswerkzeug
+- `Modules/Hunter.lua` – Aspekte, Volltrefferaura, Begleiter inkl. Füttern & Autocast-Switcher, `C_Minimap`-Aufspüren und Köcher/Munition
+- `Modules/Warlock.lua` – Dämonenrüstung, Dämonen & `PetManager`-Autocast, Gesundheitsstein-Notfallbutton + Handel, Seelenstein-Gruppenscan, Seelensplitter & Seelentaschen, Beschwörung und Utility/Waffensteine
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
 `/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,

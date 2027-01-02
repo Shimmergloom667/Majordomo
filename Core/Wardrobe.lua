@@ -370,6 +370,31 @@ Wardrobe.SPEC_PRESETS = {
             hitPct = 13.8, critPct = 14.5, hastePct = 9.5,
         },
     },
+    -- Warlock (Level 60 Forever baseline; editable & Pawn-importable in Weights Editor)
+    warlock_affliction = {
+        id = "warlock_affliction", class = "WARLOCK", labelKey = "WARDROBE_SPEC_WLK_AFF",
+        icon = 136145, weaponMode = "caster",
+        weights = {
+            sta = 0.32, int = 0.30, spi = 0.10, sp = 1.0, shadowSp = 1.0, fireSp = 0.15, mp5 = 0.25, armor = 0.005,
+            spellHitPct = 14.0, spellCritPct = 9.2, hastePct = 11.5,
+        },
+    },
+    warlock_demonology = {
+        id = "warlock_demonology", class = "WARLOCK", labelKey = "WARDROBE_SPEC_WLK_DEMO",
+        icon = 136172, weaponMode = "caster",
+        weights = {
+            sta = 0.42, int = 0.35, spi = 0.12, sp = 1.0, shadowSp = 0.85, fireSp = 0.35, mp5 = 0.25, armor = 0.005,
+            spellHitPct = 13.5, spellCritPct = 10.5, hastePct = 10.8,
+        },
+    },
+    warlock_destruction = {
+        id = "warlock_destruction", class = "WARLOCK", labelKey = "WARDROBE_SPEC_WLK_DESTRO",
+        icon = 136186, weaponMode = "caster",
+        weights = {
+            sta = 0.28, int = 0.30, spi = 0.08, sp = 1.0, shadowSp = 0.80, fireSp = 0.80, mp5 = 0.20, armor = 0.005,
+            spellHitPct = 14.5, spellCritPct = 12.8, hastePct = 10.5,
+        },
+    },
 }
 
 local CLASS_SPEC_ORDER = {
@@ -380,6 +405,7 @@ local CLASS_SPEC_ORDER = {
     DRUID   = { "druid_feral_tank", "druid_feral_dps", "druid_balance", "druid_resto" },
     ROGUE   = { "rogue_assassination", "rogue_combat", "rogue_subtlety" },
     HUNTER  = { "hunter_bm", "hunter_mm", "hunter_sv" },
+    WARLOCK = { "warlock_affliction", "warlock_demonology", "warlock_destruction" },
 }
 
 -- Backward-compatible aliases so generic criterion keys still resolve cleanly.

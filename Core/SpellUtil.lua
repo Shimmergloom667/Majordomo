@@ -79,7 +79,8 @@ function SpellUtil.CountItemSafe(itemID)
 end
 
 -- Counts matching items in player bags (excluding bank).
--- Expects spellList ordered from lowest rank (1) to highest rank (#spellList), each having .itemID.
+-- Expects spellList ordered from lowest rank (1) to highest rank (#spellList),
+-- each having .itemID (number) and/or .itemIDs (list of numbers ordered lowest -> highest variant).
 function SpellUtil.CountConjuredItems(spellList)
     local total = 0
     local highestCount = 0
@@ -90,9 +91,7 @@ function SpellUtil.CountConjuredItems(spellList)
     end
 
     local seen = {}
-    for i = #spellList, 1, -1 do
-        local entry = spellList[i]
-        local itemID = type(entry) == "table" and entry.itemID or nil
+    local function CheckItem(itemID)
         if type(itemID) == "number" and not seen[itemID] then
             seen[itemID] = true
             local count = SpellUtil.CountItemSafe(itemID)
@@ -106,10 +105,23 @@ function SpellUtil.CountConjuredItems(spellList)
         end
     end
 
+    for i = #spellList, 1, -1 do
+        local entry = spellList[i]
+        if type(entry) == "table" then
+            if type(entry.itemIDs) == "table" then
+                for k = #entry.itemIDs, 1, -1 do
+                    CheckItem(entry.itemIDs[k])
+                end
+            end
+            CheckItem(entry.itemID)
+        end
+    end
+
     return total, highestCount, highestItemID
 end
 
--- Finds all unbound bag stacks matching any itemID in spellList, sorted by rank desc then stackCount desc.
+-- Finds all unbound bag stacks matching any itemID (or itemIDs) in spellList,
+-- sorted by rank desc then stackCount desc.
 function SpellUtil.FindBagStacksForSpellList(spellList)
     local stacks = {}
     if type(spellList) ~= "table" then
@@ -122,8 +134,19 @@ function SpellUtil.FindBagStacksForSpellList(spellList)
     local rankByItemID = {}
     for i = 1, #spellList do
         local entry = spellList[i]
-        if type(entry) == "table" and type(entry.itemID) == "number" then
-            rankByItemID[entry.itemID] = entry.rank or i
+        if type(entry) == "table" then
+            local baseRank = entry.rank or i
+            if type(entry.itemIDs) == "table" then
+                for k = 1, #entry.itemIDs do
+                    local id = entry.itemIDs[k]
+                    if type(id) == "number" then
+                        rankByItemID[id] = baseRank + (k * 0.01)
+                    end
+                end
+            end
+            if type(entry.itemID) == "number" and not rankByItemID[entry.itemID] then
+                rankByItemID[entry.itemID] = baseRank
+            end
         end
     end
 

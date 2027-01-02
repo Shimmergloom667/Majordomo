@@ -3,6 +3,23 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.15.0] - 2027-01-02
+
+### Neues Klassenmodul: Hexenmeister (`Modules/Warlock.lua`)
+- **Rüstung (`armor`):** *Dämonenhaut* R1–R2 (`687`, `696`, Dauer live gemessen `30 min`) & *Dämonenrüstung* R1–R5 (`706`, `1086`, `11733`–`11735`), plus defensiv *Teufelsrüstung* (`403619`, falls gelernt) mit Rechtsklick-Auswahl, 3-px-Laufzeitbalken und kampfsicherem Cast-Tracking (`UNIT_SPELLCAST_SUCCEEDED`).
+- **Dämon (`demon`, angebunden an `Core/PetManager.lua`):** Sprachunabhängige Dämonen-Identifikation über `UnitGUID("pet")`-NPC-ID (`416` Wichtel, `1860` Leerwandler, `1863` Sukkubus, `417` Teufelsjäger, defensiv `17252` Teufelswache), `Demonic Sacrifice`-Erkennung (`18789`–`18792`, unterdrückt falsche „Kein Dämon“-Warnungen), `Soul Link`-Wächter (`19028`/`25228`), generischer Pet-Autocast-Switcher (inkl. *Qual*, *Leiden*, *Verführung*, *Zaubersperre*, *Phasenverschiebung*, *Feuerschild*) sowie Gruppen-/Ready-Check-Warnungen.
+- **Gesundheitsstein (`healthstone`) als Notfallbutton + `TradeManager`:** Alle 5 Ränge inkl. sämtlicher **15 Item-IDs** (`0/2`, `1/2`, `2/2` Verbesserter Gesundheitsstein). Linksklick nutzt den Stein sofort bei Bestand (mit 2-min-Item-Cooldown-Sweep) oder stellt ihn bei leerer Tasche her; Rechtsklick bietet Rangwahl (Downranking fürs Handeln). Vollautomatisches Befüllen im Handelsfenster (`TRADE_SHOW` & Whisper-Trigger wie `hs`/`gs`/`keks`/`stein`).
+- **Seelenstein (`soulstone`):** Alle 5 Ränge (`693`, `20752`, `20755`–`20757` → Items `5232`–`16896` → Buffs `20707`, `20762`–`20765`), Gruppen-/Raid-Zielscan (zeigt Träger + Restdauer), kampfsicherer 30-min-Item-Cooldown über `C_Container.GetItemCooldown`, priorisiertes Gruppenziel-Menü im Rechtsklick-Flyout (Heiler zuerst) und Ready-Check-Hinweis bei fehlendem Seelenstein.
+- **Seelensplitter (`shards`) & Reagenzien:** Kampfsicherer Live-Splitterzähler (`6265`) inkl. Seelentaschen-Belegung (`bagType=4` / `class=1/1`), *Seelendieb* per Linksklick (Rangwahl & Sollwert-Presets per Rechtsklick), `noShop = true`-Vorratsüberwachung (Ready Check & Warnungen ohne AH-/Händler-Eintrag) sowie *Höllenstein* (`5565`) und *Dämonische Figur* (`16583`) im `ReagentManager`.
+- **Beschwörung (`summon`) & Utility (`utility`):** *Ritual der Beschwörung* (`698`) + defensiv *Portal der Beschwörung* (`437169`, 5 Splitter), manueller Chat-Announce sowie kompakter Utility-Button (*Unendlicher Atem*, *Unsichtbarkeit entdecken*, *Dämonen spüren*, *Auge von Kilrogg* sowie Forever-Waffenverzauberungs-*Zauberstein* & *Feuerstein*).
+
+### Core-Erweiterungen
+- **`Core/SpellUtil.lua`:** `CountConjuredItems` und `FindBagStacksForSpellList` unterstützen jetzt optionale `itemIDs`-Listen pro Rang (für alle 15 Verbesserten Gesundheitsstein-Varianten).
+- **`Core/SecureButtons.lua`:** `UpdateCooldown` zeichnet nun bei `trackCooldown = true` auch Item-Cooldown-Sweeps über das in WoW Forever kampfsichere `C_Container.GetItemCooldown`.
+- **`Core/ReagentManager.lua` & `Core/ShoppingList.lua`:** Neues `noShop`-Flag für farmbare BoP-Vorräte (wie *Seelensplitter*), die im Vorrats-/Ready-Check überwacht, aber nicht beim Händler/AH eingekauft werden.
+- **`Core/Wardrobe.lua`:** 3 neue Hexenmeister-Spec-Presets (*Gebrechen*, *Dämonologie*, *Zerstörung*).
+- **Tests & i18n:** Vollständige `enUS`/`deDE`-Lokalisierung in `Locale.lua` und neue Unit-Testsuite `tests/Warlock_test.lua`.
+
 ## [0.14.1] - 2027-01-02
 
 ### Einkaufsliste & Crafting: Händler-Direktkauf & Berufe-Öffnen (`Core/ShoppingList.lua`, `Core/Settings.lua`)
