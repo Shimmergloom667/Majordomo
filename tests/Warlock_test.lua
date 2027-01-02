@@ -174,7 +174,7 @@ assert(demonDesc and demonDesc.topBadge == "VW", "Expected Voidwalker topBadge '
 assert(demonDesc.spellID == 19028 and demonDesc.borderState == "warn", "Expected Soul Link cast when learned & missing")
 
 -- Activate Soul Link buff & enter group with Voidwalker Torment autocast ON -> alert!
-env.units.player.buffs = {
+env.buffs.player = {
     { spellId = 11735, name = "Demon Armor", expirationTime = now + 1500, duration = 1800 },
     { spellId = 25228, name = "Soul Link", expirationTime = 0, duration = 0 },
 }
@@ -196,7 +196,7 @@ assert(foundSS, "Expected ReadyCheck issue for missing Soulstone in group")
 
 -- 3. Demonic Sacrifice active & no demon out -> OK, NO pet:missing ReadyCheck warning!
 petExists = false
-env.units.player.buffs = {
+env.buffs.player = {
     { spellId = 11735, name = "Demon Armor", expirationTime = now + 1500, duration = 1800 },
     { spellId = 18791, name = "Touch of Fire", expirationTime = now + 1200, duration = 1800 },
 }
@@ -242,11 +242,9 @@ assert(ssDesc.actionType == "macro" and ssDesc.itemID == 16896 and string.find(s
 assert(ssDesc.options and #ssDesc.options >= 2, "Expected group targets + create option in Soulstone flyout")
 
 -- Apply Soulstone buff to party1 (Testhealer) -> activeTarget detected & ReadyCheck clean
-env.units.party1 = {
-    class = "PRIEST",
-    buffs = {
-        { spellId = 20765, name = "Soulstone Resurrection", expirationTime = now + 1600, duration = 1800 },
-    },
+env.units.party1 = { class = "PRIEST", name = "Testhealer", isPlayer = true, visible = true }
+env.buffs.party1 = {
+    { spellId = 20765, name = "Soulstone Resurrection", expirationTime = now + 1600, duration = 1800 },
 }
 bagSoulstone = nil
 mod.RefreshState(env.ns, "TEST_SS_ACTIVE")
