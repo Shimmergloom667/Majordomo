@@ -715,7 +715,7 @@ function AmmoTracker.GetPrimaryStatus()
 end
 
 -- Returns Ready-Check issues for ammo slot mismatches & quiver/pouch mismatches.
-function AmmoTracker.GetReadyCheckIssues(core, opts)
+function AmmoTracker.GetReadyCheckIssues(_, opts)
     opts = opts or {}
     local ammo = opts.ammo or AmmoTracker.GetPrimaryStatus()
     local issues = {}

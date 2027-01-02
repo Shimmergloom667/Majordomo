@@ -499,7 +499,7 @@ function PetManager.GetGroupWarnings(opts)
     }
 end
 
-function PetManager.GetReadyCheckIssues(core, opts)
+function PetManager.GetReadyCheckIssues(_, opts)
     opts = opts or {}
     local issues = {}
     local icon = opts.iconID or 132161

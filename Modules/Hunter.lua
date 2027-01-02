@@ -847,12 +847,12 @@ local function BuildPetDescriptor(core)
         })
         or { tauntInGroup = false, aggressiveInGroup = false, ccBreakerInGroup = false, passiveInGroup = false }
 
-    local borderState, statusText, statusColor = "normal", L.LABEL_READY, C.muted
+    local borderState, statusText, statusColor
     local badge, badgeColor, topBadge = "", nil, ""
     local actionType = "spell"
     local spellID = nil
     local macrotext = nil
-    local iconSpellID = CALL_PET_SPELL_ID
+    local iconSpellID
     local iconTexture = nil
     local timer = nil
 
@@ -1487,7 +1487,7 @@ function hunterModule.HandleSlashCommand(core, cmd, arg)
 
     if cmd == "track" or cmd == "tracking" then
         if sub == "toggle" and cfg then
-            cfg.showTrackingButton = not (cfg.showTrackingButton ~= false)
+            cfg.showTrackingButton = (cfg.showTrackingButton == false)
             core.RequestRefresh("HUNTER_CMD")
             core.Print(string.format("%s: %s", L.LABEL_HUNTER_TRACKING, cfg.showTrackingButton and L.ON or L.OFF))
             return true
