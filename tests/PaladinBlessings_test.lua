@@ -91,6 +91,17 @@ end
 
 local action = blessing()
 assert(action.unit == "player" and action.spellID == 19742, "holy paladin needs Wisdom")
+for _, option in ipairs(action.options) do
+    assert(option.unit == "target", "manual blessing casts must use the current target")
+    assert(option.extraLine == ns.L.TIP_PALADIN_BLESSING_TARGET,
+        "manual blessing options must explain their target")
+end
+local preferredBlessing = cfg.preferredBlessing
+action.onSelectOption({ key = "MIGHT", label = "Might" }, true)
+assert(cfg.preferredBlessing == preferredBlessing, "a one-off cast must not change the saved preference")
+action.onSelectOption({ key = "MIGHT", label = "Might" }, false)
+assert(cfg.preferredBlessing == "MIGHT", "right-click selection must still update the saved preference")
+cfg.preferredBlessing = preferredBlessing
 buff("player", 19742)
 action = blessing()
 assert(action.unit == "party1" and action.spellID == 19740, "rogue needs Might")

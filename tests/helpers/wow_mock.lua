@@ -241,9 +241,61 @@ function WowMock.New(opts)
         function f:GetAttribute(k)
             return self.attrs[k]
         end
+        function f:SetEnabledState(enabled)
+            self.enabled = enabled ~= false
+        end
+        function f:SetChecked(checked)
+            self.checked = checked and true or false
+        end
         env.frames[#env.frames + 1] = f
         return f
     end
+
+    ns.Theme = {
+        GetPalette = function()
+            return {
+                isBlizzard = false,
+                inset = 1,
+                headerBg = { 0, 0, 0, 1 },
+                sep = { 0, 0, 0, 1 },
+                titleColor = { 1, 1, 1 },
+                footerBg = { 0, 0, 0, 1 },
+                gripBg = { 0, 0, 0, 1 },
+                gripPip = { 1, 1, 1, 1 },
+                accent = { 0.4, 0.7, 1.0 },
+            }
+        end,
+        ApplyBackdrop = function() end,
+        ApplyFont = function() end,
+        CreateThemedButton = function(_, width, height, text, onClick)
+            local button = MakeMockFrame()
+            button:SetSize(width or 0, height or 0)
+            button:SetText(text)
+            if onClick then
+                button:SetScript("OnClick", onClick)
+            end
+            button.label = {
+                SetText = function(_, value)
+                    button.text = tostring(value or "")
+                end,
+                SetTextColor = function() end,
+            }
+            return button
+        end,
+        PaintThemedButton = function() end,
+        CreateThemedCheckbox = function(_, text, onChange)
+            local checkbox = MakeMockFrame()
+            checkbox:SetText(text)
+            if onChange then
+                checkbox:SetScript("OnClick", function()
+                    onChange(checkbox, checkbox.checked and true or false)
+                end)
+            end
+            return checkbox
+        end,
+        PaintThemedCheckbox = function() end,
+        RegisterListener = function() end,
+    }
 
     function env.InstallGlobals()
         _G.GetLocale = function()

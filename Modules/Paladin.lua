@@ -817,7 +817,6 @@ function paladinModule.GetActionDescriptors(core)
         })
     end
 
-    local nextUnit = (groupScan and groupScan.nextUnit) or "player"
     local blessingOptions = {}
     for i = 1, #BLESSING_ORDER do
         local key = BLESSING_ORDER[i]
@@ -829,7 +828,8 @@ function paladinModule.GetActionDescriptors(core)
             shortLabel = def.short,
             spellID = known and known.spellID or nil,
             iconSpellID = def.iconSpellID,
-            unit = nextUnit,
+            unit = "target",
+            extraLine = L.TIP_PALADIN_BLESSING_TARGET,
             learned = known ~= nil,
             selected = (blessingKey == key),
         }
@@ -921,11 +921,9 @@ function paladinModule.GetActionDescriptors(core)
             partyStates = blessingState.partyStates,
             options = blessingOptions,
             onSelectOption = function(opt, didCast)
-                if cfg and opt.key and paladinModule.spells.blessings[opt.key] then
+                if not didCast and cfg and opt.key and paladinModule.spells.blessings[opt.key] then
                     cfg.preferredBlessing = opt.key
-                    if not didCast then
-                        core.Print(string.format(L.OPTION_SELECTED, opt.label))
-                    end
+                    core.Print(string.format(L.OPTION_SELECTED, opt.label))
                 end
             end,
             tooltipBuilder = function(_, tooltip)
