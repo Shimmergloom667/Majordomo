@@ -3,6 +3,34 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.13.0] - 2027-01-01
+
+### Neues Klassenmodul: Schurke (`Modules/Rogue.lua`)
+- **Getrennte Haupthand- & Nebenhand-Gifte (`poisonMH` / `poisonOH`):**
+  - Alle in WoW Forever `1.60.1` (`Build 71619`) live verifizierten klassischen Gifte (`Instant` I–VI, `Deadly` I–V, `Crippling` I–II, `Mind-numbing` I–III, `Wound` I–IV) plus Wetz-/Gewichtssteine für Raids.
+  - Laufzeit- **und** Aufladungs-Tracking (`chargesRemaining`, live auch im Kampf über `C_Item.GetWeaponEnchantInfo` & `C_PaperDollInfo.GetTemporaryEnchantmentInfo`), konfigurierbare Aufladungs-Warnschwelle (`/md charges`, Standard `15`), Smart-Auto-Paarung (MH *Instant* / OH *Deadly*), *Gifte mischen* (`2842`) im Rechtsklick-Menü und automatische Unterdrückung des doppelten Core-Waffenstein-Buttons (`Core/WeaponEnhancement.lua`, außer bei angelegter Angelrute).
+- **Verstohlenheit (`stealth`):**
+  - Live-Status (`IsStealthed()` / `GetShapeshiftForm()` + `UPDATE_STEALTH` in `Core/Init.lua`, 100 % `plain` im Kampf) mit echtem An-/Aus-Toggle-Makro (`/cast [nostealth]` / `/cancelaura [stealth]`) und nativem Cooldown-Sweep (optional ausblendbar).
+- **Schlossknacken (`picklock`) & Handelsfenster-Slot 7:**
+  - Erkennt über `C_TooltipInfo.GetBagItem` + globales `LOCKED` gezielt noch verschlossene Schließkassetten in den Taschen, knackt per Linksklick direkt die nächste Kiste und listet im Rechtsklick-Menü alle Kisten sowie *Falle entschärfen* (`1842`).
+  - Blendet am Handelsfenster automatisch einen 1-Klick-Button **„Knacken (Slot 7)“** ein, sobald ein Mitspieler etwas in *„Wird nicht gehandelt“* legt (`TradeRecipientItem7ItemButton`).
+- **Klassen-Reagenzien & Ready Check:** *Blitzstrahlpulver* (`5140`), *Blendungspulver* (`5530`), *Diebeswerkzeug* (`5060`) und aktive MH/OH-Gifte in `ReagentManager` & Einkaufsliste; Ready-Check-Prüfung mit Dedup-Keys.
+
+### Core-Erweiterungen: Wurfwaffen-Haltbarkeit, Makro-Buttons & Kleiderschrank-Presets
+- **Wurfwaffen (`Core/AmmoTracker.lua`, `Modules/Warrior.lua`):** Trackt Wurfwaffen (`Thrown`, `class=2/16`) über ihre Forever-Haltbarkeit (`GetInventoryItemDurability(18)`, z. B. `184/200`) inkl. Warn-/Kaputt-Status und Rechtsklick-Wechsel für Schurken und Krieger (ohne sie fälschlich als Kauf-Consumables in die Einkaufsliste aufzunehmen).
+- **Makro-Support (`Core/SecureButtons.lua`, `Core/UI.lua`, `Core/FlyoutMenu.lua`):** Neue Methode `SetMacroAction` für `actionType = "macro"` (inkl. `UpdateCooldown`-Sweep über `displaySpellID`).
+- **Kleiderschrank (`Core/Wardrobe.lua`):** 3 neue Rogue-Spec-Presets (*Meucheln*, *Kampf*, *Täuschung*).
+- **Tests & i18n:** Vollständige `enUS`/`deDE`-Lokalisierung in `Locale.lua` und neue Unit-Testsuite `tests/Rogue_test.lua`.
+
+## [0.12.2] - 2027-01-01
+
+### Bugfixes & Härtung: Kleiderschrank Zonen-Layer & Instanz-Übergänge (`Core/Wardrobe.lua`, `Locale.lua`)
+- **On-Use-Trinket-Schutz bei Zonen-Layern:** `protectOnUseTrinkets` greift nur noch für kurzfristige Transit-Layer (`Reiten` / `Schwimmen` / `Stadt`). Explizite Dungeon-/Zonen-Layer (z. B. *Argentumdämmerung* in Scholomance / Stratholme / Naxxramas) tauschen nun immer exakt den gewählten Schmuck-Slot (z. B. *Siegel der Dämmerung* auf Trinket 2, auch über einem On-Use-Trinket) und stellen beim Verlassen der Instanz das ursprüngliche Trinket wieder her.
+- **2-Phasen-Auto-Trigger & Portal-Reihenfolge:** Deaktiviert bei Zonen-/Instanzwechseln immer zuerst abgelaufene Layer (z. B. `Reiten` beim Ins-Portal-Reiten, inkl. `autoActivated`-Tracking über Ladebildschirme/`/reload` hinweg) und aktiviert erst danach neu passende Layer (`Argentumdämmerung`).
+- **Ladebildschirm-Schutz & Verifikation:** `0,8 s`-Delay nach `PLAYER_ENTERING_WORLD` / `ZONE_CHANGED_NEW_AREA`, `IsInventoryReady()`-Guard (verhindert fehlerhafte `EMPTY`-Undo-Einträge während Ladebildschirmen) sowie `0,35 s`-Post-Equip-Retry.
+- **Kein falsches „Bag is full“ & kein stilles `on`:** Beim Ablegen (`EMPTY`) wird jetzt über alle Spielertaschen (`0..NUM_BAG_SLOTS`) statt nur über Bag 0 (`PutItemInBackpack`) gesucht; Layer werden nicht mehr als aktiv markiert, wenn 0 Slots angelegt werden konnten.
+- **Tests:** 3 neue Regressionstests in `tests/Wardrobe_test.lua` (Scholomance-Portal auf Mount mit On-Use-Trinket, 2× On-Use beim Mounten, Ladebildschirm-Guard).
+
 ## [0.12.1] - 2027-01-01
 
 ### Bugfixes & CI-Stabilität (`Core/WardrobeUI.lua`, `Core/ShoppingList.lua`)

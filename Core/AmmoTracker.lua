@@ -49,6 +49,7 @@ AmmoTracker.CONST = {
     INVSLOT_RANGED = INVSLOT_RANGED,
     AMMO_SUBCLASS_ARROW = AMMO_SUBCLASS_ARROW,
     AMMO_SUBCLASS_BULLET = AMMO_SUBCLASS_BULLET,
+    WEAPON_SUBCLASS_THROWN = WEAPON_SUBCLASS_THROWN,
     MAX_AMMO_LIMIT = MAX_AMMO_LIMIT,
 }
 
@@ -235,6 +236,86 @@ function AmmoTracker.ScanBagAmmo(filterSubClass)
     end)
 
     return list
+end
+
+-- Scans bags for spare Thrown weapons (classID == 2, subClassID == 16).
+-- Empirically verified in WoW Forever 1.60.1 (Build 71619): Thrown weapons have maxStack=1
+-- and use durability (e.g. 184/200) rather than consumable stacks.
+function AmmoTracker.ScanBagThrown()
+    local byId = {}
+    local list = {}
+
+    if not (C_Container and type(C_Container.GetContainerNumSlots) == "function"
+        and type(C_Container.GetContainerItemInfo) == "function")
+    then
+        return list
+    end
+
+    local maxBag = NUM_BAG_SLOTS or 4
+    for bag = 0, maxBag do
+        local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        if okS and type(numSlots) == "number" and numSlots > 0 then
+            for slot = 1, numSlots do
+                local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                if okI and type(info) == "table" and type(info.itemID) == "number" then
+                    local cId, scId, iconID = GetItemClassInstant(info.itemID)
+                    if cId == 2 and scId == WEAPON_SUBCLASS_THROWN then
+                        local entry = byId[info.itemID]
+                        if not entry then
+                            local meta = ns.ReagentManager and ns.ReagentManager.GetItemMeta
+                                and ns.ReagentManager.GetItemMeta(info.itemID, nil, 1)
+                                or { name = tostring(info.itemID), iconID = iconID or 132324, stackSize = 1 }
+                            local reqLevel = 0
+                            if C_Item and type(C_Item.GetItemInfo) == "function" then
+                                local okReq, _, _, _, _, itemMinLevel = pcall(C_Item.GetItemInfo, info.itemID)
+                                if okReq and type(itemMinLevel) == "number" then
+                                    reqLevel = itemMinLevel
+                                end
+                            end
+                            entry = {
+                                itemID = info.itemID,
+                                subClassID = scId,
+                                name = meta.name,
+                                iconID = meta.iconID or iconID or 132324,
+                                reqLevel = reqLevel,
+                                count = 0,
+                            }
+                            byId[info.itemID] = entry
+                            list[#list + 1] = entry
+                        end
+                        entry.count = entry.count + (info.stackCount or 1)
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(list, function(a, b)
+        if a.reqLevel ~= b.reqLevel then
+            return a.reqLevel > b.reqLevel
+        end
+        return a.itemID > b.itemID
+    end)
+
+    return list
+end
+
+function AmmoTracker.EquipThrownItem(itemID)
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    if C_Item and type(C_Item.EquipItemByName) == "function" then
+        pcall(C_Item.EquipItemByName, itemID)
+        return true
+    elseif type(EquipItemByName) == "function" then
+        pcall(EquipItemByName, itemID)
+        return true
+    end
+    return false
 end
 
 local function PickDefaultAmmoForLevel(kind)
@@ -505,6 +586,58 @@ end
 function AmmoTracker.GetPrimaryStatus()
     local needs = AmmoTracker.DetectRangedNeeds()
     local kind = needs.primaryKind
+
+    if kind == "thrown" and type(needs.thrownItemID) == "number" and needs.thrownItemID > 0 then
+        local itemID = needs.thrownItemID
+        local meta = ns.ReagentManager and ns.ReagentManager.GetItemMeta
+            and ns.ReagentManager.GetItemMeta(itemID, nil, 1)
+            or { name = tostring(itemID), iconID = 132324, stackSize = 1 }
+        local curDur, maxDur = nil, nil
+        if type(GetInventoryItemDurability) == "function" then
+            local okD, cur, maxVal = pcall(GetInventoryItemDurability, INVSLOT_RANGED)
+            if okD and type(cur) == "number" and type(maxVal) == "number" and maxVal > 0
+                and not (ns.IsSecret and (ns.IsSecret(cur) or ns.IsSecret(maxVal)))
+            then
+                curDur = cur
+                maxDur = maxVal
+            end
+        end
+        local count = curDur or 1
+        local maxCount = maxDur or 0
+        local low = (maxCount > 0) and math.max(15, math.floor((maxCount * 0.20) + 0.5)) or 0
+        local st, bs = "ok", "normal"
+        local rdb = GetReagentsDB()
+        local visualEnabled = (not rdb) or (rdb.warnVisual ~= false)
+        if visualEnabled and maxCount > 0 then
+            if count <= 0 then
+                st = "empty"
+                bs = "alert"
+            elseif count <= low then
+                st = "low"
+                bs = "warn"
+            else
+                st = "ok"
+                bs = "ok"
+            end
+        end
+        return {
+            kind = "thrown",
+            isDurability = true,
+            subClassID = WEAPON_SUBCLASS_THROWN,
+            itemID = itemID,
+            name = meta.name,
+            iconID = meta.iconID or 132324,
+            stackSize = 1,
+            count = count,
+            maxCount = maxCount,
+            low = low,
+            state = st,
+            borderState = bs,
+            isManualPin = false,
+            isEquipped = true,
+        }
+    end
+
     if kind ~= "arrows" and kind ~= "bullets" then
         if needs.arrows then
             kind = "arrows"

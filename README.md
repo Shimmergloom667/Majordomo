@@ -2,7 +2,7 @@
 
 # Majordomo
 
-Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid**, **Shaman** und **Warrior**:
+Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retail-Client, Lua 5.1) mit Modulen für **Mage**, **Paladin**, **Druid**, **Shaman**, **Warrior** und **Rogue**:
 
 - Wasser & Brot beschwören (automatisch höchster gelernter Rang + Taschenbestand)
 - Eigenbuffs (Rüstung) & Gruppen-/Raidbuffs (Arkane Intelligenz / Arkane Brillanz für Manaklassen)
@@ -13,15 +13,16 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - Paladin: Für Gruppen- und Raidmitglieder wird ein Segen anhand von Klasse, Skillung und vorhandenen Segen vorgeschlagen; gewirkt wird per Klick.
 - **Druid:** Mal/Gabe der Wildnis (inkl. Beeren-/Dornwurz-Anzeige), Dornen mit wählbarem Zielmodus (`SELF` / `TANK` / `ALL` / `OFF`), Wiederbelebung (`Revive` / `Rebirth` inkl. Toten-Scan & Samen-Zähler) und `Teleport: Moonglade` (alle 34 IDs live in Build `1.60.1.71542` verifiziert).
 - **Shaman:** Totem-Set-Button (*Call of the Elements/Ancestors/Spirits* ab L20/30/40) + 4 Element-Slots im *Normal*-Stil mit bidirektionaler Blizzard-MultiCast-Synchronisation (`133–144`) und kampfsicheren Laufzeit-Timern (`UNIT_SPELLCAST_SUCCEEDED` + `GetTotemDuration`), *Totemic Recall* / *Totemic Call* (`437009`), Schilde (*Lightning* / *Water Shield* `408510`) mit farbcodiertem Aufladungs-Badge, Waffenverzauberungen (MH + Dual-Wield OH, kampfsicher über `C_Item.GetWeaponEnchantInfo`), *Ancestral Spirit* (Toten-Scan) sowie Reagenzien-Tracking (*Ankh*, *Shiny Fish Scales*, *Fish Oil* — alle IDs live in Build `1.60.1.71619` verifiziert).
-- **Warrior:** *Battle Shout* (R1–R7, kampfsicherer Cast-Timer + Gruppen-Eckpunkte, defensiv *Commanding Shout* falls gelernt), Haltungs- & Prot-Schild-Wächter (`Core/SpecInspector` + Live-Stance im Kampf + Ready-Check-Warnung) sowie Munitions-Button mit Schnellwechsel.
+- **Warrior:** *Battle Shout* (R1–R7, kampfsicherer Cast-Timer + Gruppen-Eckpunkte, defensiv *Commanding Shout* falls gelernt), Haltungs- & Prot-Schild-Wächter (`Core/SpecInspector` + Live-Stance im Kampf + Ready-Check-Warnung) sowie Munitions-/Wurfwaffen-Button mit Schnellwechsel.
+- **Rogue:** Getrennte **Haupthand- & Nebenhand-Gift-Buttons** (alle klassischen Gifte + Wetzsteine, Laufzeit- & Aufladungs-Tracking im und außerhalb des Kampfs, Warnung bei niedrigen Charges, *Gifte mischen* im Rechtsklick-Menü, unterdrückt den doppelten Core-Waffenstein-Button außer beim Angeln), **Verstohlenheit** (`IsStealthed`/`GetShapeshiftForm`, kampfsicher), **Schlossknacken** inkl. Erkennung noch verschlossener Schließkassetten in den Taschen (`C_TooltipInfo.GetBagItem`, 1-Klick-Knacken) & 1-Klick-Button im Handelsfenster (Slot 7 *„Wird nicht gehandelt“*), **Wurfwaffen-Haltbarkeit** / Pfeile & Kugeln sowie Klassen-Reagenzien (*Blitzstrahlpulver*, *Blendungspulver*, *Diebeswerkzeug*, aktive Gifte — alle IDs live in Build `1.60.1.71619` verifiziert).
 - **Vorräte, Einkaufsliste, Bank-Butler & klassenübergreifende Leisten-Buttons:**
   - Togglebare Core-Buttons für alle Klassen: **Waffensteine / Zauber- & Manaöle / Angelköder** (`Core/WeaponEnhancement.lua`), **Buff Food** (`Core/BuffFood.lua`) und **Lager & Proviant** (`Core/CampConsumables.lua`: Forever-Campfire-Kits, Elixiere, Fläschchen, Schriftrollen).
-  - **Smart-Munition & Köcher (`Core/AmmoTracker.lua`):** Automatische Pfeil-/Kugel-Erkennung für Krieger, Schurken & Jäger (inkl. Zwei-Waffen-Modus & Köcher-/Beutel-Platzlogik bis `4000`).
+  - **Smart-Munition, Wurfwaffen & Köcher (`Core/AmmoTracker.lua`):** Automatische Pfeil-/Kugel-Erkennung für Krieger, Schurken & Jäger (inkl. Zwei-Waffen-Modus & Köcher-/Beutel-Platzlogik bis `4000`) sowie Haltbarkeits-Tracking & Schnellwechsel für Wurfwaffen (`Thrown`, Slot 18).
   - **3-Tab-Einkaufsliste (`/md list`, `Core/ShoppingList.lua`):** *Vorräte* (Dauerbevorratung), *Einkauf* (Einmal-Liste ohne Warn-Toasts) und *Crafting* (direkt ans Berufe-Fenster `ProfessionsFrame` angedockt mit `+ Liste`, Material-Aggregation über Taschen, Bank & Twinks). Drag-&-Drop, Shift-Klick-Itemlink/Item-ID, **Auctionator-API-Integration** (gecachte Preise & NPC-Preise überall + 1-Klick *An Auctionator*), natives AH-Andocken (`C_AuctionHouse.SearchForItemKeys`, Mengen-Vorbelegung, *In Post*-Tracking & Briefkasten-Sync) sowie tab-sensitiver 1-Klick-Bank-Abruf (`C_Bank`).
 - **Kleiderschrank / Wardrobe (`/md wardrobe`, `Core/Wardrobe.lua`, `Core/WardrobeUI.lua`):**
   - **Hybrid aus nativen Blizzard-Sets (`C_EquipmentSet`) und Situations-Layern mit Undo-Stack:** 1-Klick-Wechsel über die Leiste oder das andockbare, skalierbare Charakterfenster-Panel; Situations-Layer (Reiten, Schwimmen mit Debounce, Stadt, Zonen/Instanzen inkl. Argentumdämmerung) stellen beim Deaktivieren exakt die vorherigen Slots wieder her (inkl. Schild-Restore nach 2H-Waffen & On-Use-Trinket-Schutz).
   - **Dual-Spec-Kopplung & Ready-Check-Wächter:** Basis-Sets lassen sich an `Spec 1` / `Spec 2` oder Talentbäume koppeln (optionales automatisches Umziehen beim Spec-Wechsel + Ready-Check-Warnung bei aktivem Layer oder falschem Set) und wechseln beim Bogen-/Gewehr-Wechsel automatisch die passende Munition mit.
-  - **Smart-Assistent, Stat-Gewichte & Bank-Butler:** Empirische Live-Rating-Bewertung (`GetCombatRatingBonusForCombatRatingValue`), 16 anpassbare Spec-Presets + Pawn-String-Import, visuelle Slot-Auswahl am Charakterbild, 1-Klick-Einlagern/Zurückholen in/aus der Bank sowie `Majordomo: <Set>`-Hinweise im Item-Tooltip.
+  - **Smart-Assistent, Stat-Gewichte & Bank-Butler:** Empirische Live-Rating-Bewertung (`GetCombatRatingBonusForCombatRatingValue`), 19 anpassbare Spec-Presets (inkl. Rogue) + Pawn-String-Import, visuelle Slot-Auswahl am Charakterbild, 1-Klick-Einlagern/Zurückholen in/aus der Bank sowie `Majordomo: <Set>`-Hinweise im Item-Tooltip.
 - Flexibles UI: Skalierbares Vollfenster (`70–150 %`) und pixelgenau skalierbare Mini-Leiste (`24–64 px` Icons, Abstand & Außenrand konfigurierbar, horizontal/vertikal/mehrreihig, getrennte Positionsspeicherung für Vollfenster & Mini-Leiste, Drag-Griff & Alt+Drag), Einstellungsfenster mit Sidebar & Live-Vorschau, 7-Schritte-Onboarding-Tour (`/md setup`), Minimap-Button (Sammler-, LDB-/LibDBIcon- & Addon-Compartment-kompatibel) oder komplett ausblendbar (`/md`)
 
 ## Slash-Befehle
@@ -46,6 +47,7 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `/md oil` | `/md stone` | `/md food` | `/md camp` – Core-Buttons für Waffensteine/-Öle, Buff Food bzw. Lager & Proviant umschalten
 - `/md repair [auto]` – Haltbarkeit anzeigen oder Auto-Reparatur beim Händler umschalten
 - `/md shout battle|commanding` | `/md stance auto|def|battle|zerk|off` – Krieger-Ruf bzw. Haltungs-Prüfung konfigurieren (Warrior)
+- `/md poison mh|oh auto|<itemID>` | `/md charges <0-100>` – Haupt-/Nebenhand-Gift wählen bzw. Aufladungs-Warnschwelle setzen (Rogue)
 - `/md armor` – Bevorzugte Magier-Rüstung wechseln (Mage)
 - `/md fury` – Zorn-der-Gerechtigkeit-Hinweis umschalten (Paladin)
 - `/md oath target|auto` – Gruppenmitglied für Oath of Light auswählen oder automatische Tankauswahl wiederherstellen (Paladin)
@@ -83,7 +85,8 @@ Modulare Housekeeping-Suite für WoW Forever (`Interface: 16001`, Midnight-Retai
 - `Modules/Paladin.lua` – Auren, Segen und Zorn der Gerechtigkeit; priorisierte Segen für Gruppen und Raids
 - `Modules/Druid.lua` – Mal/Gabe der Wildnis, Dornen (Zielmodi), Wiederbelebung (`Revive`/`Rebirth` + Samen) und Teleport: Mondlichtung
 - `Modules/Shaman.lua` – Totem-Sets & 4 Element-Slots (MultiCast-Sync + In-Combat-Timer), Totemic Recall/Call, Schilde (Aufladungen), Waffenverzauberungen (MH/OH), Geist der Ahnen & Reagenzien
-- `Modules/Warrior.lua` – Battle/Commanding Shout (In-Combat-Timer + Gruppen-Eckpunkte), Haltungs- & Prot-Schild-Wächter, Munitions-Button
+- `Modules/Warrior.lua` – Battle/Commanding Shout (In-Combat-Timer + Gruppen-Eckpunkte), Haltungs- & Prot-Schild-Wächter, Munitions-/Wurfwaffen-Button
+- `Modules/Rogue.lua` – MH/OH-Gifte inkl. Aufladungen, Verstohlenheit, Schlossknacken (Taschen-Kisten & Trade Slot 7), Munition/Wurfwaffen, Reagenzien & Diebeswerkzeug
 
 Für unklare Rollen/Spezialisierungen kann der Paladin das Ziel auswählen und z. B.
 `/md blessing target enhancement` setzen. Zulässige Werte sind `tank`, `damage`,

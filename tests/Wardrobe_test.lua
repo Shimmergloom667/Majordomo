@@ -506,4 +506,56 @@ assert(propDW.slots[16] and propDW.slots[16].itemID == 279259
     and propDW.slots[16].wornSlot == 17 and propDW.slots[16].equippedItemID == 11684,
     "OH->MH weapon proposal must report wornSlot=17 and equippedItemID=11684")
 
+-- 20. Scholomance portal scenario: Mounted Riding (slot 13) + Zone Argent Dawn (slot 14) with On-Use trinket on slot 14!
+-- Phase 1 must deactivate Riding FIRST (restoring slot 13), Phase 2 must equip Seal of the Dawn in chosen slot 14
+-- despite protectOnUseTrinkets=true (Zone layers always honor their configured slot!).
+onUseItems[1490] = "Guarded"
+worn[13] = 276743 -- Passive trinket
+worn[14] = 1490   -- On-Use trinket ("Guarded")
+playerBags[0].items[2] = { itemID = 11122, hyperlink = links[11122], stackCount = 1 } -- Carrot on a Stick
+playerBags[0].items[4] = { itemID = 13209, hyperlink = links[13209], stackCount = 1 } -- Seal of the Dawn
+env.ns.db.wardrobe.protectOnUseTrinkets = true
+
+mounted = true
+inInstance = false
+curInstName, curInstType, curInstID = "", "none", 0
+env.ns.Wardrobe.EvaluateAutoTriggers()
+assert(env.ns.Wardrobe.IsLayerActive(rideLayerId) == true and worn[13] == 11122, "Riding active before entering portal")
+
+-- Enter Scholomance (instance 289) while dismounted by portal
+mounted = false
+inInstance = true
+curInstName, curInstType, curInstID = "Scholomance", "party", 289
+env.ns.Wardrobe.EvaluateAutoTriggers()
+assert(env.ns.Wardrobe.IsLayerActive(rideLayerId) == false, "Riding must auto-deactivate in Phase 1 on instance entry")
+assert(worn[13] == 276743, "Slot 13 must be restored to passive trinket 276743")
+assert(env.ns.Wardrobe.IsLayerActive(adLayerId) == true, "Argent Dawn zone layer must activate in Scholomance")
+assert(worn[14] == 13209, "Argent Dawn zone layer must equip Seal of the Dawn in chosen slot 14 even over On-Use 1490")
+
+-- Leave Scholomance -> restores On-Use trinket 1490 to slot 14!
+inInstance = false
+curInstName, curInstType, curInstID = "", "none", 0
+env.ns.Wardrobe.EvaluateAutoTriggers()
+assert(env.ns.Wardrobe.IsLayerActive(adLayerId) == false and worn[14] == 1490,
+    "Leaving Scholomance must restore On-Use trinket 1490 to slot 14")
+
+-- 21. Both trinkets On-Use on transient mount layer -> must NOT silently mark Riding as active!
+worn[13] = 40001 -- On-Use
+worn[14] = 40002 -- On-Use
+mounted = true
+env.ns.Wardrobe.EvaluateAutoTriggers()
+assert(env.ns.Wardrobe.IsLayerActive(rideLayerId) == false,
+    "Riding layer must NOT become active when all slots are skipped by On-Use trinket protection")
+mounted = false
+
+-- 22. Loading-screen guard: if all worn slots temporarily read nil, EvaluateAutoTriggers must skip without saving EMPTY!
+local savedWorn = {}
+for k, v in pairs(worn) do savedWorn[k] = v; worn[k] = nil end
+inInstance = true
+curInstName, curInstType, curInstID = "Scholomance", "party", 289
+env.ns.Wardrobe.EvaluateAutoTriggers()
+assert(env.ns.Wardrobe.IsLayerActive(adLayerId) == false,
+    "Must NOT activate zone layer while inventory slots are still unpopulated during loading screen")
+for k, v in pairs(savedWorn) do worn[k] = v end
+
 print("Wardrobe & WardrobeUI tests passed")

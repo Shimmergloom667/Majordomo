@@ -320,6 +320,31 @@ Wardrobe.SPEC_PRESETS = {
             hastePct = 12.8, spellCritPct = 9.8,
         },
     },
+    -- Rogue (Level 60 Forever baseline; editable & Pawn-importable in Weights Editor)
+    rogue_assassination = {
+        id = "rogue_assassination", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_ASSA",
+        icon = 132292, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.48, agi = 1.0, sta = 0.1, ap = 0.48, dps = 7.2, arp = 0.16, armor = 0.005,
+            hitPct = 15.0, critPct = 14.5, hastePct = 11.0, expPct = 14.5,
+        },
+    },
+    rogue_combat = {
+        id = "rogue_combat", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_COMB",
+        icon = 132090, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.5, agi = 1.0, sta = 0.1, ap = 0.48, dps = 8.0, arp = 0.22, armor = 0.005,
+            hitPct = 14.5, critPct = 13.5, hastePct = 10.5, expPct = 15.0,
+        },
+    },
+    rogue_subtlety = {
+        id = "rogue_subtlety", class = "ROGUE", labelKey = "WARDROBE_SPEC_ROG_SUB",
+        icon = 132320, weaponMode = "dual_or_2h", ohDpsFactor = 0.5,
+        weights = {
+            str = 0.48, agi = 1.0, sta = 0.1, ap = 0.46, dps = 7.6, arp = 0.2, armor = 0.005,
+            hitPct = 13.8, critPct = 14.2, hastePct = 9.8, expPct = 14.0,
+        },
+    },
 }
 
 local CLASS_SPEC_ORDER = {
@@ -328,6 +353,7 @@ local CLASS_SPEC_ORDER = {
     PALADIN = { "paladin_holy", "paladin_prot", "paladin_ret" },
     SHAMAN  = { "shaman_elem", "shaman_enh", "shaman_resto" },
     DRUID   = { "druid_feral_tank", "druid_feral_dps", "druid_balance", "druid_resto" },
+    ROGUE   = { "rogue_assassination", "rogue_combat", "rogue_subtlety" },
 }
 
 -- Backward-compatible aliases so generic criterion keys still resolve cleanly.
@@ -427,6 +453,7 @@ local function GetCharDB()
             layers = {},
             layerOrder = {},
             activeLayers = {},
+            autoActivated = {},
             savedSlots = {},
             appliedSlots = {},
             lastBaseSetID = nil,
@@ -437,6 +464,7 @@ local function GetCharDB()
     if type(cdb.layers) ~= "table" then cdb.layers = {} end
     if type(cdb.layerOrder) ~= "table" then cdb.layerOrder = {} end
     if type(cdb.activeLayers) ~= "table" then cdb.activeLayers = {} end
+    if type(cdb.autoActivated) ~= "table" then cdb.autoActivated = {} end
     if type(cdb.savedSlots) ~= "table" then cdb.savedSlots = {} end
     if type(cdb.appliedSlots) ~= "table" then cdb.appliedSlots = {} end
     return cdb
@@ -702,13 +730,46 @@ end
 -- Equipping Base Sets & Combat Queue
 -- =============================================================================
 
+local function FindFreeSlotInBags(bagList)
+    if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then
+        return nil, nil
+    end
+    for i = 1, #bagList do
+        local bag = bagList[i]
+        local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        local okF, freeSlots, bagType = pcall(C_Container.GetContainerNumFreeSlots or function() return 1, 0 end, bag)
+        if okS and type(numSlots) == "number" and numSlots > 0 and okF and (freeSlots or 0) > 0
+            and (bagType == nil or bagType == 0)
+        then
+            for slot = 1, numSlots do
+                local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                if okI and info == nil then
+                    return bag, slot
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+
 local function EquipSingleSlotItem(slot, itemID)
     if itemID == EMPTY_TOKEN then
-        if type(PickupInventoryItem) == "function" and type(PutItemInBackpack) == "function" then
+        if type(PickupInventoryItem) == "function" then
             if type(ClearCursor) == "function" then pcall(ClearCursor) end
-            pcall(PickupInventoryItem, slot)
-            pcall(PutItemInBackpack)
-            return true
+            local playerBags = {}
+            for b = 0, (NUM_BAG_SLOTS or 4) do
+                playerBags[#playerBags + 1] = b
+            end
+            local freeBag, freeSlot = FindFreeSlotInBags(playerBags)
+            if freeBag ~= nil and freeSlot ~= nil and C_Container and type(C_Container.PickupContainerItem) == "function" then
+                pcall(PickupInventoryItem, slot)
+                pcall(C_Container.PickupContainerItem, freeBag, freeSlot)
+                return true
+            elseif type(PutItemInBackpack) == "function" then
+                pcall(PickupInventoryItem, slot)
+                pcall(PutItemInBackpack)
+                return true
+            end
         end
         return false
     end
@@ -838,6 +899,7 @@ function Wardrobe.EquipBaseSet(setID)
     local cdb = GetCharDB()
     if cdb then
         cdb.activeLayers = {}
+        cdb.autoActivated = {}
         cdb.savedSlots = {}
         cdb.appliedSlots = {}
         cdb.lastBaseSetID = setID
@@ -1149,11 +1211,13 @@ function Wardrobe.ActivateLayer(layerId, isAuto)
         return true
     end
 
-    local protectOnUse = isAuto and wdb and (wdb.protectOnUseTrinkets ~= false)
+    -- On-Use trinket protection guards transient auto-layers (mount/swim/city) against 30s equip CDs.
+    -- Explicit dungeon/zone layers (e.g. Argent Dawn in Scholomance/Stratholme) always honor their chosen slot.
+    local protectOnUse = isAuto and (layer.trigger ~= "zone") and wdb and (wdb.protectOnUseTrinkets ~= false)
     local rawSlots = layer.slots or {}
     local effectiveSlots = {}
 
-    -- Resolve effective slot targets (with optional On-Use trinket protection on automatic swaps).
+    -- Resolve effective slot targets (with optional On-Use trinket protection on transient auto-swaps).
     for slot, desired in pairs(rawSlots) do
         local targetSlot = slot
         local skip = false
@@ -1178,10 +1242,16 @@ function Wardrobe.ActivateLayer(layerId, isAuto)
         end
     end
 
+    -- Never silently mark a layer as active if zero slots can be applied (e.g. all slots skipped by protection).
+    if next(effectiveSlots) == nil then
+        return false
+    end
+
     -- Snapshot previous worn items only for slots not already saved in the undo stack.
     -- If equipping a 2H weapon (e.g. Fishing Pole / Hydrocane) in slot 16, also snapshot slot 17 (Shield/OH)
     -- so DeactivateLayer restores BOTH mainhand and shield/offhand!
     local applied = {}
+    local appliedCount = 0
     if effectiveSlots[16] ~= nil and effectiveSlots[17] == nil and IsTwoHandItem(effectiveSlots[16]) then
         local curOH = (type(GetInventoryItemID) == "function") and GetInventoryItemID("player", 17) or nil
         if curOH then
@@ -1197,17 +1267,53 @@ function Wardrobe.ActivateLayer(layerId, isAuto)
         local slot = ALL_EQUIP_SLOTS[i]
         local desired = effectiveSlots[slot]
         if desired ~= nil then
-            if cdb.savedSlots[slot] == nil then
-                local cur = (type(GetInventoryItemID) == "function") and GetInventoryItemID("player", slot) or nil
-                cdb.savedSlots[slot] = cur or EMPTY_TOKEN
+            local prevItem = (type(GetInventoryItemID) == "function") and GetInventoryItemID("player", slot) or nil
+            if EquipSingleSlotItem(slot, desired) then
+                if cdb.savedSlots[slot] == nil then
+                    cdb.savedSlots[slot] = prevItem or EMPTY_TOKEN
+                end
+                applied[slot] = desired
+                appliedCount = appliedCount + 1
             end
-            EquipSingleSlotItem(slot, desired)
-            applied[slot] = desired
         end
     end
 
+    if appliedCount == 0 then
+        return false
+    end
+
     cdb.appliedSlots[layerId] = applied
+    cdb.autoActivated[layerId] = isAuto and true or nil
     cdb.activeLayers[#cdb.activeLayers + 1] = layerId
+
+    -- Post-equip verification retry (guards against transient server drops right after instance portals).
+    if C_Timer and type(C_Timer.After) == "function" then
+        local checkLayerId = layerId
+        C_Timer.After(0.35, function()
+            if ns.IsInCombat and ns.IsInCombat() then
+                return
+            end
+            if not Wardrobe.IsLayerActive(checkLayerId) then
+                return
+            end
+            local curCdb = GetCharDB()
+            local curApplied = curCdb and curCdb.appliedSlots and curCdb.appliedSlots[checkLayerId]
+            if type(curApplied) ~= "table" then
+                return
+            end
+            for sIdx = 1, #ALL_EQUIP_SLOTS do
+                local s = ALL_EQUIP_SLOTS[sIdx]
+                local want = curApplied[s]
+                if type(want) == "number" and want > 0 then
+                    local curId = (type(GetInventoryItemID) == "function") and GetInventoryItemID("player", s) or nil
+                    if curId ~= want then
+                        EquipSingleSlotItem(s, want)
+                    end
+                end
+            end
+        end)
+    end
+
     NotifyChanged("WARDROBE_LAYER_ON")
     return true
 end
@@ -1235,6 +1341,7 @@ function Wardrobe.DeactivateLayer(layerId)
 
     local touched = cdb.appliedSlots[layerId] or layer.slots or {}
     cdb.appliedSlots[layerId] = nil
+    cdb.autoActivated[layerId] = nil
 
     -- Restore in ascending slot order (1..19) so slot 16 (1H weapon) is always equipped BEFORE slot 17 (Shield/OH).
     for sIdx = 1, #ALL_EQUIP_SLOTS do
@@ -1263,6 +1370,7 @@ function Wardrobe.DeactivateLayer(layerId)
     if #cdb.activeLayers == 0 then
         cdb.savedSlots = {}
         cdb.appliedSlots = {}
+        cdb.autoActivated = {}
     end
     NotifyChanged("WARDROBE_LAYER_OFF")
     return true
@@ -2216,6 +2324,18 @@ end
 -- Context Auto-Triggers (Mount / Swim / City / Dual-Spec — NO Stance Swaps!)
 -- =============================================================================
 
+local function IsInventoryReady()
+    if type(GetInventoryItemID) ~= "function" then
+        return true
+    end
+    for i = 1, #COMBAT_EQUIP_SLOTS do
+        if GetInventoryItemID("player", COMBAT_EQUIP_SLOTS[i]) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
 function Wardrobe.EvaluateAutoTriggers()
     local wdb = GetDB()
     if not (wdb and wdb.autoEnabled and (not wdb.frozen)) then
@@ -2224,6 +2344,14 @@ function Wardrobe.EvaluateAutoTriggers()
     if ns.IsInCombat and ns.IsInCombat() then
         return
     end
+    -- Skip during loading-screen frames where inventory slots are not populated yet
+    -- (prevents saving bogus EMPTY_TOKEN undo entries and dropped swaps on instance entry).
+    if not IsInventoryReady() then
+        return
+    end
+
+    local cdb = GetCharDB()
+    local autoMap = (cdb and cdb.autoActivated) or {}
 
     local inInstance = false
     if type(IsInInstance) == "function" then
@@ -2250,42 +2378,62 @@ function Wardrobe.EvaluateAutoTriggers()
         and (mounted or (not allowWorldLayers) or (swimLeftAt ~= nil and (now - swimLeftAt) >= SWIM_RESTORE_DELAY))
 
     local layers = Wardrobe.GetLayers()
+    local zoneMatched = {}
+    for i = 1, #layers do
+        if layers[i].trigger == "zone" then
+            zoneMatched[layers[i].id] = Wardrobe.IsZoneListMatched(layers[i].zones)
+        end
+    end
+
+    -- Phase 1: Deactivate expired layers FIRST (e.g. dismounting Riding on instance entry before activating Argent Dawn).
     local anySwimDeactivated = false
     for i = 1, #layers do
         local l = layers[i]
-        if l.trigger == "mount" then
-            if allowWorldLayers and mounted and (not l.active) then
-                Wardrobe.ActivateLayer(l.id, true)
-            elseif ((not mounted) or (not allowWorldLayers)) and l.active and lastMountState then
-                Wardrobe.DeactivateLayer(l.id)
+        if l.active then
+            local wasAuto = autoMap[l.id] and true or false
+            if l.trigger == "mount" then
+                if ((not mounted) or (not allowWorldLayers)) and (lastMountState or wasAuto or (not allowWorldLayers)) then
+                    Wardrobe.DeactivateLayer(l.id)
+                end
+            elseif l.trigger == "swim" then
+                if swimDeactivateReady and (lastSwimState or swimLeftAt ~= nil or wasAuto or (not allowWorldLayers)) then
+                    Wardrobe.DeactivateLayer(l.id)
+                    anySwimDeactivated = true
+                end
+            elseif l.trigger == "city" then
+                if ((not inCity) or (not allowWorldLayers)) and (lastCityState or wasAuto or (not allowWorldLayers)) then
+                    Wardrobe.DeactivateLayer(l.id)
+                end
+            elseif l.trigger == "zone" then
+                if (not zoneMatched[l.id]) and (lastZoneMatchByLayer[l.id] or wasAuto) then
+                    Wardrobe.DeactivateLayer(l.id)
+                end
             end
-        elseif l.trigger == "swim" then
-            if allowWorldLayers and swimming and (not mounted) and (not l.active) then
-                Wardrobe.ActivateLayer(l.id, true)
-            elseif swimDeactivateReady and l.active then
-                Wardrobe.DeactivateLayer(l.id)
-                anySwimDeactivated = true
-            end
-        elseif l.trigger == "city" then
-            if allowWorldLayers and inCity and (not mounted) and (not l.active) then
-                Wardrobe.ActivateLayer(l.id, true)
-            elseif ((not inCity) or (not allowWorldLayers)) and l.active and lastCityState then
-                Wardrobe.DeactivateLayer(l.id)
-            end
-        elseif l.trigger == "zone" then
-            -- Targeted dungeon/zone layers intentionally ignore disableAutoInInstance so e.g. Argent Dawn
-            -- activates inside Stratholme/Scholomance and restores previous gear on exit!
-            local matched = Wardrobe.IsZoneListMatched(l.zones)
-            if matched and (not l.active) then
-                Wardrobe.ActivateLayer(l.id, true)
-            elseif (not matched) and l.active and lastZoneMatchByLayer[l.id] then
-                Wardrobe.DeactivateLayer(l.id)
-            end
-            lastZoneMatchByLayer[l.id] = matched
         end
     end
     if anySwimDeactivated then
         swimLeftAt = nil
+    end
+
+    -- Phase 2: Activate newly matched layers AFTER old slots have been cleanly restored.
+    for i = 1, #layers do
+        local l = layers[i]
+        if not l.active then
+            if l.trigger == "mount" and allowWorldLayers and mounted then
+                Wardrobe.ActivateLayer(l.id, true)
+            elseif l.trigger == "swim" and allowWorldLayers and swimming and (not mounted) then
+                Wardrobe.ActivateLayer(l.id, true)
+            elseif l.trigger == "city" and allowWorldLayers and inCity and (not mounted) then
+                Wardrobe.ActivateLayer(l.id, true)
+            elseif l.trigger == "zone" and zoneMatched[l.id] then
+                -- Targeted dungeon/zone layers intentionally ignore disableAutoInInstance so e.g. Argent Dawn
+                -- activates inside Stratholme/Scholomance and restores previous gear on exit!
+                Wardrobe.ActivateLayer(l.id, true)
+            end
+        end
+        if l.trigger == "zone" then
+            lastZoneMatchByLayer[l.id] = zoneMatched[l.id]
+        end
     end
 
     lastMountState = mounted
@@ -2326,28 +2474,6 @@ end
 -- =============================================================================
 -- Bank Butler (Withdraw a Set / Deposit Unused Sets Safely)
 -- =============================================================================
-
-local function FindFreeSlotInBags(bagList)
-    if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then
-        return nil, nil
-    end
-    for i = 1, #bagList do
-        local bag = bagList[i]
-        local okS, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
-        local okF, freeSlots, bagType = pcall(C_Container.GetContainerNumFreeSlots or function() return 1, 0 end, bag)
-        if okS and type(numSlots) == "number" and numSlots > 0 and okF and (freeSlots or 0) > 0
-            and (bagType == nil or bagType == 0)
-        then
-            for slot = 1, numSlots do
-                local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
-                if okI and info == nil then
-                    return bag, slot
-                end
-            end
-        end
-    end
-    return nil, nil
-end
 
 local function RunBankMoveOps(ops, doneMsgFmt)
     if activeBankJob or #ops == 0 then
@@ -2668,9 +2794,16 @@ function Wardrobe.Init()
             or (event == "PLAYER_EQUIPMENT_CHANGED" and arg1 == 18)
         then
             ScheduleAmmoSync(event)
-        elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_UPDATE_RESTING"
-            or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD"
-        then
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+            -- Delay briefly after loading screens / instance portals so inventory & bags settle before swapping.
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0.8, function()
+                    Wardrobe.EvaluateAutoTriggers()
+                end)
+            else
+                Wardrobe.EvaluateAutoTriggers()
+            end
+        elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_UPDATE_RESTING" then
             Wardrobe.EvaluateAutoTriggers()
         else
             NotifyChanged(event)

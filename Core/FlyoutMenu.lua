@@ -601,14 +601,17 @@ function FlyoutMenu.Toggle(anchorButton, hostFrame, menuKey, title, options, onS
             btn:SetSize(btnSize, btnSize)
         end
         local isSelectOnly = (opt.selectOnly == true)
-        local isItemAction = (not isSelectOnly) and (opt.itemID ~= nil)
-        local isLearned = (opt.learned ~= false) and ((opt.spellID ~= nil) or isItemAction)
+        local isMacroAction = (not isSelectOnly) and (type(opt.macrotext) == "string" and opt.macrotext ~= "")
+        local isItemAction = (not isSelectOnly) and (not isMacroAction) and (opt.itemID ~= nil)
+        local isLearned = (opt.learned ~= false) and ((opt.spellID ~= nil) or isItemAction or isMacroAction)
         local isActionable = isLearned or isSelectOnly
-        if isItemAction and btn.SetItemAction then
+        if isMacroAction and btn.SetMacroAction then
+            btn:SetMacroAction(opt.macrotext, opt.iconTexture, opt.iconSpellID, opt.itemID)
+        elseif isItemAction and btn.SetItemAction then
             btn:SetItemAction(opt.itemID, opt.targetSlot, opt.iconTexture)
         else
             btn:SetSpellAction(
-                (isLearned and not isItemAction) and opt.spellID or nil,
+                (isLearned and not isItemAction and not isMacroAction) and opt.spellID or nil,
                 opt.unit,
                 opt.iconSpellID or opt.spellID,
                 opt.iconTexture

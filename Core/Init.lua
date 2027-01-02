@@ -999,6 +999,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         self:RegisterEvent("UNIT_INVENTORY_CHANGED")
         self:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+        self:RegisterEvent("UPDATE_STEALTH")
         self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
         self:RegisterEvent("READY_CHECK")
@@ -1102,7 +1103,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
                 ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
             end
         end
-    elseif event == "UPDATE_SHAPESHIFT_FORM" then
+    elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_STEALTH" then
         if ns.IsInCombat() then
             if ns.activeModule and type(ns.activeModule.OnCombatStateChange) == "function" then
                 if ns.activeModule.OnCombatStateChange(ns, event) and ns.UI and ns.UI.Refresh then
@@ -1110,7 +1111,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
                 end
             end
         else
-            ns.RequestRefresh("UPDATE_SHAPESHIFT_FORM")
+            ns.RequestRefresh(event)
         end
     elseif event == "UPDATE_INVENTORY_DURABILITY" then
         if not ns.IsInCombat() then

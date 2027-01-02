@@ -349,7 +349,8 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         if not cdFrame then
             return
         end
-        if not enabled or not self.currentSpellID then
+        local cdSpellID = self.currentSpellID or (self.trackCooldown and self.displaySpellID or nil)
+        if not enabled or not cdSpellID then
             if cdFrame.Clear then
                 cdFrame:Clear()
             end
@@ -358,7 +359,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         if not (C_Spell and type(C_Spell.GetSpellCooldown) == "function") then
             return
         end
-        local ok, info = pcall(C_Spell.GetSpellCooldown, self.currentSpellID)
+        local ok, info = pcall(C_Spell.GetSpellCooldown, cdSpellID)
         if not ok or type(info) ~= "table" or (ns.IsSecret and ns.IsSecret(info)) then
             return
         end
@@ -449,6 +450,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         if not ns.IsInCombat() then
             self:SetAttribute("item1", nil)
             self:SetAttribute("target-slot1", nil)
+            self:SetAttribute("macrotext1", nil)
             if spellID then
                 self:SetAttribute("type1", "spell")
                 self:SetAttribute("spell1", spellID)
@@ -484,6 +486,7 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
         if not ns.IsInCombat() then
             self:SetAttribute("spell1", nil)
             self:SetAttribute("unit1", nil)
+            self:SetAttribute("macrotext1", nil)
             if itemID then
                 self:SetAttribute("type1", "item")
                 self:SetAttribute("item1", "item:" .. tostring(itemID))
@@ -492,6 +495,44 @@ function SecureButtons.CreateActionButton(parent, globalName, size)
                 self:SetAttribute("type1", nil)
                 self:SetAttribute("item1", nil)
                 self:SetAttribute("target-slot1", nil)
+            end
+            self:SetAttribute("type2", nil)
+            self:SetAttribute("alt-type1", "none")
+        else
+            ns.pendingCombatRefresh = true
+        end
+    end
+
+    -- Configures a SecureActionButton to execute a macrotext (e.g. Pick Lock on a bag slot).
+    function btn:SetMacroAction(macrotext, iconTextureOverride, iconSpellID, displayItemID)
+        self.currentSpellID = nil
+        self.displaySpellID = iconSpellID
+        self.currentItemID = displayItemID
+        local tex = iconTextureOverride
+        if (not tex) and iconSpellID and ns.SpellUtil and ns.SpellUtil.GetSpellMeta then
+            local meta = ns.SpellUtil.GetSpellMeta(iconSpellID)
+            tex = meta and meta.iconID
+        end
+        if (not tex) and displayItemID and C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+            local ok, _, _, _, _, instIcon = pcall(C_Item.GetItemInfoInstant, displayItemID)
+            if ok and instIcon then
+                tex = instIcon
+            end
+        end
+        self.icon:SetTexture(tex or 134400)
+        self.icon:SetDesaturated((type(macrotext) ~= "string") or (macrotext == ""))
+
+        if not ns.IsInCombat() then
+            self:SetAttribute("spell1", nil)
+            self:SetAttribute("unit1", nil)
+            self:SetAttribute("item1", nil)
+            self:SetAttribute("target-slot1", nil)
+            if type(macrotext) == "string" and macrotext ~= "" then
+                self:SetAttribute("type1", "macro")
+                self:SetAttribute("macrotext1", macrotext)
+            else
+                self:SetAttribute("type1", nil)
+                self:SetAttribute("macrotext1", nil)
             end
             self:SetAttribute("type2", nil)
             self:SetAttribute("alt-type1", "none")
