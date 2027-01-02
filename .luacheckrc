@@ -10,6 +10,7 @@ read_globals = {
     -- C_* namespaces
     "C_AddOns",
     "C_AuctionHouse",
+    "C_AuraContainerUtil",
     "C_Bank",
     "C_ChatInfo",
     "C_ClassTalents",

@@ -47,6 +47,22 @@ local DEBUFF_BORDER_COLORS = {
     Dispellable = { 1.00, 0.42, 0.42, 1.00 },
 }
 
+local DEBUFF_FILL_RGB = {
+    Poison = { r = 0.16, g = 0.72, b = 0.26 },
+    Disease = { r = 0.80, g = 0.58, b = 0.14 },
+    Curse = { r = 0.64, g = 0.28, b = 0.90 },
+    Magic = { r = 0.20, g = 0.60, b = 0.96 },
+    None = { r = 0.88, g = 0.24, b = 0.24 },
+}
+
+local DEBUFF_BORDER_RGB = {
+    Poison = { r = 0.34, g = 1.00, b = 0.44 },
+    Disease = { r = 1.00, g = 0.82, b = 0.30 },
+    Curse = { r = 0.88, g = 0.54, b = 1.00 },
+    Magic = { r = 0.46, g = 0.84, b = 1.00 },
+    None = { r = 1.00, g = 0.42, b = 0.42 },
+}
+
 local FALLBACK_CLASS_COLORS = {
     WARRIOR = { 0.78, 0.61, 0.43 },
     PALADIN = { 0.96, 0.55, 0.73 },
@@ -309,6 +325,43 @@ local function SafeUnitDisplayName(unit)
     return unit
 end
 
+local function HasNativeAuraContainer()
+    return (type(CreateFrame) == "function"
+        and C_AuraContainerUtil ~= nil
+        and Enum ~= nil
+        and Enum.CustomAuraButtonDispelTypeTextureStyle ~= nil) and true or false
+end
+
+local function BuildPlanDispelMaps(plan)
+    local includeTypes = {}
+    local clickHints = { None = "!" }
+    if plan then
+        if type(plan.leftTypes) == "table" then
+            for dtype, ok in pairs(plan.leftTypes) do
+                if ok then
+                    includeTypes[dtype] = true
+                    clickHints[dtype] = "L"
+                end
+            end
+        end
+        if type(plan.rightTypes) == "table" then
+            for dtype, ok in pairs(plan.rightTypes) do
+                if ok then
+                    includeTypes[dtype] = true
+                    if not clickHints[dtype] then
+                        clickHints[dtype] = "R"
+                    end
+                end
+            end
+        end
+    end
+    return includeTypes, clickHints
+end
+
+function DispelGrid.IsUsingNativeAuraContainer()
+    return HasNativeAuraContainer()
+end
+
 local function BuildCellTooltip(cell)
     if not (GameTooltip and cell and cell._mdUnit) then
         return
@@ -352,18 +405,49 @@ local function ApplyCellVisual(cell)
     if not cell then
         return
     end
-    local debuff = cell._mdActiveDebuff
     local hovered = cell._mdHovered and true or false
     local idleAlpha = DispelGrid.GetIdleOpacity() / 100
+    local idleFrame = cell.idleBg or cell
 
+    -- When Blizzard's native CustomAuraContainerTemplate is attached, it renders the
+    -- live combat-safe debuff overlay at full 1.0 alpha directly above cell.idleBg.
+    -- Only manage the subtle idle backdrop/hover layer here so combat auras stay bright.
+    if cell._mdAuraContainer then
+        cell:SetAlpha(1.0)
+        idleFrame:SetBackdropColor(0.14, 0.24, 0.22, 0.88)
+        if hovered then
+            local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+            if p and p.accent then
+                idleFrame:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+            else
+                idleFrame:SetBackdropBorderColor(0.42, 0.76, 1.00, 1.0)
+            end
+            idleFrame:SetAlpha(1.0)
+        else
+            idleFrame:SetBackdropBorderColor(0.26, 0.44, 0.62, 0.90)
+            idleFrame:SetAlpha(idleAlpha)
+        end
+        if cell.hintFS then
+            cell.hintFS:Hide()
+        end
+        if cell.pulseGlow then
+            if cell.pulseAnim and cell.pulseAnim.IsPlaying and cell.pulseAnim:IsPlaying() then
+                cell.pulseAnim:Stop()
+            end
+            cell.pulseGlow:Hide()
+        end
+        return
+    end
+
+    local debuff = cell._mdActiveDebuff
     if debuff then
         local fill = DEBUFF_FILL_COLORS[debuff.dispelType] or DEBUFF_FILL_COLORS.Dispellable
         local border = DEBUFF_BORDER_COLORS[debuff.dispelType] or DEBUFF_BORDER_COLORS.Dispellable
-        cell:SetBackdropColor(fill[1], fill[2], fill[3], fill[4])
-        cell:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
+        idleFrame:SetBackdropColor(fill[1], fill[2], fill[3], fill[4])
+        idleFrame:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
+        idleFrame:SetAlpha(1.0)
         cell:SetAlpha(1.0)
 
-        -- Show clear click hint ("L" / "R" / "!") matching the active debuff type.
         local hint = "!"
         if activePlan then
             if activePlan.leftTypes and activePlan.leftTypes[debuff.dispelType] then
@@ -383,18 +467,18 @@ local function ApplyCellVisual(cell)
             end
         end
     else
-        cell:SetBackdropColor(0.14, 0.24, 0.22, 0.88)
+        idleFrame:SetBackdropColor(0.14, 0.24, 0.22, 0.88)
         if hovered then
             local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
             if p and p.accent then
-                cell:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+                idleFrame:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
             else
-                cell:SetBackdropBorderColor(0.42, 0.76, 1.00, 1.0)
+                idleFrame:SetBackdropBorderColor(0.42, 0.76, 1.00, 1.0)
             end
-            cell:SetAlpha(1.0)
+            idleFrame:SetAlpha(1.0)
         else
-            cell:SetBackdropBorderColor(0.26, 0.44, 0.62, 0.90)
-            cell:SetAlpha(idleAlpha)
+            idleFrame:SetBackdropBorderColor(0.26, 0.44, 0.62, 0.90)
+            idleFrame:SetAlpha(idleAlpha)
         end
         cell.hintFS:SetText("")
         cell.hintFS:Hide()
@@ -405,6 +489,170 @@ local function ApplyCellVisual(cell)
             cell.pulseGlow:Hide()
         end
     end
+end
+
+local function EnsureNativeAuraOverlay(cell, unit, plan)
+    if not (cell and HasNativeAuraContainer()) then
+        return false
+    end
+    local includeTypes, clickHints = BuildPlanDispelMaps(plan)
+
+    if not cell._mdAuraContainer then
+        local ok, ac = pcall(CreateFrame, "AuraContainer", nil, cell, "CustomAuraContainerTemplate")
+        if (not ok) or (not ac) or type(ac.AddAuraSlot) ~= "function" then
+            return false
+        end
+        ac:SetAllPoints(cell)
+        ac:SetFrameLevel(cell:GetFrameLevel() + 2)
+        ac:EnableMouse(false)
+        if type(ac.SetEditModePreviewEnabled) == "function" then
+            pcall(ac.SetEditModePreviewEnabled, ac, false)
+        end
+
+        local preserveStyle = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset
+        local okSlot, auraBtn = pcall(ac.AddAuraSlot, ac, "MD_DISPEL", "HARMFUL", {
+            candidateFilters = { includeDispelTypes = includeTypes },
+            initializeFrame = function(ab)
+                ab:SetAllPoints(ac)
+                ab:SetFrameLevel(ac:GetFrameLevel() + 1)
+                ab:EnableMouse(false)
+
+                local fillTex = ab:CreateTexture(nil, "BACKGROUND")
+                fillTex:SetPoint("TOPLEFT", ab, "TOPLEFT", 1, -1)
+                fillTex:SetPoint("BOTTOMRIGHT", ab, "BOTTOMRIGHT", -1, 1)
+                fillTex:SetTexture("Interface\\Buttons\\WHITE8X8")
+                ab:AddDispelTypeTexture(fillTex, {
+                    showWhenHarmful = true,
+                    showWithoutDispelType = false,
+                    style = preserveStyle,
+                    customDispelColorMap = DEBUFF_FILL_RGB,
+                })
+
+                local function MakeBorderEdge()
+                    local edge = ab:CreateTexture(nil, "ARTWORK")
+                    edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+                    ab:AddDispelTypeTexture(edge, {
+                        showWhenHarmful = true,
+                        showWithoutDispelType = false,
+                        style = preserveStyle,
+                        customDispelColorMap = DEBUFF_BORDER_RGB,
+                    })
+                    return edge
+                end
+
+                local eTop = MakeBorderEdge()
+                eTop:SetPoint("TOPLEFT", ab, "TOPLEFT", 0, 0)
+                eTop:SetPoint("TOPRIGHT", ab, "TOPRIGHT", 0, 0)
+                eTop:SetHeight(1.5)
+
+                local eBot = MakeBorderEdge()
+                eBot:SetPoint("BOTTOMLEFT", ab, "BOTTOMLEFT", 0, 0)
+                eBot:SetPoint("BOTTOMRIGHT", ab, "BOTTOMRIGHT", 0, 0)
+                eBot:SetHeight(1.5)
+
+                local eLeft = MakeBorderEdge()
+                eLeft:SetPoint("TOPLEFT", ab, "TOPLEFT", 0, 0)
+                eLeft:SetPoint("BOTTOMLEFT", ab, "BOTTOMLEFT", 0, 0)
+                eLeft:SetWidth(1.5)
+
+                local eRight = MakeBorderEdge()
+                eRight:SetPoint("TOPRIGHT", ab, "TOPRIGHT", 0, 0)
+                eRight:SetPoint("BOTTOMRIGHT", ab, "BOTTOMRIGHT", 0, 0)
+                eRight:SetWidth(1.5)
+
+                local pulseTex = ab:CreateTexture(nil, "OVERLAY")
+                pulseTex:SetPoint("TOPLEFT", ab, "TOPLEFT", 1, -1)
+                pulseTex:SetPoint("BOTTOMRIGHT", ab, "BOTTOMRIGHT", -1, 1)
+                pulseTex:SetTexture("Interface\\Buttons\\WHITE8X8")
+                pulseTex:SetBlendMode("ADD")
+                ab:AddDispelTypeTexture(pulseTex, {
+                    showWhenHarmful = true,
+                    showWithoutDispelType = false,
+                    style = preserveStyle,
+                    customDispelColorMap = DEBUFF_BORDER_RGB,
+                })
+
+                if pulseTex.CreateAnimationGroup and type(ab.AddAuraShownAnimation) == "function" then
+                    local okAg, ag = pcall(pulseTex.CreateAnimationGroup, pulseTex)
+                    if okAg and ag then
+                        ag:SetLooping("REPEAT")
+                        local a1 = ag:CreateAnimation("Alpha")
+                        a1:SetFromAlpha(0.08)
+                        a1:SetToAlpha(0.50)
+                        a1:SetDuration(0.55)
+                        a1:SetOrder(1)
+                        local a2 = ag:CreateAnimation("Alpha")
+                        a2:SetFromAlpha(0.50)
+                        a2:SetToAlpha(0.08)
+                        a2:SetDuration(0.55)
+                        a2:SetOrder(2)
+                        pcall(ab.AddAuraShownAnimation, ab, ag)
+                    end
+                end
+
+                if type(ab.SetDurationBar) == "function" then
+                    local durBar = CreateFrame("StatusBar", nil, ab)
+                    durBar:SetPoint("BOTTOMLEFT", ab, "BOTTOMLEFT", 2, 2)
+                    durBar:SetPoint("BOTTOMRIGHT", ab, "BOTTOMRIGHT", -2, 2)
+                    durBar:SetHeight(3)
+                    durBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                    durBar:SetStatusBarColor(1.0, 1.0, 1.0, 0.85)
+                    durBar:EnableMouse(false)
+                    pcall(ab.SetDurationBar, ab, durBar)
+                end
+
+                local hintFS = ab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                hintFS:SetPoint("CENTER", ab, "CENTER", 0, 1)
+                hintFS:SetTextColor(1, 1, 1)
+                ab._mdHintFS = hintFS
+                if type(ab.SetDispelTypeText) == "function" then
+                    pcall(ab.SetDispelTypeText, ab, hintFS, {
+                        showWhenHarmful = true,
+                        showWithoutDispelType = false,
+                        customDispelTextMap = clickHints,
+                    })
+                end
+            end,
+        })
+
+        if not okSlot then
+            ac:Hide()
+            return false
+        end
+
+        cell._mdAuraContainer = ac
+        cell._mdAuraButton = auraBtn
+    else
+        local ac = cell._mdAuraContainer
+        if type(ac.SetAuraSlotCandidateFilters) == "function" then
+            pcall(ac.SetAuraSlotCandidateFilters, ac, "MD_DISPEL", { includeDispelTypes = includeTypes })
+        end
+        local ab = cell._mdAuraButton
+        if ab and ab._mdHintFS and type(ab.SetDispelTypeText) == "function" then
+            pcall(ab.SetDispelTypeText, ab, ab._mdHintFS, {
+                showWhenHarmful = true,
+                showWithoutDispelType = false,
+                customDispelTextMap = clickHints,
+            })
+        end
+    end
+
+    local ac = cell._mdAuraContainer
+    if unit then
+        if type(ac.SetUnit) == "function" then
+            pcall(ac.SetUnit, ac, unit)
+        end
+        if type(ac.SetEnabled) == "function" then
+            pcall(ac.SetEnabled, ac, true)
+        end
+        ac:Show()
+    else
+        if type(ac.SetEnabled) == "function" then
+            pcall(ac.SetEnabled, ac, false)
+        end
+        ac:Hide()
+    end
+    return true
 end
 
 local function EnsureContainer()
@@ -436,11 +684,19 @@ local function EnsureCell(index)
         return nil
     end
 
-    local btn = CreateFrame("Button", "MajordomoDispelCell" .. index, parent, "SecureActionButtonTemplate,BackdropTemplate")
+    local btn = CreateFrame("Button", "MajordomoDispelCell" .. index, parent, "SecureActionButtonTemplate")
     btn:SetSize(SIZE_DEFAULT, SIZE_DEFAULT)
     btn:RegisterForClicks("AnyDown", "AnyUp")
-    btn:SetBackdrop(FLAT_BACKDROP)
     btn:RegisterForDrag("LeftButton")
+
+    -- Separate idle backdrop layer so dimming idle cells never dims the combat-safe
+    -- Blizzard CustomAuraContainer overlay rendered on top at full 1.0 alpha.
+    local idleBg = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+    idleBg:SetAllPoints(btn)
+    idleBg:SetFrameLevel(btn:GetFrameLevel())
+    idleBg:SetBackdrop(FLAT_BACKDROP)
+    idleBg:EnableMouse(false)
+    btn.idleBg = idleBg
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
@@ -520,12 +776,27 @@ local function EnsureCell(index)
     return btn
 end
 
--- Combat-safe: only updates colors, click hint, pulse, and opacity for a single unit square.
+-- Combat-safe: updates tooltip cache (out-of-combat) and fallback visuals for a unit square.
+-- When Blizzard's native CustomAuraContainerTemplate is active, combat glow/color/hint
+-- updates automatically inside the client without reading secret aura values in Lua.
 function DispelGrid.UpdateUnit(unit)
     if not (unit and cellByUnit[unit]) then
         return
     end
     local cell = cellByUnit[unit]
+    if cell._mdAuraContainer then
+        if not (ns.IsInCombat and ns.IsInCombat()) then
+            local debuffs = (ns.DispelAlert and ns.DispelAlert.ScanUnit) and ns.DispelAlert.ScanUnit(unit) or {}
+            cell._mdActiveDebuff = debuffs[1] or nil
+        else
+            cell._mdActiveDebuff = nil
+        end
+        ApplyCellVisual(cell)
+        if cell._mdHovered then
+            BuildCellTooltip(cell)
+        end
+        return
+    end
     local debuffs = (ns.DispelAlert and ns.DispelAlert.ScanUnit) and ns.DispelAlert.ScanUnit(unit) or {}
     cell._mdActiveDebuff = debuffs[1] or nil
     ApplyCellVisual(cell)
@@ -564,6 +835,12 @@ function DispelGrid.RebuildRoster()
         cellByUnit = {}
         activeUnits = {}
         for i = 1, #cells do
+            if cells[i]._mdAuraContainer then
+                if type(cells[i]._mdAuraContainer.SetEnabled) == "function" then
+                    pcall(cells[i]._mdAuraContainer.SetEnabled, cells[i]._mdAuraContainer, false)
+                end
+                cells[i]._mdAuraContainer:Hide()
+            end
             cells[i]:Hide()
         end
         parent:Hide()
@@ -614,6 +891,8 @@ function DispelGrid.RebuildRoster()
             cell:SetAttribute("ctrl-type3", "focus")
             cell:SetAttribute("alt-type1", "none")
 
+            EnsureNativeAuraOverlay(cell, unit, activePlan)
+
             cellByUnit[unit] = cell
             cell:Show()
         end
@@ -622,6 +901,12 @@ function DispelGrid.RebuildRoster()
     for i = #units + 1, #cells do
         cells[i]._mdUnit = nil
         cells[i]._mdActiveDebuff = nil
+        if cells[i]._mdAuraContainer then
+            if type(cells[i]._mdAuraContainer.SetEnabled) == "function" then
+                pcall(cells[i]._mdAuraContainer.SetEnabled, cells[i]._mdAuraContainer, false)
+            end
+            cells[i]._mdAuraContainer:Hide()
+        end
         cells[i]:Hide()
     end
 

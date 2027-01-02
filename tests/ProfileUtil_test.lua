@@ -80,6 +80,7 @@ assert(ProfileUtil.IsAvailable(), "ProfileUtil must report available with C_Enco
 -- 1. Export without positions, import into fresh DB
 local srcDb = env.ns.db
 srcDb.ui.theme = "blizzard"
+srcDb.ui.modernScheme = "purple"
 srcDb.ui.minimized = true
 srcDb.ui.menuStyle = "flyout"
 srcDb.ui.menuDirFull = "right"
@@ -147,6 +148,7 @@ local ok, impErr = env2.ns.ProfileUtil.Import("  \n" .. exported .. " \t", { app
 assert(ok, "Import should succeed, err: " .. tostring(impErr))
 assert(appliedCount == 1, "Import should trigger UI.ApplyImportedLayout")
 assert(dstDb.ui.theme == "blizzard", "Theme must be imported")
+assert(dstDb.ui.modernScheme == "purple", "Modern color scheme must be imported")
 assert(dstDb.ui.minimized == true, "Minimized flag must be imported")
 assert(dstDb.ui.menuStyle == "flyout", "Menu style must be imported")
 assert(dstDb.ui.menuDirFull == "right", "Full menu dir must be imported")

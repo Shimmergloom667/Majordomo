@@ -48,10 +48,16 @@ local function SaveToastPosition()
         pos.relativePoint = relativePoint or point
         pos.x = math.floor((x or 0) + 0.5)
         pos.y = math.floor((y or 0) + 0.5)
+        if ns.DispelAlert and ns.DispelAlert.SyncBannerPosition then
+            ns.DispelAlert.SyncBannerPosition()
+        end
     end
 end
 
 function Toast.RestorePosition()
+    if ns.DispelAlert and ns.DispelAlert.SyncBannerPosition then
+        ns.DispelAlert.SyncBannerPosition()
+    end
     if not toastFrame then
         return
     end

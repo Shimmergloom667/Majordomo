@@ -7,6 +7,10 @@ local PREFIX = "MD1:"
 local FORMAT_VERSION = 1
 
 local VALID_THEMES = { modern = true, blizzard = true, ellesmere = true }
+local VALID_MODERN_SCHEMES = {
+    wow = true, red = true, yellow = true, blue = true,
+    green = true, purple = true, dark = true, bright = true, class = true,
+}
 local VALID_MENUS = { radial = true, flyout = true, expand = true }
 local VALID_DIR_LR = { left = true, right = true }
 local VALID_DIR_UD = { up = true, down = true }
@@ -76,7 +80,8 @@ function ProfileUtil.BuildSnapshot(db, opts)
 
     local ui = type(db.ui) == "table" and db.ui or {}
     local uiSnap = {
-        theme = VALID_THEMES[ui.theme] and ui.theme or "modern",
+        theme = VALID_THEMES[ui.theme] and ui.theme or "blizzard",
+        modernScheme = VALID_MODERN_SCHEMES[ui.modernScheme] and ui.modernScheme or "wow",
         minimized = ui.minimized and true or false,
         menuStyle = VALID_MENUS[ui.menuStyle] and ui.menuStyle or "radial",
         menuDirFull = VALID_DIR_LR[ui.menuDirFull] and ui.menuDirFull or "left",
@@ -286,6 +291,9 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
 
     if VALID_THEMES[srcUI.theme] then
         ui.theme = srcUI.theme
+    end
+    if VALID_MODERN_SCHEMES[srcUI.modernScheme] then
+        ui.modernScheme = srcUI.modernScheme
     end
     if type(srcUI.minimized) == "boolean" then
         ui.minimized = srcUI.minimized
@@ -534,6 +542,9 @@ function ProfileUtil.Import(rawString, opts)
     end
     if ns.DispelGrid and ns.DispelGrid.RebuildRoster then
         ns.DispelGrid.RebuildRoster()
+    end
+    if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+        ns.DispelAlert.RebuildCombatBanner()
     end
     if ns.RequestRefresh then
         ns.RequestRefresh("PROFILE_IMPORT")

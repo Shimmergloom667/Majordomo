@@ -26,16 +26,292 @@ local BACKDROP_BLIZZARD_COMPACT = {
     insets = { left = 5, right = 5, top = 5, bottom = 5 },
 }
 
+local CLASS_FALLBACK_COLORS = {
+    WARRIOR     = { 0.78, 0.61, 0.43 },
+    PALADIN     = { 0.96, 0.55, 0.73 },
+    HUNTER      = { 0.67, 0.83, 0.45 },
+    ROGUE       = { 1.00, 0.96, 0.41 },
+    PRIEST      = { 1.00, 1.00, 1.00 },
+    SHAMAN      = { 0.00, 0.44, 0.87 },
+    MAGE        = { 0.25, 0.78, 0.92 },
+    WARLOCK     = { 0.53, 0.53, 0.93 },
+    DRUID       = { 1.00, 0.49, 0.04 },
+    DEATHKNIGHT = { 0.77, 0.12, 0.23 },
+    MONK        = { 0.00, 1.00, 0.59 },
+    DEMONHUNTER = { 0.64, 0.19, 0.79 },
+    EVOKER      = { 0.20, 0.58, 0.50 },
+}
+
+local MODERN_SCHEME_ORDER = {
+    "wow",
+    "red",
+    "yellow",
+    "blue",
+    "green",
+    "purple",
+    "dark",
+    "bright",
+    "class",
+}
+
+local MODERN_SCHEMES = {
+    wow = {
+        labelKey = "THEME_SCHEME_WOW",
+        swatch = { 0.96, 0.78, 0.22 },
+        bg = { 0.10, 0.08, 0.06, 0.95 },
+        border = { 0.62, 0.49, 0.24, 0.95 },
+        headerBg = { 0.18, 0.13, 0.08, 0.98 },
+        footerBg = { 0.13, 0.10, 0.07, 0.98 },
+        sep = { 0.56, 0.44, 0.22, 0.85 },
+        titleColor = { 1.00, 0.93, 0.76 },
+        accent = { 1.00, 0.82, 0.18 },
+        textMuted = { 0.84, 0.77, 0.64 },
+        btnBg = { 0.24, 0.15, 0.10, 0.94 },
+        btnBorder = { 0.66, 0.52, 0.26, 0.92 },
+        btnActive = { 0.56, 0.16, 0.11, 0.98 },
+        btnText = { 1.00, 0.92, 0.72 },
+        gripBg = { 0.17, 0.13, 0.09, 0.92 },
+        gripPip = { 1.00, 0.82, 0.18, 0.95 },
+    },
+    red = {
+        labelKey = "THEME_SCHEME_RED",
+        swatch = { 0.90, 0.26, 0.26 },
+        bg = { 0.11, 0.06, 0.07, 0.94 },
+        border = { 0.52, 0.20, 0.22, 0.95 },
+        headerBg = { 0.17, 0.08, 0.09, 0.98 },
+        footerBg = { 0.13, 0.07, 0.08, 0.98 },
+        sep = { 0.50, 0.20, 0.22, 0.88 },
+        titleColor = { 0.98, 0.94, 0.94 },
+        accent = { 0.95, 0.34, 0.34 },
+        textMuted = { 0.84, 0.74, 0.75 },
+        btnBg = { 0.22, 0.11, 0.12, 0.94 },
+        btnBorder = { 0.56, 0.23, 0.25, 0.90 },
+        btnActive = { 0.68, 0.18, 0.20, 0.98 },
+        btnText = { 0.98, 0.93, 0.93 },
+        gripBg = { 0.19, 0.10, 0.11, 0.92 },
+        gripPip = { 0.95, 0.34, 0.34, 0.92 },
+    },
+    yellow = {
+        labelKey = "THEME_SCHEME_YELLOW",
+        swatch = { 0.96, 0.78, 0.18 },
+        bg = { 0.10, 0.09, 0.06, 0.94 },
+        border = { 0.56, 0.46, 0.16, 0.95 },
+        headerBg = { 0.16, 0.14, 0.08, 0.98 },
+        footerBg = { 0.12, 0.11, 0.07, 0.98 },
+        sep = { 0.54, 0.44, 0.16, 0.88 },
+        titleColor = { 0.99, 0.97, 0.88 },
+        accent = { 0.98, 0.82, 0.22 },
+        textMuted = { 0.84, 0.80, 0.68 },
+        btnBg = { 0.21, 0.18, 0.10, 0.94 },
+        btnBorder = { 0.60, 0.49, 0.18, 0.90 },
+        btnActive = { 0.64, 0.48, 0.10, 0.98 },
+        btnText = { 1.00, 0.96, 0.84 },
+        gripBg = { 0.18, 0.16, 0.09, 0.92 },
+        gripPip = { 0.98, 0.82, 0.22, 0.92 },
+    },
+    blue = {
+        labelKey = "THEME_SCHEME_BLUE",
+        swatch = { 0.42, 0.76, 1.00 },
+        bg = { 0.07, 0.09, 0.13, 0.94 },
+        border = { 0.24, 0.34, 0.48, 0.95 },
+        headerBg = { 0.10, 0.13, 0.20, 0.98 },
+        footerBg = { 0.08, 0.10, 0.16, 0.98 },
+        sep = { 0.24, 0.34, 0.48, 0.90 },
+        titleColor = { 0.94, 0.97, 1.00 },
+        accent = { 0.42, 0.76, 1.00 },
+        textMuted = { 0.74, 0.79, 0.88 },
+        btnBg = { 0.15, 0.19, 0.27, 0.94 },
+        btnBorder = { 0.28, 0.38, 0.54, 0.90 },
+        btnActive = { 0.18, 0.46, 0.78, 0.98 },
+        btnText = { 0.92, 0.96, 1.00 },
+        gripBg = { 0.13, 0.17, 0.24, 0.92 },
+        gripPip = { 0.45, 0.76, 1.00, 0.92 },
+    },
+    green = {
+        labelKey = "THEME_SCHEME_GREEN",
+        swatch = { 0.28, 0.82, 0.46 },
+        bg = { 0.06, 0.10, 0.08, 0.94 },
+        border = { 0.19, 0.46, 0.30, 0.95 },
+        headerBg = { 0.08, 0.15, 0.11, 0.98 },
+        footerBg = { 0.07, 0.12, 0.09, 0.98 },
+        sep = { 0.19, 0.46, 0.30, 0.88 },
+        titleColor = { 0.93, 0.98, 0.95 },
+        accent = { 0.32, 0.86, 0.50 },
+        textMuted = { 0.73, 0.84, 0.77 },
+        btnBg = { 0.11, 0.20, 0.15, 0.94 },
+        btnBorder = { 0.22, 0.50, 0.33, 0.90 },
+        btnActive = { 0.16, 0.54, 0.30, 0.98 },
+        btnText = { 0.92, 0.98, 0.94 },
+        gripBg = { 0.10, 0.18, 0.13, 0.92 },
+        gripPip = { 0.32, 0.86, 0.50, 0.92 },
+    },
+    purple = {
+        labelKey = "THEME_SCHEME_PURPLE",
+        swatch = { 0.72, 0.46, 0.96 },
+        bg = { 0.09, 0.07, 0.13, 0.94 },
+        border = { 0.42, 0.26, 0.58, 0.95 },
+        headerBg = { 0.14, 0.10, 0.20, 0.98 },
+        footerBg = { 0.11, 0.08, 0.16, 0.98 },
+        sep = { 0.40, 0.26, 0.56, 0.88 },
+        titleColor = { 0.96, 0.94, 1.00 },
+        accent = { 0.76, 0.50, 1.00 },
+        textMuted = { 0.80, 0.75, 0.88 },
+        btnBg = { 0.18, 0.13, 0.26, 0.94 },
+        btnBorder = { 0.46, 0.30, 0.62, 0.90 },
+        btnActive = { 0.46, 0.24, 0.72, 0.98 },
+        btnText = { 0.96, 0.93, 1.00 },
+        gripBg = { 0.16, 0.12, 0.23, 0.92 },
+        gripPip = { 0.76, 0.50, 1.00, 0.92 },
+    },
+    dark = {
+        labelKey = "THEME_SCHEME_DARK",
+        swatch = { 0.34, 0.36, 0.40 },
+        bg = { 0.05, 0.05, 0.06, 0.96 },
+        border = { 0.22, 0.23, 0.26, 0.95 },
+        headerBg = { 0.08, 0.08, 0.09, 0.98 },
+        footerBg = { 0.06, 0.06, 0.07, 0.98 },
+        sep = { 0.22, 0.23, 0.26, 0.85 },
+        titleColor = { 0.92, 0.93, 0.95 },
+        accent = { 0.72, 0.75, 0.80 },
+        textMuted = { 0.64, 0.66, 0.70 },
+        btnBg = { 0.12, 0.12, 0.14, 0.95 },
+        btnBorder = { 0.26, 0.27, 0.31, 0.90 },
+        btnActive = { 0.30, 0.32, 0.37, 0.98 },
+        btnText = { 0.94, 0.95, 0.97 },
+        gripBg = { 0.11, 0.11, 0.13, 0.92 },
+        gripPip = { 0.72, 0.75, 0.80, 0.90 },
+    },
+    bright = {
+        labelKey = "THEME_SCHEME_BRIGHT",
+        swatch = { 0.82, 0.88, 0.96 },
+        bg = { 0.22, 0.26, 0.32, 0.94 },
+        border = { 0.62, 0.70, 0.82, 0.95 },
+        headerBg = { 0.28, 0.33, 0.41, 0.98 },
+        footerBg = { 0.25, 0.29, 0.36, 0.98 },
+        sep = { 0.56, 0.64, 0.76, 0.88 },
+        titleColor = { 0.98, 0.99, 1.00 },
+        accent = { 0.76, 0.90, 1.00 },
+        textMuted = { 0.84, 0.88, 0.94 },
+        btnBg = { 0.32, 0.37, 0.46, 0.95 },
+        btnBorder = { 0.64, 0.73, 0.85, 0.92 },
+        btnActive = { 0.36, 0.58, 0.82, 0.98 },
+        btnText = { 1.00, 1.00, 1.00 },
+        gripBg = { 0.30, 0.35, 0.43, 0.92 },
+        gripPip = { 0.82, 0.92, 1.00, 0.95 },
+    },
+    class = {
+        labelKey = "THEME_SCHEME_CLASS",
+        isDynamicClass = true,
+    },
+}
+
+Theme.MODERN_SCHEME_ORDER = MODERN_SCHEME_ORDER
+
+local function GetPlayerClassRGB()
+    local classFile = nil
+    if type(UnitClass) == "function" then
+        local ok, _, cf = pcall(UnitClass, "player")
+        if ok and type(cf) == "string" then
+            classFile = cf
+        end
+    end
+    if classFile and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[classFile] then
+        local c = RAID_CLASS_COLORS[classFile]
+        return c.r or 0.42, c.g or 0.76, c.b or 1.00
+    end
+    local fb = classFile and CLASS_FALLBACK_COLORS[classFile]
+    if fb then
+        return fb[1], fb[2], fb[3]
+    end
+    return 0.42, 0.76, 1.00
+end
+
+local function BuildClassModernPalette()
+    local cr, cg, cb = GetPlayerClassRGB()
+    local ar = math.min(1, cr * 0.82 + 0.18)
+    local ag = math.min(1, cg * 0.82 + 0.18)
+    local ab = math.min(1, cb * 0.82 + 0.18)
+    return {
+        id = "modern",
+        scheme = "class",
+        isBlizzard = false,
+        backdrop = BACKDROP_FLAT,
+        inset = 1,
+        bg = { 0.06 + cr * 0.05, 0.06 + cg * 0.05, 0.07 + cb * 0.05, 0.94 },
+        border = { 0.18 + cr * 0.42, 0.18 + cg * 0.42, 0.20 + cb * 0.42, 0.95 },
+        headerBg = { 0.09 + cr * 0.08, 0.09 + cg * 0.08, 0.10 + cb * 0.08, 0.98 },
+        footerBg = { 0.07 + cr * 0.06, 0.07 + cg * 0.06, 0.08 + cb * 0.06, 0.98 },
+        sep = { 0.16 + cr * 0.38, 0.16 + cg * 0.38, 0.18 + cb * 0.38, 0.88 },
+        titleColor = { 0.95, 0.97, 1.00 },
+        accent = { ar, ag, ab },
+        textMuted = { 0.76, 0.80, 0.86 },
+        btnBg = { 0.12 + cr * 0.10, 0.12 + cg * 0.10, 0.14 + cb * 0.10, 0.94 },
+        btnBorder = { 0.20 + cr * 0.42, 0.20 + cg * 0.42, 0.22 + cb * 0.42, 0.90 },
+        btnActive = { 0.10 + cr * 0.44, 0.10 + cg * 0.44, 0.12 + cb * 0.44, 0.98 },
+        btnText = { 0.95, 0.97, 1.00 },
+        gripBg = { 0.11 + cr * 0.09, 0.11 + cg * 0.09, 0.13 + cb * 0.09, 0.92 },
+        gripPip = { ar, ag, ab, 0.92 },
+        fontPath = nil,
+        fontFlags = nil,
+    }
+end
+
+function Theme.IsValidModernScheme(schemeId)
+    return (type(schemeId) == "string" and MODERN_SCHEMES[schemeId] ~= nil) and true or false
+end
+
+function Theme.GetModernScheme()
+    local selected = ns.db and ns.db.ui and ns.db.ui.modernScheme
+    if Theme.IsValidModernScheme(selected) then
+        return selected
+    end
+    return "wow"
+end
+
+function Theme.GetModernSchemeLabel(schemeId)
+    local id = Theme.IsValidModernScheme(schemeId) and schemeId or Theme.GetModernScheme()
+    local spec = MODERN_SCHEMES[id]
+    return (spec and L and L[spec.labelKey]) or id
+end
+
+function Theme.GetModernSchemeSwatch(schemeId)
+    local id = Theme.IsValidModernScheme(schemeId) and schemeId or Theme.GetModernScheme()
+    if id == "class" then
+        local cr, cg, cb = GetPlayerClassRGB()
+        return cr, cg, cb
+    end
+    local spec = MODERN_SCHEMES[id]
+    local sw = spec and spec.swatch
+    if sw then
+        return sw[1], sw[2], sw[3]
+    end
+    return 0.42, 0.76, 1.00
+end
+
+function Theme.GetModernSchemes()
+    local list = {}
+    for i = 1, #MODERN_SCHEME_ORDER do
+        local id = MODERN_SCHEME_ORDER[i]
+        local sr, sg, sb = Theme.GetModernSchemeSwatch(id)
+        list[#list + 1] = {
+            id = id,
+            label = Theme.GetModernSchemeLabel(id),
+            swatch = { sr, sg, sb },
+        }
+    end
+    return list
+end
+
 function Theme.IsEllesmereAvailable()
     return (EllesmereUI and type(EllesmereUI.RegisterSkin) == "function") and true or false
 end
 
 function Theme.GetSelectedTheme()
     local selected = ns.db and ns.db.ui and ns.db.ui.theme
-    if selected == "modern" or selected == "blizzard" or selected == "ellesmere" then
+    if selected == "blizzard" or selected == "modern" or selected == "ellesmere" then
         return selected
     end
-    return "modern"
+    return "blizzard"
 end
 
 function Theme.GetEffectiveTheme()
@@ -49,8 +325,8 @@ function Theme.GetEffectiveTheme()
     return selected
 end
 
-function Theme.GetPalette()
-    local eff = Theme.GetEffectiveTheme()
+function Theme.GetPalette(overrideTheme, overrideScheme)
+    local eff = overrideTheme or Theme.GetEffectiveTheme()
 
     if eff == "blizzard" then
         return {
@@ -127,26 +403,32 @@ function Theme.GetPalette()
         }
     end
 
-    -- Default: "modern"
+    -- "modern" (with selectable color scheme)
+    local schemeId = Theme.IsValidModernScheme(overrideScheme) and overrideScheme or Theme.GetModernScheme()
+    if schemeId == "class" then
+        return BuildClassModernPalette()
+    end
+    local s = MODERN_SCHEMES[schemeId] or MODERN_SCHEMES.wow
     return {
         id = "modern",
+        scheme = schemeId,
         isBlizzard = false,
         backdrop = BACKDROP_FLAT,
         inset = 1,
-        bg = { 0.07, 0.09, 0.13, 0.94 },
-        border = { 0.24, 0.34, 0.48, 0.95 },
-        headerBg = { 0.10, 0.13, 0.20, 0.98 },
-        footerBg = { 0.08, 0.10, 0.16, 0.98 },
-        sep = { 0.24, 0.34, 0.48, 0.90 },
-        titleColor = { 0.94, 0.97, 1.00 },
-        accent = { 0.42, 0.76, 1.00 },
-        textMuted = { 0.74, 0.79, 0.88 },
-        btnBg = { 0.15, 0.19, 0.27, 0.94 },
-        btnBorder = { 0.28, 0.38, 0.54, 0.90 },
-        btnActive = { 0.18, 0.46, 0.78, 0.98 },
-        btnText = { 0.92, 0.96, 1.00 },
-        gripBg = { 0.13, 0.17, 0.24, 0.92 },
-        gripPip = { 0.45, 0.76, 1.00, 0.92 },
+        bg = s.bg,
+        border = s.border,
+        headerBg = s.headerBg,
+        footerBg = s.footerBg,
+        sep = s.sep,
+        titleColor = s.titleColor,
+        accent = s.accent,
+        textMuted = s.textMuted,
+        btnBg = s.btnBg,
+        btnBorder = s.btnBorder,
+        btnActive = s.btnActive,
+        btnText = s.btnText,
+        gripBg = s.gripBg,
+        gripPip = s.gripPip,
         fontPath = nil,
         fontFlags = nil,
     }
@@ -957,8 +1239,32 @@ function Theme.ApplyAll()
     end
 end
 
+function Theme.SetModernScheme(schemeId, announce, switchToModern)
+    if not Theme.IsValidModernScheme(schemeId) then
+        return false
+    end
+    if not (ns.db and ns.db.ui) then
+        return false
+    end
+
+    ns.db.ui.modernScheme = schemeId
+    if switchToModern then
+        ns.db.ui.theme = "modern"
+    end
+
+    if announce then
+        ns.Print(string.format(L.THEME_SCHEME_CHANGED, Theme.GetModernSchemeLabel(schemeId)))
+    end
+
+    Theme.ApplyAll()
+    if ns.Settings and ns.Settings.Refresh then
+        ns.Settings.Refresh()
+    end
+    return true
+end
+
 function Theme.SetTheme(themeId, announce)
-    if themeId ~= "modern" and themeId ~= "blizzard" and themeId ~= "ellesmere" then
+    if themeId ~= "blizzard" and themeId ~= "modern" and themeId ~= "ellesmere" then
         return
     end
     if not (ns.db and ns.db.ui) then
@@ -974,7 +1280,7 @@ function Theme.SetTheme(themeId, announce)
     elseif announce then
         local label = (themeId == "blizzard" and L.THEME_BLIZZARD)
             or (themeId == "ellesmere" and L.THEME_ELLESMERE)
-            or L.THEME_MODERN
+            or string.format("%s (%s)", L.THEME_MODERN, Theme.GetModernSchemeLabel())
         ns.Print(string.format(L.THEME_CHANGED, label))
     end
 

@@ -31,6 +31,7 @@ local W = {
     stepButtons = {},
     stepContainers = {},
     themeButtons = {},
+    schemeButtons = {},
     viewButtons = {},
     menuButtons = {},
     previewIcons = {},
@@ -121,7 +122,19 @@ local function RefreshPreview()
     W.previewBoxHdr:Hide()
     W.previewBoxText:SetText("")
 
-    local themeId = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "modern"
+    local themeId = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "blizzard"
+    local schemeLbl = (themeId == "modern" and ns.Theme and ns.Theme.GetModernSchemeLabel)
+        and ns.Theme.GetModernSchemeLabel() or nil
+    local function FormatThemeDisplay()
+        if themeId == "blizzard" then
+            return L.THEME_BLIZZARD
+        elseif themeId == "ellesmere" then
+            return L.THEME_ELLESMERE
+        end
+        return (schemeLbl and schemeLbl ~= "")
+            and string.format("%s (%s)", L.THEME_MODERN, schemeLbl)
+            or L.THEME_MODERN
+    end
     local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
     local isFrameless = (ns.UI and ns.UI.IsMiniFrameless and ns.UI.IsMiniFrameless()) or false
     local menuStyle = (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle()) or "radial"
@@ -214,9 +227,7 @@ local function RefreshPreview()
             end
         end
 
-        local themeLbl = (themeId == "blizzard" and L.THEME_BLIZZARD)
-            or (themeId == "ellesmere" and L.THEME_ELLESMERE)
-            or L.THEME_MODERN
+        local themeLbl = FormatThemeDisplay()
         local viewLblTxt = isMini and L.SETTINGS_VIEW_MINI or L.SETTINGS_VIEW_FULL
         W.previewCaptionFS:SetText(string.format("%s · %s", themeLbl, viewLblTxt))
     elseif currentStep == 3 then
@@ -299,9 +310,7 @@ local function RefreshPreview()
         W.previewBoxText:SetPoint("BOTTOMRIGHT", W.previewBox, "BOTTOMRIGHT", -12, 12)
         W.previewBoxText:SetJustifyH("LEFT")
 
-        local themeLbl = (themeId == "blizzard" and L.THEME_BLIZZARD)
-            or (themeId == "ellesmere" and L.THEME_ELLESMERE)
-            or L.THEME_MODERN
+        local themeLbl = FormatThemeDisplay()
         local viewLblTxt = isMini and L.SETTINGS_VIEW_MINI or L.SETTINGS_VIEW_FULL
         local menuLblTxt = (menuStyle == "flyout" and L.MENU_STYLE_FLYOUT)
             or (menuStyle == "expand" and L.MENU_STYLE_EXPAND)
@@ -355,9 +364,33 @@ function Onboarding.Refresh()
     end
 
     local selTheme = ns.Theme.GetSelectedTheme()
+    local selScheme = (ns.Theme.GetModernScheme and ns.Theme.GetModernScheme()) or "wow"
     local euiAvail = ns.Theme.IsEllesmereAvailable()
     for id, btn in pairs(W.themeButtons) do
         ns.Theme.PaintThemedButton(btn, selTheme == id, (id == "ellesmere") and (not euiAvail))
+    end
+    if W.schemeContainer then
+        if selTheme == "modern" then
+            W.schemeContainer:Show()
+        else
+            W.schemeContainer:Hide()
+        end
+    end
+    for sid, sb in pairs(W.schemeButtons) do
+        if sb.swatch and ns.Theme and ns.Theme.GetModernSchemeSwatch then
+            local sr, sg, sbCol = ns.Theme.GetModernSchemeSwatch(sid)
+            sb.swatch:SetColorTexture(sr, sg, sbCol, 1.0)
+        end
+        if selScheme == sid then
+            sb:SetBackdropColor(p.btnActive[1], p.btnActive[2], p.btnActive[3], p.btnActive[4])
+            sb:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+            sb.label:SetTextColor(1.0, 1.0, 1.0)
+        else
+            sb:SetBackdropColor(p.btnBg[1], p.btnBg[2], p.btnBg[3], p.btnBg[4])
+            sb:SetBackdropBorderColor(p.btnBorder[1], p.btnBorder[2], p.btnBorder[3], 0.85)
+            sb.label:SetTextColor(p.btnText[1], p.btnText[2], p.btnText[3])
+        end
+        ns.Theme.ApplyFont(sb.label, 10)
     end
 
     local isMini = (ns.UI and ns.UI.IsMinimized and ns.UI.IsMinimized()) or false
@@ -479,6 +512,10 @@ local function ApplyWizardTheme()
     W.stepNoteFS:SetTextColor(p.textMuted[1], p.textMuted[2], p.textMuted[3])
     ns.Theme.ApplyFont(W.stepNoteFS, 10)
 
+    if W.schemeLbl then
+        W.schemeLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
+        ns.Theme.ApplyFont(W.schemeLbl, 11)
+    end
     if W.viewLbl then
         W.viewLbl:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
         ns.Theme.ApplyFont(W.viewLbl, 11)
@@ -531,21 +568,75 @@ local function AddTourToggle(parent, label, yOff, onToggle)
 end
 
 local function BuildStepContents(f)
-    -- Step 1: Look
+    -- Step 1: Look (Blizzard default first, then Modern + color schemes, then EllesmereUI)
     local s1 = W.stepContainers[1]
     local themeSpecs = {
-        { id = "modern", label = L.THEME_MODERN },
         { id = "blizzard", label = L.THEME_BLIZZARD },
+        { id = "modern", label = L.THEME_MODERN },
         { id = "ellesmere", label = L.THEME_ELLESMERE },
     }
     for i = 1, #themeSpecs do
         local sp = themeSpecs[i]
-        local b = ns.Theme.CreateThemedButton(s1, CENTER_INNER_W, 32, sp.label, function()
+        local b = ns.Theme.CreateThemedButton(s1, CENTER_INNER_W, 28, sp.label, function()
             ns.Theme.SetTheme(sp.id, false)
             Onboarding.Refresh()
         end)
-        b:SetPoint("TOPLEFT", s1, "TOPLEFT", 0, -(i - 1) * 40)
+        b:SetPoint("TOPLEFT", s1, "TOPLEFT", 0, -(i - 1) * 34)
         W.themeButtons[sp.id] = b
+    end
+
+    W.schemeContainer = CreateFrame("Frame", nil, s1)
+    W.schemeContainer:SetPoint("TOPLEFT", s1, "TOPLEFT", 0, -108)
+    W.schemeContainer:SetPoint("TOPRIGHT", s1, "TOPRIGHT", 0, -108)
+    W.schemeContainer:SetHeight(110)
+
+    W.schemeLbl = W.schemeContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    W.schemeLbl:SetPoint("TOPLEFT", W.schemeContainer, "TOPLEFT", 0, 0)
+    W.schemeLbl:SetText(L.SETTINGS_MODERN_SCHEME)
+
+    local schW = math.floor((CENTER_INNER_W - 12) / 3)
+    local schemes = (ns.Theme and ns.Theme.GetModernSchemes) and ns.Theme.GetModernSchemes() or {}
+    for i = 1, #schemes do
+        local sp = schemes[i]
+        local col = (i - 1) % 3
+        local row = math.floor((i - 1) / 3)
+        local sb = CreateFrame("Button", nil, W.schemeContainer, "BackdropTemplate")
+        sb:SetSize(schW, 24)
+        sb:SetPoint("TOPLEFT", W.schemeContainer, "TOPLEFT", col * (schW + 6), -(20 + row * 30))
+        sb:SetBackdrop(FLAT_BACKDROP)
+
+        local hl = sb:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetPoint("TOPLEFT", sb, "TOPLEFT", 1, -1)
+        hl:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -1, 1)
+        hl:SetColorTexture(1, 1, 1, 0.12)
+        hl:SetBlendMode("ADD")
+
+        local rim = sb:CreateTexture(nil, "ARTWORK")
+        rim:SetSize(11, 11)
+        rim:SetPoint("LEFT", sb, "LEFT", 6, 0)
+        rim:SetColorTexture(0, 0, 0, 0.75)
+
+        local swatch = sb:CreateTexture(nil, "OVERLAY")
+        swatch:SetSize(9, 9)
+        swatch:SetPoint("CENTER", rim, "CENTER", 0, 0)
+        sb.swatch = swatch
+
+        local fs = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("LEFT", rim, "RIGHT", 5, 0)
+        fs:SetPoint("RIGHT", sb, "RIGHT", -5, 0)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        fs:SetText(sp.label)
+        sb.label = fs
+
+        local capturedId = sp.id
+        sb:SetScript("OnClick", function()
+            if ns.Theme and ns.Theme.SetModernScheme then
+                ns.Theme.SetModernScheme(capturedId, false, true)
+            end
+            Onboarding.Refresh()
+        end)
+        W.schemeButtons[sp.id] = sb
     end
 
     -- Step 2: View & Menu Style
@@ -624,6 +715,9 @@ local function BuildStepContents(f)
     W.dispelAlertToggle = AddTourToggle(s4, L.CHK_DISPEL_ENABLED, 0, function(_, checked)
         if ns.db and ns.db.alerts then
             ns.db.alerts.dispelEnabled = checked and true or false
+            if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+                ns.DispelAlert.RebuildCombatBanner()
+            end
         end
     end)
     W.dispelGridToggle = AddTourToggle(s4, L.CHK_DISPEL_GRID_ENABLED, -34, function(_, checked)

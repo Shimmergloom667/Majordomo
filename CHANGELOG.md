@@ -3,6 +3,17 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.16.1] - 2027-01-02
+
+### Erscheinungsbild: Blizzard-Standard & 9 Modern-Farbschemata
+- **Blizzard-Look nach links & Erststart-Standard (`Core/Init.lua`, `Core/Theme.lua`, `Core/Settings.lua`, `Core/Onboarding.lua`):** Neue Installationen starten direkt im gewohnten **Blizzard**-Look (Reihenfolge in Einstellungen und Setup-Tour nun `Blizzard` | `Modern` | `EllesmereUI`). Bestehende `Modern`-Nutzer werden bei Schema-Migration (`v17 → v18`) nahtlos auf das bisherige Farbschema `Blau` migriert.
+- **9 Modern-Farbschemata im 3×3-Grid:** `WoW` (warme Gold-/Braun-Akzente im flachen Modern-Layout, neuer Standard beim Wechsel auf Modern), `Rot`, `Gelb`, `Blau`, `Grün`, `Lila`, `Dark`, `Bright` (helleres Silber-/Eis-Slate mit stabilem Kontrast für helle Item- und Statusfarben) sowie `Klasse` (automatische WoW-Klassenfarbe aus `RAID_CLASS_COLORS`). Inklusive Live-Hover-Preview, dynamischer Modern-Sketch-Card, `/md theme modern <schema>`, Profil-Export/-Import (`Core/ProfileUtil.lua`) und neuer Unit-Testsuite `tests/Theme_test.lua`.
+
+### Kampfsicheres Cleansing Grid & Live-Dispel-Warnbanner (`Core/DispelGrid.lua`, `Core/DispelAlert.lua`)
+- **Blizzards native Midnight-`CustomAuraContainerTemplate`-Engine:** Sowohl die klickbaren Zellen des **Cleansing Grid** als auch das **Dispel-Warnbanner** laufen jetzt direkt über Blizzards kampfsicheres `CustomAuraContainerTemplate` + `CustomAuraButtonTemplate` (kein geblockter `GetDebuffDataByIndex`-Aufruf im Kampf mehr).
+- **Cleansing Grid im Kampf:** Zellen leuchten im Kampf bei voller 100 %-Deckkraft in Dispel-Farbe (Gift = Grün, Krankheit = Gelb, Fluch = Lila, Magie = Blau) mit Leuchtrahmen, Puls-Animation, Restdauer-Balken und automatischem `L`/`R`-Klickhinweis auf und bleiben per 1-Klick (`SecureActionButtonTemplate`) direkt bannbar.
+- **Live-Kampf-Warnbanner:** Zeigt im Kampf am Majordomo-Toast-Anker automatisch Debuff-Icon, Debuff-Namen, Dispel-Typ/Farbe, Spielernamen und Restdauer-Balken für dich (und in 5er-Gruppen für `party1..4`) und verschwindet nach dem Bannen selbstständig.
+
 ## [0.16.0] - 2027-01-02
 
 ### Neues Klassenmodul: Priester (`Modules/Priest.lua`) — alle 9 Klassen komplett!

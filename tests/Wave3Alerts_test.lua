@@ -238,4 +238,196 @@ assert(DispelGrid.RebuildRoster() == false and DispelGrid.HasPendingRebuild() ==
     "RebuildRoster must defer during combat")
 env.inCombat = false
 
+-- 6. Native Blizzard CustomAuraContainerTemplate combat engine (DispelGrid + DispelAlert)
+local createdContainers = {}
+local envNative = WowMock.New({ locale = "deDE", playerClass = "SHAMAN", inGroup = true })
+envNative.knownSpells[526] = true  -- Cure Poison
+envNative.knownSpells[2870] = true -- Cure Disease
+envNative.units.party1 = { class = "WARRIOR", name = "TankGuy", visible = true, connected = true }
+_G.GetNumSubgroupMembers = function() return 1 end
+_G.C_AuraContainerUtil = {}
+_G.Enum = _G.Enum or {}
+_G.Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
+local nativeOrigCreate = _G.CreateFrame
+local function Noop() end
+
+local function MakeMockRegion()
+    local r = { _shown = true }
+    r.SetPoint = Noop
+    r.ClearAllPoints = Noop
+    r.SetAllPoints = Noop
+    r.SetSize = Noop
+    r.SetWidth = Noop
+    r.SetHeight = Noop
+    r.SetTexture = Noop
+    r.SetColorTexture = Noop
+    r.SetTexCoord = Noop
+    r.SetBlendMode = Noop
+    r.SetText = Noop
+    r.SetTextColor = Noop
+    r.SetJustifyH = Noop
+    r.SetWordWrap = Noop
+    function r:Show() self._shown = true end
+    function r:Hide() self._shown = false end
+    r.CreateAnimationGroup = function()
+        local ag = {}
+        ag.SetLooping = Noop
+        ag.CreateAnimation = function()
+            return {
+                SetFromAlpha = Noop,
+                SetToAlpha = Noop,
+                SetDuration = Noop,
+                SetOrder = Noop,
+            }
+        end
+        ag.Play = Noop
+        ag.Stop = Noop
+        ag.IsPlaying = function() return false end
+        return ag
+    end
+    return r
+end
+
+local function EnrichMockFrame(f)
+    f._level = 1
+    f._shown = true
+    f._attrs = {}
+    f.SetSize = Noop
+    f.SetWidth = Noop
+    f.SetHeight = Noop
+    f.SetPoint = Noop
+    f.ClearAllPoints = Noop
+    f.SetAllPoints = Noop
+    f.SetFrameStrata = Noop
+    function f:SetFrameLevel(l) self._level = l end
+    function f:GetFrameLevel() return self._level end
+    f.SetMovable = Noop
+    f.SetClampedToScreen = Noop
+    f.EnableMouse = Noop
+    f.RegisterForClicks = Noop
+    f.RegisterForDrag = Noop
+    f.SetBackdrop = Noop
+    f.SetBackdropColor = Noop
+    f.SetBackdropBorderColor = Noop
+    f.SetAlpha = Noop
+    function f:SetAttribute(k, v) self._attrs[k] = v end
+    function f:GetAttribute(k) return self._attrs[k] end
+    function f:Show() self._shown = true end
+    function f:Hide() self._shown = false end
+    function f:IsShown() return self._shown end
+    f.CreateTexture = function() return MakeMockRegion() end
+    f.CreateFontString = function() return MakeMockRegion() end
+    return f
+end
+
+_G.UIParent = EnrichMockFrame(nativeOrigCreate("Frame", "UIParent"))
+_G.CreateFrame = function(frameType, name, parent, template)
+    local f = EnrichMockFrame(nativeOrigCreate(frameType, name, parent, template))
+    if frameType == "AuraContainer" and template == "CustomAuraContainerTemplate" then
+        f._slots = {}
+        f._unit = nil
+        f._enabled = false
+        f._editPreview = true
+        function f:SetEditModePreviewEnabled(val) self._editPreview = val and true or false end
+        function f:SetUnit(u) self._unit = u end
+        function f:SetEnabled(val) self._enabled = val and true or false end
+        function f:AddAuraSlot(slotKey, filterStr, opts)
+            local ab = EnrichMockFrame(nativeOrigCreate("Frame", nil, self))
+            ab._dispelTextures = {}
+            ab._dispelTextOpts = nil
+            ab._iconTex = nil
+            ab._spellNameFS = nil
+            ab._durBar = nil
+            ab._shownAnims = {}
+            ab.AddDispelTypeTexture = function(btn, tex, topts)
+                btn._dispelTextures[#btn._dispelTextures + 1] = { tex = tex, opts = topts }
+            end
+            ab.SetDispelTypeText = function(btn, _, topts) btn._dispelTextOpts = topts end
+            ab.SetIcon = function(btn, tex) btn._iconTex = tex end
+            ab.SetSpellName = function(btn, fs) btn._spellNameFS = fs end
+            ab.SetDurationBar = function(btn, bar) btn._durBar = bar end
+            ab.AddAuraShownAnimation = function(btn, ag) btn._shownAnims[#btn._shownAnims + 1] = ag end
+            if opts and type(opts.initializeFrame) == "function" then
+                opts.initializeFrame(ab)
+            end
+            self._slots[slotKey] = {
+                filter = filterStr,
+                candidateFilters = opts and opts.candidateFilters or nil,
+                frame = ab,
+            }
+            return ab
+        end
+        function f:SetAuraSlotCandidateFilters(slotKey, cf)
+            if self._slots[slotKey] then
+                self._slots[slotKey].candidateFilters = cf
+            end
+        end
+        createdContainers[#createdContainers + 1] = f
+    elseif frameType == "StatusBar" then
+        f.SetStatusBarTexture = Noop
+        f.SetStatusBarColor = Noop
+    end
+    return f
+end
+
+envNative:LoadFile("Locale.lua")
+envNative:LoadFile("Core/SpellUtil.lua")
+envNative:LoadFile("Core/Toast.lua")
+envNative:LoadFile("Core/DispelAlert.lua")
+envNative:LoadFile("Core/DispelGrid.lua")
+
+assert(envNative.ns.DispelGrid.IsUsingNativeAuraContainer() == true, "DispelGrid must detect native AuraContainer")
+assert(envNative.ns.DispelAlert.IsUsingNativeCombatBanner() == true, "DispelAlert must detect native AuraContainer")
+
+createdContainers = {}
+assert(envNative.ns.DispelGrid.RebuildRoster() == true, "Native DispelGrid.RebuildRoster should succeed")
+assert(#createdContainers == 2, "Should create 2 AuraContainers for player + party1, got " .. #createdContainers)
+for i = 1, 2 do
+    local ac = createdContainers[i]
+    assert(ac._editPreview == false, "Edit mode preview must be disabled on AuraContainer")
+    assert(ac._enabled == true, "Active grid cell AuraContainer must be enabled")
+    local slot = ac._slots["MD_DISPEL"]
+    assert(slot and slot.filter == "HARMFUL", "Grid slot must watch HARMFUL auras")
+    assert(slot.candidateFilters.includeDispelTypes.Poison == true and slot.candidateFilters.includeDispelTypes.Disease == true,
+        "Shaman grid slot must include Poison and Disease")
+    assert(not slot.candidateFilters.includeDispelTypes.Curse, "Shaman grid slot must not include Curse")
+    assert(slot.frame._dispelTextOpts.customDispelTextMap.Poison == "L", "Poison must map to L click hint")
+    assert(slot.frame._dispelTextOpts.customDispelTextMap.Disease == "R", "Disease must map to R click hint")
+    assert(#slot.frame._dispelTextures >= 6, "Fill + 4 border edges + pulse glow must register as dispel textures")
+    assert(slot.frame._durBar ~= nil, "Duration bar must be attached to grid cell overlay")
+end
+assert(createdContainers[1]._unit == "player" and createdContainers[2]._unit == "party1", "Units must bind to player and party1")
+
+-- Combat banner slots for DispelAlert (player + party1 in group scope)
+local alertStart = #createdContainers
+assert(envNative.ns.DispelAlert.RebuildCombatBanner() == true, "RebuildCombatBanner should succeed")
+assert(#createdContainers - alertStart == 2, "Combat banner should create 2 AuraContainers for player + party1")
+local pBanner = createdContainers[alertStart + 1]
+local pSlot = pBanner._slots["MD_ALERT"]
+assert(pBanner._unit == "player" and pBanner._enabled == true, "Player combat banner must be enabled")
+assert(pSlot.frame._iconTex ~= nil and pSlot.frame._spellNameFS ~= nil and pSlot.frame._durBar ~= nil,
+    "Combat banner must wire native icon, spell name, and duration bar")
+assert(pSlot.frame._dispelTextOpts.customDispelTextMap.Poison == "Gift", "deDE combat banner must localize Poison as Gift")
+
+-- Combat defers RebuildCombatBanner cleanly
+envNative.inCombat = true
+assert(envNative.ns.DispelAlert.RebuildCombatBanner() == false and envNative.ns.DispelAlert.HasPendingBannerRebuild() == true,
+    "RebuildCombatBanner must defer during combat")
+envNative.inCombat = false
+
+-- Disabling alerts disables combat banner containers
+envNative.ns.db.alerts.dispelEnabled = false
+assert(envNative.ns.DispelAlert.RebuildCombatBanner() == true)
+assert(pBanner._enabled == false, "Disabling dispel alerts must disable combat banner AuraContainers")
+
+-- Compile check for Lua 5.1 syntax & upvalue limits
+for _, fpath in ipairs({ "Core/DispelGrid.lua", "Core/DispelAlert.lua", "Core/Toast.lua", "Core/Init.lua", "Core/Settings.lua", "Core/Onboarding.lua", "Core/ProfileUtil.lua" }) do
+    local fn, loadErr = loadfile(fpath)
+    assert(fn, "Failed to compile " .. fpath .. ": " .. tostring(loadErr))
+end
+
+_G.C_AuraContainerUtil = nil
+_G.CreateFrame = nativeOrigCreate
+_G.UIParent = nil
+
 print("Wave 3 alerts (Toast, DispelAlert, ReadyCheck, DispelGrid) tests passed")

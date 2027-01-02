@@ -33,6 +33,14 @@ local activeCategory = "general"
 local previewOpen = true
 local previewHoverMenuStyle = nil
 local previewHoverTheme = nil
+local themeUI = {
+    hoverScheme = nil,
+    themeCard = nil,
+    viewCard = nil,
+    schemeContainer = nil,
+    schemeLbl = nil,
+    schemeButtons = {},
+}
 
 local settingsFrame = nil
 local headerBar = nil
@@ -112,7 +120,6 @@ local cooldownSweepToggle = nil
 local partyDotsLbl = nil
 local partyDotsButtons = {}
 local pulseWarnToggle = nil
-local appearanceLayoutY = {}
 
 -- Reagents page widgets
 local reagentToggles = {}
@@ -366,6 +373,23 @@ local function PaintSketchCard(card, isSelected, isDisabled)
     ns.Theme.ApplyFont(card.label, 11)
 end
 
+local function PaintModernThemeSketch(sketch, schemeId)
+    if not sketch then
+        return
+    end
+    local mp = (ns.Theme and ns.Theme.GetPalette) and ns.Theme.GetPalette("modern", schemeId) or nil
+    local bgCol = (mp and mp.bg) or { 0.10, 0.08, 0.06, 0.95 }
+    local borderCol = (mp and mp.border) or { 0.62, 0.49, 0.24, 0.95 }
+    local hdrCol = (mp and mp.headerBg) or { 0.18, 0.13, 0.08, 0.98 }
+    local slotCol = (mp and mp.accent) or { 1.00, 0.82, 0.18 }
+    sketch.frame:SetBackdropColor(bgCol[1], bgCol[2], bgCol[3], bgCol[4] or 0.96)
+    sketch.frame:SetBackdropBorderColor(borderCol[1], borderCol[2], borderCol[3], borderCol[4] or 0.95)
+    sketch.hdr:SetColorTexture(hdrCol[1], hdrCol[2], hdrCol[3], hdrCol[4] or 0.98)
+    for i = 1, #sketch.boxes do
+        sketch.boxes[i]:SetColorTexture(slotCol[1], slotCol[2], slotCol[3], (i == 2) and 0.95 or 0.55)
+    end
+end
+
 local function DrawThemeSketch(canvas, themeId)
     local frame = CreateFrame("Frame", nil, canvas, "BackdropTemplate")
     frame:SetPoint("CENTER", canvas, "CENTER", 0, 0)
@@ -377,34 +401,110 @@ local function DrawThemeSketch(canvas, themeId)
     hdr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
     hdr:SetHeight(9)
 
+    local boxes = {}
+    for i = 1, 3 do
+        local box = frame:CreateTexture(nil, "OVERLAY")
+        box:SetSize(16, 16)
+        box:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8 + (i - 1) * 24, 6)
+        boxes[i] = box
+    end
+
+    local sketch = { frame = frame, hdr = hdr, boxes = boxes }
+    if themeId == "modern" then
+        PaintModernThemeSketch(sketch, nil)
+        return sketch
+    end
+
     local bgCol, borderCol, hdrCol, slotCol
     if themeId == "blizzard" then
         bgCol = { 0.12, 0.09, 0.06, 0.96 }
         borderCol = { 0.82, 0.66, 0.28, 1.0 }
         hdrCol = { 0.34, 0.16, 0.08, 0.95 }
         slotCol = { 0.92, 0.74, 0.25, 0.90 }
-    elseif themeId == "ellesmere" then
+    else
         bgCol = { 0.06, 0.07, 0.09, 0.96 }
         borderCol = { 0.30, 0.80, 0.72, 0.95 }
         hdrCol = { 0.10, 0.14, 0.17, 0.96 }
         slotCol = { 0.30, 0.85, 0.76, 0.92 }
-    else
-        bgCol = { 0.07, 0.09, 0.13, 0.96 }
-        borderCol = { 0.30, 0.48, 0.74, 0.95 }
-        hdrCol = { 0.12, 0.17, 0.26, 0.98 }
-        slotCol = { 0.42, 0.76, 1.0, 0.95 }
     end
 
     frame:SetBackdropColor(bgCol[1], bgCol[2], bgCol[3], bgCol[4])
     frame:SetBackdropBorderColor(borderCol[1], borderCol[2], borderCol[3], borderCol[4])
     hdr:SetColorTexture(hdrCol[1], hdrCol[2], hdrCol[3], hdrCol[4])
-
-    for i = 1, 3 do
-        local box = frame:CreateTexture(nil, "OVERLAY")
-        box:SetSize(16, 16)
-        box:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8 + (i - 1) * 24, 6)
-        box:SetColorTexture(slotCol[1], slotCol[2], slotCol[3], (i == 2) and 0.95 or 0.55)
+    for i = 1, #boxes do
+        boxes[i]:SetColorTexture(slotCol[1], slotCol[2], slotCol[3], (i == 2) and 0.95 or 0.55)
     end
+    return sketch
+end
+
+local function CreateSchemeSwatchButton(parent, width, height, schemeId, labelText, onClick, onHover)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(width, height)
+    btn:SetBackdrop(FLAT_BACKDROP)
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.12)
+    hl:SetBlendMode("ADD")
+
+    local rim = btn:CreateTexture(nil, "ARTWORK")
+    rim:SetSize(12, 12)
+    rim:SetPoint("LEFT", btn, "LEFT", 6, 0)
+    rim:SetColorTexture(0, 0, 0, 0.75)
+
+    local swatch = btn:CreateTexture(nil, "OVERLAY")
+    swatch:SetSize(10, 10)
+    swatch:SetPoint("CENTER", rim, "CENTER", 0, 0)
+    btn.swatch = swatch
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", rim, "RIGHT", 6, 0)
+    fs:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    fs:SetText(labelText or schemeId)
+    btn.label = fs
+    btn._schemeId = schemeId
+
+    btn:SetScript("OnClick", function(self)
+        if type(onClick) == "function" then
+            onClick(self, self._schemeId)
+        end
+    end)
+    btn:SetScript("OnEnter", function(self)
+        if type(onHover) == "function" then
+            onHover(self, self._schemeId, true)
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        if type(onHover) == "function" then
+            onHover(self, self._schemeId, false)
+        end
+    end)
+
+    return btn
+end
+
+local function PaintSchemeSwatchButton(btn, isSelected)
+    if not btn then
+        return
+    end
+    local p = ns.Theme.GetPalette()
+    if btn.swatch and ns.Theme and ns.Theme.GetModernSchemeSwatch then
+        local sr, sg, sb = ns.Theme.GetModernSchemeSwatch(btn._schemeId)
+        btn.swatch:SetColorTexture(sr, sg, sb, 1.0)
+    end
+    if isSelected then
+        btn:SetBackdropColor(p.btnActive[1], p.btnActive[2], p.btnActive[3], p.btnActive[4])
+        btn:SetBackdropBorderColor(p.accent[1], p.accent[2], p.accent[3], 1.0)
+        btn.label:SetTextColor(1.0, 1.0, 1.0)
+    else
+        btn:SetBackdropColor(p.btnBg[1], p.btnBg[2], p.btnBg[3], p.btnBg[4])
+        btn:SetBackdropBorderColor(p.btnBorder[1], p.btnBorder[2], p.btnBorder[3], 0.85)
+        btn.label:SetTextColor(p.btnText[1], p.btnText[2], p.btnText[3])
+    end
+    ns.Theme.ApplyFont(btn.label, 11)
 end
 
 local function DrawViewSketch(canvas, isMini)
@@ -598,7 +698,7 @@ local function CollectPreviewItems()
 end
 
 local function GetPreviewPalette()
-    local eff = previewHoverTheme or (ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme()) or "modern"
+    local eff = previewHoverTheme or (ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme()) or "blizzard"
     if eff == "blizzard" then
         return {
             id = "blizzard",
@@ -633,15 +733,17 @@ local function GetPreviewPalette()
             muted = { 0.72, 0.80, 0.84 },
         }
     end
-    local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette()
+    local schemeId = themeUI.hoverScheme or (ns.Theme and ns.Theme.GetModernScheme and ns.Theme.GetModernScheme()) or "wow"
+    local p = ns.Theme and ns.Theme.GetPalette and ns.Theme.GetPalette("modern", schemeId)
     return {
         id = "modern",
-        bg = (p and p.bg) or { 0.07, 0.09, 0.13, 0.94 },
-        border = (p and p.border) or { 0.24, 0.34, 0.48, 0.95 },
-        header = (p and p.headerBg) or { 0.10, 0.13, 0.20, 0.98 },
-        accent = (p and p.accent) or { 0.42, 0.76, 1.00 },
-        text = (p and p.titleColor) or { 0.94, 0.97, 1.00 },
-        muted = (p and p.textMuted) or { 0.74, 0.79, 0.88 },
+        scheme = schemeId,
+        bg = (p and p.bg) or { 0.10, 0.08, 0.06, 0.95 },
+        border = (p and p.border) or { 0.62, 0.49, 0.24, 0.95 },
+        header = (p and p.headerBg) or { 0.18, 0.13, 0.08, 0.98 },
+        accent = (p and p.accent) or { 1.00, 0.82, 0.18 },
+        text = (p and p.titleColor) or { 1.00, 0.93, 0.76 },
+        muted = (p and p.textMuted) or { 0.84, 0.77, 0.64 },
     }
 end
 
@@ -680,9 +782,15 @@ local function RefreshLivePreview()
         or (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle())
         or "radial"
 
-    local themeLabel = (pp.id == "blizzard" and L.THEME_BLIZZARD)
-        or (pp.id == "ellesmere" and L.THEME_ELLESMERE)
-        or L.THEME_MODERN
+    local themeLabel
+    if pp.id == "blizzard" then
+        themeLabel = L.THEME_BLIZZARD
+    elseif pp.id == "ellesmere" then
+        themeLabel = L.THEME_ELLESMERE
+    else
+        local schLbl = (ns.Theme and ns.Theme.GetModernSchemeLabel) and ns.Theme.GetModernSchemeLabel(pp.scheme) or ""
+        themeLabel = (schLbl ~= "") and string.format("%s (%s)", L.THEME_MODERN, schLbl) or L.THEME_MODERN
+    end
     local viewLabel = isMini and L.SETTINGS_VIEW_MINI or L.SETTINGS_VIEW_FULL
     previewSubFS:SetText(string.format("%s · %s", themeLabel, viewLabel))
 
@@ -1463,15 +1571,16 @@ end
 local function BuildAppearancePage(parent)
     local y = -12
 
-    -- Card 1: Theme sketch cards
+    -- Card 1: Theme sketch cards + collapsible Modern color scheme swatches
     local themeCard = AddSectionCard(parent, L.SETTINGS_SECTION_THEME)
     themeCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    themeUI.themeCard = themeCard
 
     local cardW3 = 141
     local cardGap = 10
     local themeSpecs = {
-        { id = "modern", label = L.THEME_MODERN },
         { id = "blizzard", label = L.THEME_BLIZZARD },
+        { id = "modern", label = L.THEME_MODERN },
         { id = "ellesmere", label = L.THEME_ELLESMERE },
     }
     for i = 1, #themeSpecs do
@@ -1481,24 +1590,62 @@ local function BuildAppearancePage(parent)
         end, function(_, entered)
             if entered and (spec.id ~= "ellesmere" or ns.Theme.IsEllesmereAvailable()) then
                 previewHoverTheme = spec.id
+                themeUI.hoverScheme = nil
             else
                 previewHoverTheme = nil
+                themeUI.hoverScheme = nil
             end
             RefreshLivePreview()
         end)
         sc:SetPoint("TOPLEFT", themeCard.body, "TOPLEFT", (i - 1) * (cardW3 + cardGap), 0)
-        DrawThemeSketch(sc.canvas, spec.id)
+        sc._mdSketch = DrawThemeSketch(sc.canvas, spec.id)
         if spec.id == "ellesmere" and not ns.Theme.IsEllesmereAvailable() then
             sc._tooltip = L.THEME_ELLESMERE_MISSING
         end
         themeSketchCards[spec.id] = sc
     end
+
+    local schemeContainer = CreateFrame("Frame", nil, themeCard.body)
+    schemeContainer:SetPoint("TOPLEFT", themeCard.body, "TOPLEFT", 0, -86)
+    schemeContainer:SetPoint("TOPRIGHT", themeCard.body, "TOPRIGHT", 0, -86)
+    schemeContainer:SetHeight(100)
+    themeUI.schemeContainer = schemeContainer
+
+    local schemeLbl = schemeContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    schemeLbl:SetPoint("TOPLEFT", schemeContainer, "TOPLEFT", 0, -2)
+    schemeLbl:SetText(L.SETTINGS_MODERN_SCHEME)
+    themeUI.schemeLbl = schemeLbl
+
+    local schemes = (ns.Theme and ns.Theme.GetModernSchemes) and ns.Theme.GetModernSchemes() or {}
+    for i = 1, #schemes do
+        local sp = schemes[i]
+        local col = (i - 1) % 3
+        local row = math.floor((i - 1) / 3)
+        local sb = CreateSchemeSwatchButton(schemeContainer, cardW3, 22, sp.id, sp.label, function(_, sid)
+            if ns.Theme and ns.Theme.SetModernScheme then
+                ns.Theme.SetModernScheme(sid, false, true)
+            end
+        end, function(_, sid, entered)
+            if entered then
+                previewHoverTheme = "modern"
+                themeUI.hoverScheme = sid
+            else
+                previewHoverTheme = nil
+                themeUI.hoverScheme = nil
+            end
+            RefreshLivePreview()
+        end)
+        sb:SetPoint("TOPLEFT", schemeContainer, "TOPLEFT", col * (cardW3 + cardGap), -(20 + row * 28))
+        themeUI.schemeButtons[sp.id] = sb
+    end
+
     themeCard:SetBodyHeight(82)
     y = y - themeCard:GetHeight() - 12
 
     -- Card 2: View Mode sketch cards (Full Window vs Mini-Bar)
     local viewCard = AddSectionCard(parent, L.SETTINGS_SECTION_VIEW)
     viewCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
+    themeUI.viewCard = viewCard
 
     local cardW2 = 217
     local viewSpecs = {
@@ -1522,7 +1669,6 @@ local function BuildAppearancePage(parent)
     -- Card 3: Selection Menu Style sketch cards + Flyout directions
     menuCard = AddSectionCard(parent, L.SETTINGS_SECTION_MENU)
     menuCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
-    appearanceLayoutY.menuCardTop = y
 
     local menuSpecs = {
         { id = "radial", label = L.MENU_STYLE_RADIAL },
@@ -1857,10 +2003,28 @@ local function BuildAppearancePage(parent)
     indicatorsCard:SetBodyHeight(math.abs(iy))
 end
 
-local function UpdateAppearanceDynamicLayout(showMenuDirs)
-    if not (menuCard and layoutCard and menuDirContainer) then
+local function UpdateAppearanceDynamicLayout(showModernSchemes, showMenuDirs)
+    if not (themeUI.themeCard and themeUI.viewCard and menuCard and layoutCard and menuDirContainer) then
         return
     end
+    if themeUI.schemeContainer then
+        if showModernSchemes then
+            themeUI.schemeContainer:Show()
+            themeUI.themeCard:SetBodyHeight(188)
+        else
+            themeUI.schemeContainer:Hide()
+            themeUI.themeCard:SetBodyHeight(82)
+        end
+    end
+
+    local curY = -12 - themeUI.themeCard:GetHeight() - 12
+    themeUI.viewCard:ClearAllPoints()
+    themeUI.viewCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, curY)
+    curY = curY - themeUI.viewCard:GetHeight() - 12
+
+    menuCard:ClearAllPoints()
+    menuCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, curY)
+
     if showMenuDirs then
         menuDirContainer:Show()
         menuCard:SetBodyHeight(140)
@@ -1868,7 +2032,7 @@ local function UpdateAppearanceDynamicLayout(showMenuDirs)
         menuDirContainer:Hide()
         menuCard:SetBodyHeight(82)
     end
-    local layoutTop = (appearanceLayoutY.menuCardTop or -260) - menuCard:GetHeight() - 12
+    local layoutTop = curY - menuCard:GetHeight() - 12
     layoutCard:ClearAllPoints()
     layoutCard:SetPoint("TOPLEFT", pages.appearance, "TOPLEFT", 12, layoutTop)
     local nextBottom = math.abs(layoutTop) + layoutCard:GetHeight()
@@ -2103,6 +2267,9 @@ local function BuildAlertsPage(parent)
     dispelEnabledToggle = AddToggle(dispelCard.body, L.CHK_DISPEL_ENABLED, function(_, checked)
         if ns.db and ns.db.alerts then
             ns.db.alerts.dispelEnabled = checked and true or false
+            if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+                ns.DispelAlert.RebuildCombatBanner()
+            end
             Settings.Refresh()
         end
     end)
@@ -2124,6 +2291,9 @@ local function BuildAlertsPage(parent)
         local b = ns.Theme.CreateThemedButton(dispelCard.body, scW, 22, spec.label, function()
             if ns.db and ns.db.alerts then
                 ns.db.alerts.dispelScope = spec.id
+                if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+                    ns.DispelAlert.RebuildCombatBanner()
+                end
                 Settings.Refresh()
             end
         end)
@@ -2142,6 +2312,9 @@ local function BuildAlertsPage(parent)
         local b = ns.Theme.CreateThemedButton(dispelCard.body, sBtnW, 22, spec.label, function()
             if ns.db and ns.db.alerts then
                 ns.db.alerts.dispelChannel = spec.id
+                if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+                    ns.DispelAlert.RebuildCombatBanner()
+                end
                 Settings.Refresh()
             end
         end)
@@ -2844,6 +3017,9 @@ local function ResetCurrentPage()
         if ns.DispelGrid and ns.DispelGrid.RebuildRoster then
             ns.DispelGrid.RebuildRoster()
         end
+        if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+            ns.DispelAlert.RebuildCombatBanner()
+        end
         ns.Print(L.SETTINGS_PAGE_RESET_DONE)
     elseif activeCategory == "class" then
         if ns.db and type(ns.db.hiddenActions) == "table" and ns.activeModule and ns.activeModule.id then
@@ -2981,7 +3157,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local textLabels = { threshLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl, dispelScopeLbl, dispelChannelLbl, readyCheckChannelLbl }
+    local textLabels = { threshLbl, themeUI.schemeLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl, dispelScopeLbl, dispelChannelLbl, readyCheckChannelLbl }
     for i = 1, #textLabels do
         if textLabels[i] then
             textLabels[i]:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
@@ -3035,6 +3211,102 @@ local function ApplySettingsTheme()
 
     PaintReagentRows()
     Settings.Refresh()
+end
+
+local function RefreshAppearancePage(isMini)
+    local selectedTheme = ns.Theme.GetSelectedTheme()
+    local selectedScheme = (ns.Theme.GetModernScheme and ns.Theme.GetModernScheme()) or "wow"
+    local euiAvail = ns.Theme.IsEllesmereAvailable()
+    for id, sc in pairs(themeSketchCards) do
+        local disabled = (id == "ellesmere") and (not euiAvail)
+        PaintSketchCard(sc, selectedTheme == id, disabled)
+        if id == "modern" and sc._mdSketch then
+            PaintModernThemeSketch(sc._mdSketch, selectedScheme)
+        end
+    end
+    for sid, sb in pairs(themeUI.schemeButtons) do
+        PaintSchemeSwatchButton(sb, selectedScheme == sid)
+    end
+
+    for id, sc in pairs(viewSketchCards) do
+        local selected = (id == "mini" and isMini) or (id == "full" and not isMini)
+        PaintSketchCard(sc, selected, false)
+    end
+
+    local selectedMenu = (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle()) or "radial"
+    for id, sc in pairs(menuSketchCards) do
+        PaintSketchCard(sc, selectedMenu == id, false)
+    end
+
+    local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
+    for id, btn in pairs(orientButtons) do
+        ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
+    end
+
+    if menuDirMiniBtnA and menuDirMiniBtnB and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        if selectedOrient == "vertical" then
+            local dirV = ns.FlyoutMenu.GetDirection("miniV")
+            menuDirMiniBtnA:SetText(L.DIR_LEFT)
+            menuDirMiniBtnB:SetText(L.DIR_RIGHT)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirV == "left", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirV == "right", false)
+        else
+            local dirH = ns.FlyoutMenu.GetDirection("miniH")
+            menuDirMiniBtnA:SetText(L.DIR_UP)
+            menuDirMiniBtnB:SetText(L.DIR_DOWN)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirH == "up", false)
+            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirH == "down", false)
+        end
+    end
+    if menuDirFullBtnL and menuDirFullBtnR and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
+        local dirF = ns.FlyoutMenu.GetDirection("full")
+        ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
+        ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
+    end
+
+    UpdateAppearanceDynamicLayout(selectedTheme == "modern", selectedMenu == "flyout")
+
+    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
+    if wrapSlider then
+        wrapSlider:SetLabel((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
+        wrapSlider:SetValue(wrapVal)
+    end
+    if sizeSlider and ns.UI and ns.UI.GetMiniButtonSize then
+        sizeSlider:SetValue(ns.UI.GetMiniButtonSize())
+    end
+    if gapSlider and ns.UI and ns.UI.GetMiniGap then
+        gapSlider:SetValue(ns.UI.GetMiniGap())
+    end
+    if padSlider and ns.UI and ns.UI.GetMiniPad then
+        padSlider:SetValue(ns.UI.GetMiniPad())
+    end
+    if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
+        scaleSlider:SetValue(ns.UI.GetFullScalePercent())
+    end
+    if miniFramelessToggle and ns.UI and ns.UI.IsMiniFrameless then
+        miniFramelessToggle:SetChecked(ns.UI.IsMiniFrameless())
+    end
+    if opacitySlider and ns.UI and ns.UI.GetIdleOpacity then
+        opacitySlider:SetValue(ns.UI.GetIdleOpacity())
+    end
+    if autoHighlightToggle and ns.UI and ns.UI.IsAutoHighlightEnabled then
+        autoHighlightToggle:SetChecked(ns.UI.IsAutoHighlightEnabled())
+    end
+    if durationBarToggle and ns.UI and ns.UI.IsDurationBarEnabled then
+        durationBarToggle:SetChecked(ns.UI.IsDurationBarEnabled())
+    end
+    if cooldownSweepToggle and ns.UI and ns.UI.IsCooldownSweepEnabled then
+        cooldownSweepToggle:SetChecked(ns.UI.IsCooldownSweepEnabled())
+    end
+    if ns.UI and ns.UI.GetPartyDotsMode then
+        local mode = ns.UI.GetPartyDotsMode()
+        for id, btn in pairs(partyDotsButtons) do
+            ns.Theme.PaintThemedButton(btn, mode == id, false)
+        end
+    end
+    if pulseWarnToggle and ns.UI and ns.UI.IsPulseOnWarnEnabled then
+        pulseWarnToggle:SetChecked(ns.UI.IsPulseOnWarnEnabled())
+    end
 end
 
 function Settings.Refresh()
@@ -3115,92 +3387,7 @@ function Settings.Refresh()
     end
 
     -- Appearance page state
-    local selectedTheme = ns.Theme.GetSelectedTheme()
-    local euiAvail = ns.Theme.IsEllesmereAvailable()
-    for id, sc in pairs(themeSketchCards) do
-        local disabled = (id == "ellesmere") and (not euiAvail)
-        PaintSketchCard(sc, selectedTheme == id, disabled)
-    end
-
-    for id, sc in pairs(viewSketchCards) do
-        local selected = (id == "mini" and isMini) or (id == "full" and not isMini)
-        PaintSketchCard(sc, selected, false)
-    end
-
-    local selectedMenu = (ns.FlyoutMenu and ns.FlyoutMenu.GetStyle and ns.FlyoutMenu.GetStyle()) or "radial"
-    for id, sc in pairs(menuSketchCards) do
-        PaintSketchCard(sc, selectedMenu == id, false)
-    end
-
-    local selectedOrient = (ns.UI and ns.UI.GetMiniOrientation and ns.UI.GetMiniOrientation()) or "horizontal"
-    for id, btn in pairs(orientButtons) do
-        ns.Theme.PaintThemedButton(btn, selectedOrient == id, false)
-    end
-
-    if menuDirMiniBtnA and menuDirMiniBtnB and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
-        if selectedOrient == "vertical" then
-            local dirV = ns.FlyoutMenu.GetDirection("miniV")
-            menuDirMiniBtnA:SetText(L.DIR_LEFT)
-            menuDirMiniBtnB:SetText(L.DIR_RIGHT)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirV == "left", false)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirV == "right", false)
-        else
-            local dirH = ns.FlyoutMenu.GetDirection("miniH")
-            menuDirMiniBtnA:SetText(L.DIR_UP)
-            menuDirMiniBtnB:SetText(L.DIR_DOWN)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnA, dirH == "up", false)
-            ns.Theme.PaintThemedButton(menuDirMiniBtnB, dirH == "down", false)
-        end
-    end
-    if menuDirFullBtnL and menuDirFullBtnR and ns.FlyoutMenu and ns.FlyoutMenu.GetDirection then
-        local dirF = ns.FlyoutMenu.GetDirection("full")
-        ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
-        ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
-    end
-
-    UpdateAppearanceDynamicLayout(selectedMenu == "flyout")
-
-    local wrapVal = (ns.UI and ns.UI.GetMiniMaxPerLine and ns.UI.GetMiniMaxPerLine()) or 0
-    if wrapSlider then
-        wrapSlider:SetLabel((selectedOrient == "vertical") and L.BAR_MAX_PER_COL or L.BAR_MAX_PER_ROW)
-        wrapSlider:SetValue(wrapVal)
-    end
-    if sizeSlider and ns.UI and ns.UI.GetMiniButtonSize then
-        sizeSlider:SetValue(ns.UI.GetMiniButtonSize())
-    end
-    if gapSlider and ns.UI and ns.UI.GetMiniGap then
-        gapSlider:SetValue(ns.UI.GetMiniGap())
-    end
-    if padSlider and ns.UI and ns.UI.GetMiniPad then
-        padSlider:SetValue(ns.UI.GetMiniPad())
-    end
-    if scaleSlider and ns.UI and ns.UI.GetFullScalePercent then
-        scaleSlider:SetValue(ns.UI.GetFullScalePercent())
-    end
-    if miniFramelessToggle and ns.UI and ns.UI.IsMiniFrameless then
-        miniFramelessToggle:SetChecked(ns.UI.IsMiniFrameless())
-    end
-    if opacitySlider and ns.UI and ns.UI.GetIdleOpacity then
-        opacitySlider:SetValue(ns.UI.GetIdleOpacity())
-    end
-    if autoHighlightToggle and ns.UI and ns.UI.IsAutoHighlightEnabled then
-        autoHighlightToggle:SetChecked(ns.UI.IsAutoHighlightEnabled())
-    end
-    if durationBarToggle and ns.UI and ns.UI.IsDurationBarEnabled then
-        durationBarToggle:SetChecked(ns.UI.IsDurationBarEnabled())
-    end
-    if cooldownSweepToggle and ns.UI and ns.UI.IsCooldownSweepEnabled then
-        cooldownSweepToggle:SetChecked(ns.UI.IsCooldownSweepEnabled())
-    end
-    if ns.UI and ns.UI.GetPartyDotsMode then
-        local mode = ns.UI.GetPartyDotsMode()
-        for id, btn in pairs(partyDotsButtons) do
-            ns.Theme.PaintThemedButton(btn, mode == id, false)
-        end
-    end
-    if pulseWarnToggle and ns.UI and ns.UI.IsPulseOnWarnEnabled then
-        pulseWarnToggle:SetChecked(ns.UI.IsPulseOnWarnEnabled())
-    end
+    RefreshAppearancePage(isMini)
 
     -- Reagents page state
     RefreshReagentsPage()

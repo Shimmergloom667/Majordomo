@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 17
+local DB_SCHEMA_VERSION = 18
 
 ns.modules = {}
 ns.activeModule = nil
@@ -144,8 +144,20 @@ local function InitSavedVariables()
     }
     db.ui.fullPos = NormalizePos(db.ui.fullPos, legacyPos)
     db.ui.miniPos = NormalizePos(db.ui.miniPos, legacyPos)
-    if db.ui.theme ~= "modern" and db.ui.theme ~= "blizzard" and db.ui.theme ~= "ellesmere" then
-        db.ui.theme = (EllesmereUI and EllesmereUI.RegisterSkin) and "ellesmere" or "modern"
+    local isLegacySchema = (db.schemaVersion < 18)
+    if db.ui.theme ~= "blizzard" and db.ui.theme ~= "modern" and db.ui.theme ~= "ellesmere" then
+        db.ui.theme = "blizzard"
+    end
+    local validModernSchemes = {
+        wow = true, red = true, yellow = true, blue = true,
+        green = true, purple = true, dark = true, bright = true, class = true,
+    }
+    if not validModernSchemes[db.ui.modernScheme] then
+        if isLegacySchema and db.ui.theme == "modern" then
+            db.ui.modernScheme = "blue"
+        else
+            db.ui.modernScheme = "wow"
+        end
     end
     if db.ui.menuStyle ~= "radial" and db.ui.menuStyle ~= "flyout" and db.ui.menuStyle ~= "expand" then
         db.ui.menuStyle = "radial"
@@ -578,8 +590,15 @@ local function HandleSlashCommand(input)
     end
 
     if cmd == "theme" or cmd == "look" then
-        if ns.Theme and ns.Theme.SetTheme and (arg == "modern" or arg == "blizzard" or arg == "ellesmere") then
-            ns.Theme.SetTheme(arg, true)
+        local t1, t2 = string.match(arg, "^(%S+)%s*(%S*)$")
+        t1 = t1 or ""
+        t2 = t2 or ""
+        if ns.Theme and t1 == "modern" and t2 ~= "" and ns.Theme.IsValidModernScheme and ns.Theme.IsValidModernScheme(t2) then
+            ns.Theme.SetModernScheme(t2, true, true)
+        elseif ns.Theme and ns.Theme.SetTheme and (t1 == "blizzard" or t1 == "modern" or t1 == "ellesmere") and t2 == "" then
+            ns.Theme.SetTheme(t1, true)
+        elseif ns.Theme and ns.Theme.IsValidModernScheme and ns.Theme.IsValidModernScheme(t1) and t2 == "" then
+            ns.Theme.SetModernScheme(t1, true, true)
         else
             ns.Print(L.HELP_THEME)
         end
@@ -863,7 +882,10 @@ local function HandleSlashCommand(input)
     if cmd == "status" then
         local schema = (ns.db and ns.db.schemaVersion) or DB_SCHEMA_VERSION
         local modName = (ns.activeModule and ns.activeModule.displayName) or L.NO_ACTIVE_MODULE
-        local themeName = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "modern"
+        local themeName = ns.Theme and ns.Theme.GetEffectiveTheme and ns.Theme.GetEffectiveTheme() or "blizzard"
+        if themeName == "modern" and ns.Theme and ns.Theme.GetModernScheme then
+            themeName = "modern/" .. ns.Theme.GetModernScheme()
+        end
         local menuStyle = (ns.db and ns.db.ui and ns.db.ui.menuStyle) or "radial"
         local barOrient = (ns.db and ns.db.ui and ns.db.ui.miniOrientation) or "horizontal"
         local barWrap = (ns.db and ns.db.ui and ns.db.ui.miniMaxPerLine) or 0
@@ -1051,6 +1073,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         if ns.DispelGrid and ns.DispelGrid.HasPendingRebuild and ns.DispelGrid.HasPendingRebuild() then
             ns.DispelGrid.RebuildRoster()
         end
+        if ns.DispelAlert and ns.DispelAlert.HasPendingBannerRebuild and ns.DispelAlert.HasPendingBannerRebuild() then
+            ns.DispelAlert.RebuildCombatBanner()
+        end
         ns.RequestRefresh("PLAYER_REGEN_ENABLED")
     elseif event == "UNIT_AURA" then
         if IsRelevantAuraUnit(arg1) then
@@ -1148,10 +1173,13 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
             ns.UI.UpdateCooldowns()
         end
     else
-        if (event == "GROUP_ROSTER_UPDATE" or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD")
-            and ns.DispelGrid and ns.DispelGrid.RebuildRoster
-        then
-            ns.DispelGrid.RebuildRoster()
+        if event == "GROUP_ROSTER_UPDATE" or event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
+            if ns.DispelGrid and ns.DispelGrid.RebuildRoster then
+                ns.DispelGrid.RebuildRoster()
+            end
+            if ns.DispelAlert and ns.DispelAlert.RebuildCombatBanner then
+                ns.DispelAlert.RebuildCombatBanner()
+            end
         end
         if event == "PLAYER_ENTERING_WORLD" and ns.Onboarding and ns.Onboarding.TryAutoOpen then
             ns.Onboarding.TryAutoOpen()
