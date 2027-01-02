@@ -222,6 +222,7 @@ assert(FindDesc(descs, "aspect").borderState == "ok", "Aspect should be ok after
 assert(FindDesc(descs, "ammo").badge == "1195", "Ammo badge should reflect live combat count 1195")
 assert(FindDesc(descs, "tracking").spellID == 19883, "Tracking should reflect Track Humanoids (19883) in combat")
 env.inCombat = false
+mod.RefreshState(env.ns, "TEST_POST_COMBAT")
 
 -- 5. Slash commands & Supplies integration
 local specs = mod.GetReagentSpecs(env.ns)
