@@ -1027,8 +1027,7 @@ local function BuildDemonDescriptor(core)
 
     local spellID = nil
     local iconSpellID = prefDef.spellID
-    local iconTexture = prefDef.iconID
-    local borderState = "normal"
+    local iconTexture, borderState
     local statusText = L.LABEL_NOT_LEARNED
     local statusColor = C.muted
     local badge = ""
@@ -2062,7 +2061,7 @@ function warlockModule.SetAutoTradeEnabled(core, enabled)
     end
 end
 
-function warlockModule.GetTradePlan(core, _)
+function warlockModule.GetTradePlan(_, _)
     if not state.healthstone.bestSpell and (state.healthstone.bagCount or 0) <= 0 then
         return {}
     end
