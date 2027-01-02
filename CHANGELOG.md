@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.14.1] - 2027-01-02
+
+### Einkaufsliste & Crafting: Händler-Direktkauf & Berufe-Öffnen (`Core/ShoppingList.lua`, `Core/Settings.lua`)
+- **Händler-Andocken & Auto-Open (`MerchantFrame`):** Neuer `List`/`Liste`-Button in der Titelleiste des Händlerfensters sowie optionales automatisches Andocken (`autoOpenAtMerchant`, standardmäßig aktiv), sobald der NPC mindestens ein fehlendes Item aus *Vorräte*, *Einkauf* oder *Crafting* verkauft (inkl. automatischem Tab-Wechsel bei Treffern und Live-Händlerpreisen auch ohne Auctionator).
+- **1-Klick-Kauf beim Händler:** Fehlende Items, die der offene NPC für Gold verkauft, erhalten direkt in allen drei Tabs einen **`Buy`/`Kaufen`**-Button sowie im Footer einen **`Buy All (N)`/`Alle kaufen (N)`**-Button für den aktiven Tab (mit Packgrößen-, `maxStack`-Chunking-, Gold-, Taschenplatz-, Vorrats-, Kampf- und Extended-Cost-Schutz).
+- **Crafting-Klick öffnet Berufe-Fenster:** Ein Klick auf `Craft` (oder `Select`/`Wählen` bei Verzauberkunst) bei geschlossenem oder anderem Berufe-Fenster lädt bei Bedarf `Blizzard_Professions`, öffnet über `C_TradeSkillUI.OpenRecipe` (mit Fallback auf `C_TradeSkillUI.OpenTradeSkill`) direkt den passenden Beruf mit vorausgewähltem Rezept und dockt die Einkaufsliste nahtlos vom Händler ans Berufe-Fenster um.
+- **Tests:** Neue Unit-Tests für Händler-Scan, Live-Preise, Einzel-/Sammelkauf, Multi-Chunk, Gold-/Kampf-Guards und Berufe-Öffnen in `tests/ShoppingList_test.lua`.
+
 ## [0.14.0] - 2027-01-02
 
 ### Neues Klassenmodul: Jäger (`Modules/Hunter.lua`)

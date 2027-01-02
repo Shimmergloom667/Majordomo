@@ -353,4 +353,158 @@ assert(env.ns.ReagentManager.ExecuteMerchantRepair(true) == true and repaired ==
 assert(env.ns.ReagentManager.RemoveCustomItem(13452) == true)
 assert(#env.ns.ReagentManager.GetCustomItems() == 2)
 
+-- 10. NPC Merchant integration: live vendor pricing, single-item Buy, Buy-All, packs, limits & extended-cost guard
+local merchantStock = {
+    { itemID = 4340, name = "Gray Dye", price = 350, stackCount = 1, maxStack = 20, numAvailable = -1 },
+    { itemID = 2320, name = "Coarse Thread", price = 10, stackCount = 1, maxStack = 20, numAvailable = -1 },
+    { itemID = 3371, name = "Empty Vial", price = 20, stackCount = 5, maxStack = 20, numAvailable = -1 },
+    { itemID = 99901, name = "Token Dye", price = 100, stackCount = 1, maxStack = 20, numAvailable = -1, hasExtendedCost = true },
+    { itemID = 99902, name = "Sold Out Dye", price = 100, stackCount = 1, maxStack = 20, numAvailable = 0 },
+}
+local merchantBuys = {}
+_G.GetMerchantNumItems = function() return #merchantStock end
+_G.GetMerchantItemID = function(idx) return merchantStock[idx] and merchantStock[idx].itemID or nil end
+_G.GetMerchantItemMaxStack = function(idx) return merchantStock[idx] and merchantStock[idx].maxStack or 20 end
+_G.C_MerchantFrame = {
+    GetItemInfo = function(idx)
+        local it = merchantStock[idx]
+        if not it then return nil end
+        return {
+            name = it.name,
+            price = it.price,
+            stackCount = it.stackCount,
+            numAvailable = it.numAvailable,
+            isPurchasable = true,
+            hasExtendedCost = it.hasExtendedCost and true or false,
+        }
+    end,
+}
+_G.BuyMerchantItem = function(idx, qty)
+    local it = merchantStock[idx]
+    assert(it, "Invalid merchant index")
+    local count = qty or it.stackCount or 1
+    merchantBuys[#merchantBuys + 1] = { index = idx, itemID = it.itemID, qty = count }
+    env.itemCounts[it.itemID] = (env.itemCounts[it.itemID] or 0) + count
+end
+_G.C_Container.CalculateTotalNumberOfFreeBagSlots = function() return 10 end
+_G.GetMoney = function() return 50000 end
+
+itemNames[4340] = "Gray Dye"
+itemNames[2320] = "Coarse Thread"
+itemNames[3371] = "Empty Vial"
+itemNames[99901] = "Token Dye"
+itemNames[99902] = "Sold Out Dye"
+
+-- Queue a Dark Leather Boots crafting recipe needing 1x Gray Dye + 3x Empty Vial (sold in packs of 5) + 1x Token Dye
+env.ns.ShoppingList.ClearCraftQueue()
+assert(env.ns.ShoppingList.AddCraftRecipe(2158, 1, {
+    recipeID = 2158,
+    name = "Dark Leather Boots",
+    icon = 132535,
+    isEnchant = false,
+    skillLineID = 165,
+    reagents = {
+        { itemID = 4340, qty = 1 },
+        { itemID = 3371, qty = 3 },
+        { itemID = 99901, qty = 1 },
+        { itemID = 99902, qty = 1 },
+    },
+}))
+env.itemCounts[4340] = 0
+env.itemCounts[3371] = 0
+env.itemCounts[99901] = 0
+env.itemCounts[99902] = 0
+
+-- Auto-open at Merchant docks and selects the tab that has matching vendor items
+local dockedCalls = {}
+local origOpenDocked = env.ns.ShoppingList.OpenDocked
+env.ns.ShoppingList.OpenDocked = function(mode, tabId)
+    dockedCalls[#dockedCalls + 1] = { mode = mode, tabId = tabId }
+    return origOpenDocked(mode, tabId)
+end
+env.ns.db.shopping.activeTab = "supplies"
+env.ns.db.shopping.autoOpenAtMerchant = true
+
+env:FireEvent("MERCHANT_SHOW")
+env:FlushTimers()
+env.ns.ShoppingList.OpenDocked = origOpenDocked
+
+assert(#dockedCalls == 1 and dockedCalls[1].mode == "merchant" and dockedCalls[1].tabId == "crafting",
+    "Auto-open at merchant must dock and switch to tab with matching vendor items")
+assert(env.ns.ShoppingList.IsMerchantOpen() == true, "Merchant should be marked open after MERCHANT_SHOW")
+assert(env.ns.ShoppingList.GetMerchantOffer(4340) ~= nil, "Gray Dye must be detected at merchant")
+assert(env.ns.ShoppingList.GetMerchantOffer(99901) == nil, "Extended-cost items must be excluded from merchant offers")
+assert(env.ns.ShoppingList.GetMerchantOffer(99902) == nil, "Sold-out items must be excluded from merchant offers")
+
+-- Live vendor price works even when Auctionator has no vendor price for Gray Dye
+local dyePrice = env.ns.ShoppingList.GetPriceInfo(4340)
+assert(dyePrice and dyePrice.preferVendor == true and dyePrice.vendorPrice == 350, "Expected live vendor price 350c for Gray Dye")
+
+-- Buy plan for crafting tab includes Gray Dye (1x = 350c) and Empty Vial (need 3, pack=5 -> buys 1 pack = 5x = 20c)
+local mPlan = env.ns.ShoppingList.BuildMerchantBuyPlan("crafting")
+assert(mPlan.matchedCount == 2 and #mPlan.entries == 2, "Expected 2 purchasable vendor items on crafting tab")
+assert(mPlan.totalUnits == 6 and mPlan.totalCost == 370, "Expected 1 Gray Dye (350c) + 5 Empty Vials (20c) = 6 units / 370c")
+
+-- Single-item Buy button buys exact Gray Dye
+assert(env.ns.ShoppingList.BuyItemFromMerchant(4340, 1) == true)
+env:FlushTimers()
+assert(#merchantBuys == 1 and merchantBuys[1].itemID == 4340 and merchantBuys[1].qty == 1)
+assert(env.itemCounts[4340] == 1, "Gray Dye bag count must increase to 1")
+
+-- Buy All on crafting tab buys remaining Empty Vials (5x pack)
+assert(env.ns.ShoppingList.BuyAllFromMerchant("crafting") == true)
+env:FlushTimers()
+assert(#merchantBuys == 2 and merchantBuys[2].itemID == 3371 and merchantBuys[2].qty == 5)
+assert(env.itemCounts[3371] == 5, "Empty Vial bag count must increase to 5")
+
+-- Multi-chunk purchase & gold cap on One-Time shopping tab (need 35x Coarse Thread, maxStack=20 -> 2 chunks: 20 + 15)
+assert(env.ns.ShoppingList.AddOneTimeItem(2320, 35))
+env.itemCounts[2320] = 0
+merchantBuys = {}
+assert(env.ns.ShoppingList.BuyAllFromMerchant("onetime") == true)
+for _ = 1, 5 do env:FlushTimers() end
+assert(#merchantBuys == 2 and merchantBuys[1].qty == 20 and merchantBuys[2].qty == 15, "Expected 2 chunks (20 + 15) for 35 Coarse Thread")
+assert(env.itemCounts[2320] == 35)
+
+-- Gold cap prevents buying when player lacks gold
+env.itemCounts[4340] = 0
+_G.GetMoney = function() return 100 end -- Gray Dye costs 350c
+merchantBuys = {}
+assert(env.ns.ShoppingList.BuyItemFromMerchant(4340, 1) == false, "Must refuse purchase when gold is insufficient")
+assert(#merchantBuys == 0)
+
+-- Combat guard blocks vendor buy
+_G.GetMoney = function() return 50000 end
+env.inCombat = true
+assert(env.ns.ShoppingList.BuyItemFromMerchant(4340, 1) == false, "Must block merchant purchase during combat")
+env.inCombat = false
+
+-- MERCHANT_CLOSED resets open state and clears offers
+env:FireEvent("MERCHANT_CLOSED")
+assert(env.ns.ShoppingList.IsMerchantOpen() == false)
+assert(env.ns.ShoppingList.GetMerchantOffer(4340) == nil)
+
+-- 11. Clicking Craft while ProfessionsFrame is closed opens the matching profession & selects the recipe
+local openedRecipeID = nil
+local openedTradeSkillID = nil
+local loadedProfUI = false
+_G.ProfessionsFrame = nil
+_G.ProfessionsFrame_LoadUI = function() loadedProfUI = true end
+_G.C_TradeSkillUI.IsRecipeProfessionLearned = function() return true end
+_G.C_TradeSkillUI.OpenRecipe = function(rid) openedRecipeID = rid end
+_G.C_TradeSkillUI.OpenTradeSkill = function(sid) openedTradeSkillID = sid; return true end
+
+local planned = env.ns.ShoppingList.BuildCraftingReport().planned[1]
+assert(planned and planned.recipeID == 2158)
+assert(env.ns.ShoppingList.CraftPlannedRecipe(planned) == true, "Craft click should open Profession window when closed")
+assert(loadedProfUI == true, "Should load Blizzard_Professions UI before calling OpenRecipe")
+assert(openedRecipeID == 2158, "Should call C_TradeSkillUI.OpenRecipe with exact recipeID")
+assert(openedTradeSkillID == nil, "Should not need OpenTradeSkill fallback when OpenRecipe succeeded")
+assert(env.ns.ShoppingList.BuildCraftingReport().planned[1].count == 1, "Opening profession must not decrement recipe count before crafting")
+
+-- Fallback to OpenTradeSkill when OpenRecipe is unavailable
+_G.C_TradeSkillUI.OpenRecipe = nil
+assert(env.ns.ShoppingList.CraftPlannedRecipe(planned) == true, "Should fall back to OpenTradeSkill when OpenRecipe is missing")
+assert(openedTradeSkillID == 165, "Should open Leatherworking skillLineID 165")
+
 print("ShoppingList tests passed")

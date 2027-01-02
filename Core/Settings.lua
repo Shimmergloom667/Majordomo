@@ -1201,6 +1201,7 @@ local function RefreshReagentsPage()
         if sdb then
             if shoppingToggles.autoOpenAtAH then shoppingToggles.autoOpenAtAH:SetChecked(sdb.autoOpenAtAH and true or false) end
             if shoppingToggles.autoOpenAtProf then shoppingToggles.autoOpenAtProf:SetChecked(sdb.autoOpenAtProf and true or false) end
+            if shoppingToggles.autoOpenAtMerchant then shoppingToggles.autoOpenAtMerchant:SetChecked(sdb.autoOpenAtMerchant ~= false) end
         end
         local wdb = ns.db and ns.db.wardrobe
         if wdb then
@@ -1924,6 +1925,7 @@ local function BuildReagentsPage(parent)
     end
     vy = AddShopToggle("autoOpenAtAH", L.CHK_SHOP_AUTO_AH, L.TIP_SHOP_AUTO_AH, vy)
     vy = AddShopToggle("autoOpenAtProf", L.CHK_SHOP_AUTO_PROF, L.TIP_SHOP_AUTO_PROF, vy)
+    vy = AddShopToggle("autoOpenAtMerchant", L.CHK_SHOP_AUTO_MERCHANT, L.TIP_SHOP_AUTO_MERCHANT, vy)
     vendorCard:SetBodyHeight(math.abs(vy))
     y = y - vendorCard:GetHeight() - 12
 

@@ -8,7 +8,8 @@ local L = ns.L
 --   - Native WoW Forever AH (C_AuctionHouse.SearchForItemKeys + Commodity prefill)
 --   - Post-purchase "In Mail" tracking + Mailbox sync (GetInboxItem)
 --   - Character Bank Butler (C_Bank tabs) + Alt Bank tooltip breakdown
---   - Docks cleanly to AuctionHouseFrame and ProfessionsFrame (past right tabs)
+--   - Docks cleanly to AuctionHouseFrame, ProfessionsFrame & MerchantFrame
+--   - 1-click single-item & Buy-All vendor purchasing at NPC merchants
 -- =============================================================================
 
 local ShoppingList = {}
@@ -45,8 +46,11 @@ local S = {
     ahOpen = false,
     mailOpen = false,
     profOpen = false,
-    dockMode = "free", -- "free" | "ah" | "prof"
+    merchantOpen = false,
+    dockMode = "free", -- "free" | "ah" | "prof" | "merchant"
     activeWithdrawJob = nil,
+    activeMerchantBuyJob = nil,
+    merchantItems = {},      -- [itemID] = { index, itemID, name, pricePerPack, pack, unitPrice, maxBuy, bagStackMax, numAvailable }
     ahLivePrices = {},       -- [itemID] = { price = copper, qty = n, isCommodity = bool, scannedAt = t }
     sessionPurchased = {},   -- [itemID] = qty bought in AH since last mail sync
     lastSelectedAHItemID = nil,
@@ -54,6 +58,7 @@ local S = {
     pendingPreFill = nil,    -- { itemID = number, qty = number }
     auctRegistered = false,
     profHooked = false,
+    pendingDockProf = false,
     chatLinkHooked = false,
 }
 
@@ -82,11 +87,13 @@ local UI = {
     btnAuct = nil,
     btnScanAH = nil,
     btnPullBank = nil,
+    btnBuyVendor = nil,
     -- External attach buttons
     bankAttachBtn = nil,
     ahAttachBtn = nil,
     profToggleBtn = nil,
     profAddRecipeBtn = nil,
+    merchantAttachBtn = nil,
 }
 
 -- =============================================================================
@@ -145,6 +152,7 @@ local function GetShopDB()
     if sdb.craftIncludeAlts == nil then sdb.craftIncludeAlts = false end
     if sdb.autoOpenAtAH == nil then sdb.autoOpenAtAH = false end
     if sdb.autoOpenAtProf == nil then sdb.autoOpenAtProf = false end
+    if sdb.autoOpenAtMerchant == nil then sdb.autoOpenAtMerchant = true end
     if type(sdb.oneTime) ~= "table" then sdb.oneTime = {} end
     if type(sdb.craftByChar) ~= "table" then sdb.craftByChar = {} end
     return sdb
@@ -498,6 +506,12 @@ function ShoppingList.GetPriceInfo(itemID)
         source = "live"
     end
 
+    -- 1b. Live open merchant price (works even without Auctionator!)
+    local mOffer = ShoppingList.GetMerchantOffer and ShoppingList.GetMerchantOffer(itemID)
+    if mOffer and type(mOffer.unitPrice) == "number" and mOffer.unitPrice > 0 then
+        vendorPrice = mOffer.unitPrice
+    end
+
     -- 2. Auctionator cached AH price, age & vendor price (works away from AH!)
     if ShoppingList.IsAuctionatorAvailable() then
         local api = Auctionator.API.v1
@@ -514,7 +528,7 @@ function ShoppingList.GetPriceInfo(itemID)
                 ageDays = a
             end
         end
-        if type(api.GetVendorPriceByItemID) == "function" then
+        if not vendorPrice and type(api.GetVendorPriceByItemID) == "function" then
             local okV, v = pcall(api.GetVendorPriceByItemID, AUCT_CALLER_ID, itemID)
             if okV and type(v) == "number" and v > 0 then
                 vendorPrice = v
@@ -943,6 +957,114 @@ function ShoppingList.GetActiveProfessionRecipe()
     return ri, mult
 end
 
+local function ResolveOpenSkillLineIDs(recipeObj)
+    local childID = (recipeObj and type(recipeObj.skillLineID) == "number" and recipeObj.skillLineID > 0) and recipeObj.skillLineID or nil
+    local openID = childID
+    if recipeObj and type(recipeObj.recipeID) == "number"
+        and C_TradeSkillUI and type(C_TradeSkillUI.GetTradeSkillLineForRecipe) == "function"
+    then
+        local okLine, tsId, _, parentTsId = pcall(C_TradeSkillUI.GetTradeSkillLineForRecipe, recipeObj.recipeID)
+        if okLine and type(tsId) == "number" and tsId > 0 then
+            childID = tsId
+            openID = (type(parentTsId) == "number" and parentTsId > 0) and parentTsId or tsId
+        end
+    end
+    return openID, childID
+end
+
+local function TryOpenTradeSkillFallback(recipeObj)
+    if not (C_TradeSkillUI and type(C_TradeSkillUI.OpenTradeSkill) == "function") then
+        return false
+    end
+    local openID, childID = ResolveOpenSkillLineIDs(recipeObj)
+    if not (type(openID) == "number" and openID > 0) then
+        return false
+    end
+    if ProfessionsFrame and type(ProfessionsFrame.SetOpenRecipeResponse) == "function" and childID and childID > 0 then
+        pcall(ProfessionsFrame.SetOpenRecipeResponse, ProfessionsFrame, childID, recipeObj.recipeID)
+    end
+    local okTS, resTS = pcall(C_TradeSkillUI.OpenTradeSkill, openID)
+    return (okTS and resTS ~= false) and true or false
+end
+
+function ShoppingList.OpenProfessionForRecipe(recipeObj)
+    if not recipeObj or type(recipeObj.recipeID) ~= "number" or not C_TradeSkillUI then
+        return false
+    end
+
+    if not ProfessionsFrame then
+        if type(_G.ProfessionsFrame_LoadUI) == "function" then
+            pcall(_G.ProfessionsFrame_LoadUI)
+        elseif C_AddOns and type(C_AddOns.LoadAddOn) == "function" then
+            pcall(C_AddOns.LoadAddOn, "Blizzard_Professions")
+        end
+    end
+
+    -- Switch dockMode before opening ProfessionsFrame so MERCHANT_CLOSED (when UIPanel swaps frames)
+    -- does not hide the Shopping List.
+    if S.dockMode == "merchant" then
+        S.dockMode = "prof"
+    end
+    S.pendingDockProf = true
+
+    local usedOpenRecipe = false
+    local opened = false
+
+    if type(C_TradeSkillUI.OpenRecipe) == "function" then
+        local learned = true
+        if type(C_TradeSkillUI.IsRecipeProfessionLearned) == "function" then
+            local okL, isL = pcall(C_TradeSkillUI.IsRecipeProfessionLearned, recipeObj.recipeID)
+            if okL and isL == false then
+                learned = false
+            end
+        end
+        if learned then
+            local okO = pcall(C_TradeSkillUI.OpenRecipe, recipeObj.recipeID)
+            if okO then
+                usedOpenRecipe = true
+                opened = true
+            end
+        end
+    end
+
+    if not opened then
+        opened = TryOpenTradeSkillFallback(recipeObj)
+    end
+
+    if not opened then
+        S.pendingDockProf = false
+        return false
+    end
+
+    local function DockIfProfShown(allowFallback)
+        if ProfessionsFrame and ProfessionsFrame.IsShown and ProfessionsFrame:IsShown() then
+            if S.pendingDockProf then
+                S.pendingDockProf = false
+                ShoppingList.OpenDocked("prof", "crafting")
+            end
+            return true
+        end
+        if allowFallback and usedOpenRecipe then
+            usedOpenRecipe = false
+            TryOpenTradeSkillFallback(recipeObj)
+        end
+        return false
+    end
+
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(0.15, function() DockIfProfShown(true) end)
+        C_Timer.After(0.45, function()
+            DockIfProfShown(false)
+            S.pendingDockProf = false
+        end)
+    else
+        DockIfProfShown(false)
+        S.pendingDockProf = false
+    end
+
+    return true
+end
+
 function ShoppingList.CraftPlannedRecipe(recipeObj)
     if not recipeObj or type(recipeObj.recipeID) ~= "number" then
         return false
@@ -964,6 +1086,7 @@ function ShoppingList.CraftPlannedRecipe(recipeObj)
     local sameProf = profShown and (recipeObj.skillLineID == 0 or curSkillLine == recipeObj.skillLineID)
 
     -- Enchanting requires a target item -> select the recipe in ProfessionsFrame instead of blind crafting.
+    -- If ProfessionsFrame is closed or showing another profession, open it directly to this recipe.
     if recipeObj.isEnchant or not sameProf then
         if sameProf and ProfessionsFrame.CraftingPage and type(ProfessionsFrame.CraftingPage.SelectRecipe) == "function"
             and C_TradeSkillUI and type(C_TradeSkillUI.GetRecipeInfo) == "function"
@@ -976,6 +1099,12 @@ function ShoppingList.CraftPlannedRecipe(recipeObj)
                 end
                 return true
             end
+        end
+        if ShoppingList.OpenProfessionForRecipe(recipeObj) then
+            if recipeObj.isEnchant then
+                ns.Print(string.format(L.SHOP_CRAFT_SELECT_ENCHANT, recipeObj.name or ""))
+            end
+            return true
         end
         ns.Print(L.SHOP_CRAFT_OPEN_PROF)
         return false
@@ -1395,6 +1524,399 @@ function ShoppingList.WithdrawMissingFromBank(scopeTab)
 
     Step()
     return true
+end
+
+-- =============================================================================
+-- NPC Vendor Scanning, Single-Item Buy & Tab Buy-All (MerchantFrame)
+-- =============================================================================
+
+local function SafePlayerMoney()
+    if type(GetMoney) == "function" then
+        local ok, m = pcall(GetMoney)
+        if ok and type(m) == "number" then
+            return math.max(0, m)
+        end
+    end
+    return 0
+end
+
+local function SafeFreeBagSlots()
+    if C_Container and type(C_Container.CalculateTotalNumberOfFreeBagSlots) == "function" then
+        local ok, n = pcall(C_Container.CalculateTotalNumberOfFreeBagSlots)
+        if ok and type(n) == "number" then
+            return math.max(0, n)
+        end
+    end
+    return 999
+end
+
+function ShoppingList.IsMerchantOpen()
+    return S.merchantOpen
+end
+
+function ShoppingList.ScanOpenMerchant()
+    S.merchantItems = {}
+    if not S.merchantOpen then
+        return false
+    end
+    if type(GetMerchantNumItems) ~= "function" or type(GetMerchantItemID) ~= "function" then
+        return false
+    end
+    local okN, numItems = pcall(GetMerchantNumItems)
+    if not okN or type(numItems) ~= "number" or numItems <= 0 then
+        return true
+    end
+
+    for idx = 1, numItems do
+        local okId, itemID = pcall(GetMerchantItemID, idx)
+        if okId and type(itemID) == "number" and itemID > 0 and not S.merchantItems[itemID] then
+            local okInfo, info = pcall(C_MerchantFrame and C_MerchantFrame.GetItemInfo or function() return nil end, idx)
+            if okInfo and type(info) == "table"
+                and info.isPurchasable ~= false
+                and info.numAvailable ~= 0
+                and not info.hasExtendedCost
+            then
+                local meta = GetItemMeta(itemID, info.name)
+                local pack = (type(info.stackCount) == "number" and info.stackCount >= 1) and math.floor(info.stackCount) or 1
+                local pricePerPack = (type(info.price) == "number" and info.price >= 0) and math.floor(info.price) or 0
+                local okMax, maxBuy = pcall(GetMerchantItemMaxStack or function() return meta.stackSize end, idx)
+                maxBuy = (okMax and type(maxBuy) == "number" and maxBuy >= pack) and math.floor(maxBuy) or math.max(pack, meta.stackSize or 20)
+                local numAvail = (type(info.numAvailable) == "number") and info.numAvailable or -1
+
+                S.merchantItems[itemID] = {
+                    index = idx,
+                    itemID = itemID,
+                    name = (type(info.name) == "string" and info.name ~= "") and info.name or meta.name,
+                    pricePerPack = pricePerPack,
+                    pack = pack,
+                    unitPrice = (pack > 0) and math.floor((pricePerPack / pack) + 0.5) or pricePerPack,
+                    maxBuy = maxBuy,
+                    bagStackMax = math.max(1, meta.stackSize or 20),
+                    numAvailable = numAvail,
+                }
+            end
+        end
+    end
+
+    return true
+end
+
+function ShoppingList.GetMerchantOffer(itemID)
+    if not S.merchantOpen or type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    return S.merchantItems[itemID]
+end
+
+local function ComputeMerchantBuyForItem(itemID, needQty, remainingMoney, remainingFreeSlots)
+    local offer = ShoppingList.GetMerchantOffer(itemID)
+    local qty = math.floor(tonumber(needQty) or 0)
+    if not offer or qty <= 0 then
+        return nil
+    end
+
+    local pack = math.max(1, offer.pack or 1)
+    local packsWanted = math.ceil(qty / pack)
+    if offer.numAvailable and offer.numAvailable > 0 and packsWanted > offer.numAvailable then
+        packsWanted = offer.numAvailable
+    end
+
+    local packsAllowed = packsWanted
+    local limitedByGold = false
+    if packsAllowed > 0 and offer.pricePerPack > 0 and remainingMoney ~= nil then
+        local affordable = math.floor(remainingMoney / offer.pricePerPack)
+        if affordable < packsAllowed then
+            packsAllowed = affordable
+            limitedByGold = true
+        end
+    end
+
+    local limitedBySpace = false
+    local owned = CountItemInBags(itemID)
+    local bagStackMax = math.max(1, offer.bagStackMax or 20)
+    local partialFree = (owned > 0) and ((bagStackMax - (owned % bagStackMax)) % bagStackMax) or 0
+    if remainingFreeSlots ~= nil then
+        local maxUnitsForBags = partialFree + (math.max(0, remainingFreeSlots) * bagStackMax)
+        local maxPacksForBags = math.floor(maxUnitsForBags / pack)
+        if packsAllowed > maxPacksForBags then
+            packsAllowed = maxPacksForBags
+            limitedBySpace = true
+        end
+    end
+
+    local unitsToBuy = packsAllowed * pack
+    local totalCost = packsAllowed * offer.pricePerPack
+    local unitsBeyondPartial = math.max(0, unitsToBuy - partialFree)
+    local slotsConsumed = (unitsToBuy > 0) and math.ceil(unitsBeyondPartial / bagStackMax) or 0
+
+    return {
+        offer = offer,
+        index = offer.index,
+        itemID = itemID,
+        name = offer.name,
+        pack = pack,
+        maxBuy = offer.maxBuy,
+        pricePerPack = offer.pricePerPack,
+        packsWanted = packsWanted,
+        unitsWanted = packsWanted * pack,
+        wantedCost = packsWanted * offer.pricePerPack,
+        packsToBuy = packsAllowed,
+        unitsToBuy = unitsToBuy,
+        totalCost = totalCost,
+        slotsConsumed = slotsConsumed,
+        limitedByGold = limitedByGold,
+        limitedBySpace = limitedBySpace,
+        numAvailable = offer.numAvailable,
+    }
+end
+
+function ShoppingList.BuildMerchantBuyPlan(tabId)
+    local plan = {
+        entries = {},
+        matchedCount = 0,
+        totalUnits = 0,
+        totalCost = 0,
+        limitedByGold = false,
+        limitedBySpace = false,
+    }
+    if not S.merchantOpen then
+        return plan
+    end
+
+    local acquireList = GetAcquireEntriesForTab(tabId)
+    local remainingMoney = SafePlayerMoney()
+    local remainingFreeSlots = SafeFreeBagSlots()
+    local seen = {}
+
+    for i = 1, #acquireList do
+        local e = acquireList[i]
+        if e and type(e.itemID) == "number" and not seen[e.itemID] and (e.needCount or 0) > 0 then
+            seen[e.itemID] = true
+            local calc = ComputeMerchantBuyForItem(e.itemID, e.needCount, remainingMoney, remainingFreeSlots)
+            if calc then
+                plan.matchedCount = plan.matchedCount + 1
+                if calc.limitedByGold then plan.limitedByGold = true end
+                if calc.limitedBySpace then plan.limitedBySpace = true end
+                if calc.unitsToBuy > 0 then
+                    remainingMoney = math.max(0, remainingMoney - calc.totalCost)
+                    remainingFreeSlots = math.max(0, remainingFreeSlots - calc.slotsConsumed)
+                    plan.entries[#plan.entries + 1] = calc
+                    plan.totalUnits = plan.totalUnits + calc.unitsToBuy
+                    plan.totalCost = plan.totalCost + calc.totalCost
+                end
+            end
+        end
+    end
+
+    return plan
+end
+
+local function FindBestMerchantTab()
+    if not S.merchantOpen then
+        return GetShopDB().activeTab, 0
+    end
+    local activeTab = GetShopDB().activeTab
+    local bestTab = nil
+    local uniqueMatched = {}
+    local totalUnique = 0
+
+    local order = { activeTab }
+    for i = 1, #UI.tabOrder do
+        if UI.tabOrder[i] ~= activeTab then
+            order[#order + 1] = UI.tabOrder[i]
+        end
+    end
+
+    for i = 1, #order do
+        local tid = order[i]
+        local acq = GetAcquireEntriesForTab(tid)
+        local tabMatches = 0
+        for j = 1, #acq do
+            local e = acq[j]
+            if e and type(e.itemID) == "number" and (e.needCount or 0) > 0 and ShoppingList.GetMerchantOffer(e.itemID) then
+                tabMatches = tabMatches + 1
+                if not uniqueMatched[e.itemID] then
+                    uniqueMatched[e.itemID] = true
+                    totalUnique = totalUnique + 1
+                end
+            end
+        end
+        if not bestTab and tabMatches > 0 then
+            bestTab = tid
+        end
+    end
+
+    return bestTab or activeTab, totalUnique
+end
+
+local function ExecuteMerchantBuyEntries(entries, limitedByGold, limitedBySpace)
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+    if not S.merchantOpen then
+        ns.Print(L.SHOP_MERCHANT_NOT_OPEN)
+        return false
+    end
+    if type(BuyMerchantItem) ~= "function" then
+        return false
+    end
+    if S.activeMerchantBuyJob then
+        return false
+    end
+
+    local queue = {}
+    for i = 1, #entries do
+        local e = entries[i]
+        if e and (e.unitsToBuy or 0) > 0 then
+            local pack = math.max(1, e.pack or 1)
+            local maxChunkUnits = math.max(pack, math.floor((e.maxBuy or pack) / pack) * pack)
+            local remaining = e.unitsToBuy
+            while remaining > 0 do
+                local chunk = math.min(remaining, maxChunkUnits)
+                queue[#queue + 1] = {
+                    index = e.index,
+                    itemID = e.itemID,
+                    name = e.name,
+                    chunk = chunk,
+                    cost = math.floor((chunk / pack) * (e.pricePerPack or 0) + 0.5),
+                }
+                remaining = remaining - chunk
+            end
+        end
+    end
+
+    if #queue == 0 then
+        return false
+    end
+
+    local job = {
+        index = 1,
+        queue = queue,
+        boughtByItem = {},
+        boughtOrder = {},
+        totalCost = 0,
+        limitedByGold = limitedByGold and true or false,
+        limitedBySpace = limitedBySpace and true or false,
+    }
+    S.activeMerchantBuyJob = job
+
+    local function FinishJob()
+        S.activeMerchantBuyJob = nil
+        if #job.boughtOrder > 0 then
+            local parts = {}
+            for i = 1, #job.boughtOrder do
+                local id = job.boughtOrder[i]
+                local rec = job.boughtByItem[id]
+                parts[#parts + 1] = string.format("%dx %s", rec.qty, rec.name)
+            end
+            ns.Print(string.format(L.SHOP_MERCHANT_BOUGHT_MSG, table.concat(parts, ", "), ShoppingList.FormatMoneyShort(job.totalCost)))
+        end
+        if job.limitedByGold then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_GOLD)
+        end
+        if job.limitedBySpace then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_SPACE)
+        end
+        local function AfterBuy()
+            if S.merchantOpen then
+                ShoppingList.ScanOpenMerchant()
+                ShoppingList.UpdateMerchantButton()
+            end
+            ShoppingList.Refresh()
+            if ns.RequestRefresh then
+                ns.RequestRefresh("MERCHANT_BUY")
+            end
+        end
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(0.25, AfterBuy)
+        else
+            AfterBuy()
+        end
+    end
+
+    local function Step()
+        if S.activeMerchantBuyJob ~= job or not S.merchantOpen or (ns.IsInCombat and ns.IsInCombat()) then
+            FinishJob()
+            return
+        end
+        local stepItem = job.queue[job.index]
+        if not stepItem then
+            FinishJob()
+            return
+        end
+        local okBuy = pcall(BuyMerchantItem, stepItem.index, stepItem.chunk)
+        if okBuy then
+            if not job.boughtByItem[stepItem.itemID] then
+                job.boughtByItem[stepItem.itemID] = { name = stepItem.name, qty = 0 }
+                job.boughtOrder[#job.boughtOrder + 1] = stepItem.itemID
+            end
+            job.boughtByItem[stepItem.itemID].qty = job.boughtByItem[stepItem.itemID].qty + stepItem.chunk
+            job.totalCost = job.totalCost + stepItem.cost
+        end
+        job.index = job.index + 1
+        if job.index <= #job.queue then
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0.12, Step)
+            else
+                Step()
+            end
+        else
+            FinishJob()
+        end
+    end
+
+    Step()
+    return true
+end
+
+function ShoppingList.BuyItemFromMerchant(itemID, needQty)
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+    if not S.merchantOpen then
+        ns.Print(L.SHOP_MERCHANT_NOT_OPEN)
+        return false
+    end
+    ShoppingList.ScanOpenMerchant()
+    local calc = ComputeMerchantBuyForItem(itemID, needQty, SafePlayerMoney(), SafeFreeBagSlots())
+    if not calc then
+        return false
+    end
+    if calc.unitsToBuy <= 0 then
+        if calc.limitedByGold then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_GOLD)
+        elseif calc.limitedBySpace then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_SPACE)
+        end
+        return false
+    end
+    return ExecuteMerchantBuyEntries({ calc }, calc.limitedByGold, calc.limitedBySpace)
+end
+
+function ShoppingList.BuyAllFromMerchant(tabId)
+    if ns.IsInCombat and ns.IsInCombat() then
+        ns.Print(L.COMBAT_BLOCKED)
+        return false
+    end
+    if not S.merchantOpen then
+        ns.Print(L.SHOP_MERCHANT_NOT_OPEN)
+        return false
+    end
+    ShoppingList.ScanOpenMerchant()
+    local plan = ShoppingList.BuildMerchantBuyPlan(tabId or GetShopDB().activeTab)
+    if #plan.entries == 0 then
+        if plan.limitedByGold then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_GOLD)
+        elseif plan.limitedBySpace then
+            ns.Print(L.REAGENT_BOUGHT_LIMIT_SPACE)
+        else
+            ns.Print(L.SHOP_MERCHANT_NOTHING)
+        end
+        return false
+    end
+    return ExecuteMerchantBuyEntries(plan.entries, plan.limitedByGold, plan.limitedBySpace)
 end
 
 -- =============================================================================
@@ -1873,6 +2395,59 @@ local function EnsureProfButtons()
     end
 end
 
+local function EnsureMerchantAttachButton()
+    if UI.merchantAttachBtn then
+        RaiseButtonAboveParent(UI.merchantAttachBtn, MerchantFrame)
+        return UI.merchantAttachBtn
+    end
+    if not MerchantFrame or type(CreateFrame) ~= "function"
+        or not (ns.Theme and type(ns.Theme.CreateThemedButton) == "function")
+    then
+        return nil
+    end
+    local btn = ns.Theme.CreateThemedButton(MerchantFrame, 56, 20, L.SHOP_BTN_TOGGLE_MINI, function()
+        if UI.frame and UI.frame:IsShown() and S.dockMode == "merchant" then
+            UI.frame:Hide()
+        else
+            local bestTab = FindBestMerchantTab()
+            ShoppingList.OpenDocked("merchant", bestTab)
+        end
+    end)
+    btn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -32, -2)
+    RaiseButtonAboveParent(btn, MerchantFrame)
+    btn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.SHOP_WINDOW_TITLE)
+        local _, matchCount = FindBestMerchantTab()
+        if matchCount > 0 then
+            GameTooltip:AddLine(string.format(L.SHOP_MERCHANT_BTN_TIP_MATCH, matchCount), 0.55, 0.92, 0.62)
+        end
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    UI.merchantAttachBtn = btn
+    return btn
+end
+
+function ShoppingList.UpdateMerchantButton()
+    if not S.merchantOpen then
+        if UI.merchantAttachBtn then UI.merchantAttachBtn:Hide() end
+        return
+    end
+    local btn = EnsureMerchantAttachButton()
+    if not btn then return end
+    local _, matchCount = FindBestMerchantTab()
+    btn._mdHasMatches = (matchCount > 0)
+    if ns.Theme and ns.Theme.PaintThemedButton then
+        local active = ((UI.frame and UI.frame:IsShown() and S.dockMode == "merchant") or btn._mdHasMatches) and true or false
+        ns.Theme.PaintThemedButton(btn, active, false)
+    end
+    btn:Show()
+end
+
 -- =============================================================================
 -- Main 3-Tab Shopping List Window (Resizable, Dockable, Fully Themed)
 -- =============================================================================
@@ -1910,6 +2485,10 @@ local function AnchorListFrame()
     if S.dockMode == "prof" and ProfessionsFrame and ProfessionsFrame.IsShown and ProfessionsFrame:IsShown() then
         local xOff = ComputeProfRightOffset()
         UI.frame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", xOff, 0)
+        return
+    end
+    if S.dockMode == "merchant" and MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown() then
+        UI.frame:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, 0)
         return
     end
     S.dockMode = "free"
@@ -2068,6 +2647,38 @@ local function EnsureRow(idx)
     craftBtn:SetPoint("RIGHT", minusBtn, "LEFT", -4, 0)
     craftBtn:Hide()
     row.craftBtn = craftBtn
+
+    local buyBtn = ns.Theme.CreateThemedButton(row, 54, 18, L.SHOP_BTN_BUY, function()
+        if row._onBuy then row._onBuy() end
+    end)
+    buyBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    buyBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip or not row._mdBuyCalc then return end
+        local c = row._mdBuyCalc
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.SHOP_TIP_BUY_TITLE)
+        local qtyShow = (c.unitsToBuy > 0) and c.unitsToBuy or c.unitsWanted
+        local costShow = (c.unitsToBuy > 0) and c.totalCost or c.wantedCost
+        GameTooltip:AddLine(
+            string.format(L.SHOP_TIP_BUY_ITEM, qtyShow, c.name or "", ShoppingList.FormatMoneyShort(costShow)),
+            0.95, 0.88, 0.55, true
+        )
+        if c.numAvailable and c.numAvailable > 0 then
+            GameTooltip:AddLine(string.format(L.SHOP_TIP_BUY_STOCK, c.numAvailable), 0.74, 0.82, 0.92)
+        end
+        if c.limitedByGold then
+            GameTooltip:AddLine(L.REAGENT_BOUGHT_LIMIT_GOLD, 0.95, 0.45, 0.45)
+        end
+        if c.limitedBySpace then
+            GameTooltip:AddLine(L.REAGENT_BOUGHT_LIMIT_SPACE, 0.95, 0.65, 0.35)
+        end
+        GameTooltip:Show()
+    end)
+    buyBtn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    buyBtn:Hide()
+    row.buyBtn = buyBtn
 
     -- Editable target EditBox (Supplies & One-Time tabs)
     local targetEB = CreateFrame("EditBox", nil, row, "BackdropTemplate")
@@ -2303,6 +2914,10 @@ local function ApplyListTheme()
         local canPull = UI.btnPullBank._mdCanPull and true or false
         ns.Theme.PaintThemedButton(UI.btnPullBank, canPull, not canPull)
     end
+    if UI.btnBuyVendor then
+        local canBuy = UI.btnBuyVendor._mdCanBuy and true or false
+        ns.Theme.PaintThemedButton(UI.btnBuyVendor, canBuy, not canBuy)
+    end
 
     PaintResizeGrip(p, UI.resizeGrip and UI.resizeGrip._hovered)
 
@@ -2343,6 +2958,10 @@ local function ApplyListTheme()
             if r.craftBtn and r.craftBtn:IsShown() then
                 ns.Theme.PaintThemedButton(r.craftBtn, r._mdCanCraft and true or false, false)
             end
+            if r.buyBtn and r.buyBtn:IsShown() then
+                local canBuy = r._mdCanBuy and true or false
+                ns.Theme.PaintThemedButton(r.buyBtn, canBuy, not canBuy)
+            end
         end
     end
 
@@ -2354,6 +2973,10 @@ local function ApplyListTheme()
     end
     if UI.profAddRecipeBtn and ns.Theme and ns.Theme.PaintThemedButton then
         ns.Theme.PaintThemedButton(UI.profAddRecipeBtn, true, false)
+    end
+    if UI.merchantAttachBtn and ns.Theme and ns.Theme.PaintThemedButton then
+        local active = ((UI.frame:IsShown() and S.dockMode == "merchant") or (UI.merchantAttachBtn._mdHasMatches and true or false)) and true or false
+        ns.Theme.PaintThemedButton(UI.merchantAttachBtn, active, false)
     end
 end
 
@@ -2381,7 +3004,9 @@ local function AddItemFromInput(text, qtyVal)
 end
 
 local function EnsureListFrame()
-    if UI.frame or type(CreateFrame) ~= "function" then
+    if UI.frame or type(CreateFrame) ~= "function"
+        or not (ns.Theme and type(ns.Theme.CreateThemedButton) == "function")
+    then
         return UI.frame
     end
     local sdb = GetShopDB()
@@ -2389,6 +3014,9 @@ local function EnsureListFrame()
     local initH = math.max(MIN_H, math.min(MAX_H, sdb.winH or DEFAULT_H))
 
     local f = CreateFrame("Frame", "MajordomoShoppingListFrame", UIParent, "BackdropTemplate")
+    if not f or type(f.SetFrameStrata) ~= "function" or type(f.CreateFontString) ~= "function" then
+        return nil
+    end
     f:SetSize(initW, initH)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -2629,6 +3257,39 @@ local function EnsureListFrame()
     end)
     btnPullBank:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 12)
     UI.btnPullBank = btnPullBank
+
+    local btnBuyVendor = ns.Theme.CreateThemedButton(f, 118, 22, string.format(L.SHOP_BTN_BUY_VENDOR, 0), function()
+        ShoppingList.BuyAllFromMerchant(GetShopDB().activeTab)
+    end)
+    btnBuyVendor:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 12)
+    btnBuyVendor:SetScript("OnEnter", function(self)
+        if not GameTooltip or not S.merchantOpen then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.SHOP_TIP_BUY_ALL_TITLE)
+        local plan = ShoppingList.BuildMerchantBuyPlan(GetShopDB().activeTab)
+        for i = 1, #plan.entries do
+            local e = plan.entries[i]
+            GameTooltip:AddLine(
+                string.format(L.SHOP_TIP_BUY_ALL_ENTRY, e.unitsToBuy, e.name or "", ShoppingList.FormatMoneyShort(e.totalCost)),
+                0.95, 0.88, 0.55
+            )
+        end
+        if #plan.entries > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(string.format(L.SHOP_TIP_BUY_ALL_TOTAL, ShoppingList.FormatMoneyShort(plan.totalCost)), 1.0, 0.92, 0.55)
+            GameTooltip:AddLine(L.SHOP_TIP_BUY_ALL_CLICK, 0.6, 0.9, 0.6)
+        end
+        if plan.limitedByGold then
+            GameTooltip:AddLine(L.REAGENT_BOUGHT_LIMIT_GOLD, 0.95, 0.45, 0.45)
+        end
+        if plan.limitedBySpace then
+            GameTooltip:AddLine(L.REAGENT_BOUGHT_LIMIT_SPACE, 0.95, 0.65, 0.35)
+        end
+        GameTooltip:Show()
+    end)
+    btnBuyVendor:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    btnBuyVendor:Hide()
+    UI.btnBuyVendor = btnBuyVendor
 
     local btnAuct = ns.Theme.CreateThemedButton(f, 108, 22, L.SHOP_BTN_SEND_AUCT, function()
         ShoppingList.SendToAuctionator(GetShopDB().activeTab)
@@ -3072,6 +3733,8 @@ function ShoppingList.Refresh()
             row._mdRecipeID = nil
             row._mdSubTip = nil
             row._mdCanCraft = false
+            row._mdBuyCalc = nil
+            row._mdCanBuy = false
             row._mdPriceInfo = nil
             row._mdInBank = 0
             row._mdInMail = 0
@@ -3082,6 +3745,7 @@ function ShoppingList.Refresh()
             row._onTargetCommit = nil
             row._onDelta = nil
             row._onCraft = nil
+            row._onBuy = nil
 
             row.headerFS:Hide()
             row.chkBox:Hide()
@@ -3093,6 +3757,7 @@ function ShoppingList.Refresh()
             row.targetEB:Hide()
             row.removeBtn:Hide()
             row.craftBtn:Hide()
+            row.buyBtn:Hide()
             row.minusBtn:Hide()
             row.countFS:Hide()
             row.plusBtn:Hide()
@@ -3174,8 +3839,21 @@ function ShoppingList.Refresh()
                 row.icon:SetTexture(d.iconID or FALLBACK_ICON)
                 row.icon:Show()
 
+                local buyCalc = (S.merchantOpen and (d.needQty or 0) > 0)
+                    and ComputeMerchantBuyForItem(d.itemID, d.needQty, SafePlayerMoney(), SafeFreeBagSlots()) or nil
                 row.deltaFS:ClearAllPoints()
-                row.deltaFS:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+                if buyCalc then
+                    local cid, cqty = d.itemID, d.needQty
+                    row._mdBuyCalc = buyCalc
+                    row._mdCanBuy = (buyCalc.unitsToBuy > 0)
+                    row._onBuy = function() ShoppingList.BuyItemFromMerchant(cid, cqty) end
+                    row.buyBtn:ClearAllPoints()
+                    row.buyBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+                    row.buyBtn:Show()
+                    row.deltaFS:SetPoint("RIGHT", row.buyBtn, "LEFT", -6, 0)
+                else
+                    row.deltaFS:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+                end
                 row.deltaFS:SetText(d.deltaText or "")
                 if d.deltaColor then
                     row.deltaFS:SetTextColor(d.deltaColor[1], d.deltaColor[2], d.deltaColor[3])
@@ -3259,8 +3937,27 @@ function ShoppingList.Refresh()
                 row.icon:SetTexture(d.iconID or FALLBACK_ICON)
                 row.icon:Show()
 
-                if isOneTime or d.isCustom then
+                local buyCalc = (S.merchantOpen and (d.needQty or 0) > 0)
+                    and ComputeMerchantBuyForItem(d.itemID, d.needQty, SafePlayerMoney(), SafeFreeBagSlots()) or nil
+                local hasRemove = (isOneTime or d.isCustom) and true or false
+                if hasRemove then
                     row.removeBtn:Show()
+                end
+                if buyCalc then
+                    local cid, cqty = d.itemID, d.needQty
+                    row._mdBuyCalc = buyCalc
+                    row._mdCanBuy = (buyCalc.unitsToBuy > 0)
+                    row._onBuy = function() ShoppingList.BuyItemFromMerchant(cid, cqty) end
+                    row.buyBtn:ClearAllPoints()
+                    if hasRemove then
+                        row.buyBtn:SetPoint("RIGHT", row.removeBtn, "LEFT", -4, 0)
+                    else
+                        row.buyBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+                    end
+                    row.buyBtn:Show()
+                    row.targetEB:ClearAllPoints()
+                    row.targetEB:SetPoint("RIGHT", row.buyBtn, "LEFT", -4, 0)
+                elseif hasRemove then
                     row.targetEB:ClearAllPoints()
                     row.targetEB:SetPoint("RIGHT", row.removeBtn, "LEFT", -4, 0)
                 else
@@ -3329,9 +4026,23 @@ function ShoppingList.Refresh()
         end
     end
 
-    -- Contextual footer buttons: Bank Pull vs AH Scan / Auctionator
+    -- Contextual footer buttons: Bank Pull vs Vendor Buy All vs AH Scan / Auctionator
     local ahOn = ShoppingList.IsAuctionHouseOpen()
     local hasAuct = ShoppingList.IsAuctionatorAvailable()
+    local vendorPlan = S.merchantOpen and ShoppingList.BuildMerchantBuyPlan(tab) or nil
+    local showBuyVendor = (S.merchantOpen and vendorPlan and vendorPlan.matchedCount > 0) and true or false
+
+    if UI.btnBuyVendor then
+        if showBuyVendor then
+            UI.btnBuyVendor._mdCanBuy = (vendorPlan.totalUnits > 0)
+            UI.btnBuyVendor:SetText(string.format(L.SHOP_BTN_BUY_VENDOR, vendorPlan.totalUnits))
+            UI.btnBuyVendor:ClearAllPoints()
+            UI.btnBuyVendor:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -18, 12)
+            UI.btnBuyVendor:Show()
+        else
+            UI.btnBuyVendor:Hide()
+        end
+    end
 
     if UI.btnPullBank then
         local canPull = S.bankOpen and (totalBankPull > 0)
@@ -3341,22 +4052,30 @@ function ShoppingList.Refresh()
         else
             UI.btnPullBank:SetText(L.SHOP_BANK_BTN_EMPTY)
         end
-        if ahOn and not S.bankOpen then
+        if (ahOn or showBuyVendor) and not S.bankOpen then
             UI.btnPullBank:Hide()
         else
             UI.btnPullBank:Show()
         end
     end
 
+    local rightAnchorBtn = nil
+    if UI.btnPullBank and UI.btnPullBank:IsShown() then
+        rightAnchorBtn = UI.btnPullBank
+    elseif UI.btnBuyVendor and UI.btnBuyVendor:IsShown() then
+        rightAnchorBtn = UI.btnBuyVendor
+    end
+
     if UI.btnAuct then
         if hasAuct then
             UI.btnAuct:ClearAllPoints()
-            if UI.btnPullBank and UI.btnPullBank:IsShown() then
-                UI.btnAuct:SetPoint("RIGHT", UI.btnPullBank, "LEFT", -6, 0)
+            if rightAnchorBtn then
+                UI.btnAuct:SetPoint("RIGHT", rightAnchorBtn, "LEFT", -6, 0)
             else
                 UI.btnAuct:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -18, 12)
             end
             UI.btnAuct:Show()
+            rightAnchorBtn = UI.btnAuct
         else
             UI.btnAuct:Hide()
         end
@@ -3365,10 +4084,8 @@ function ShoppingList.Refresh()
     if UI.btnScanAH then
         if ahOn then
             UI.btnScanAH:ClearAllPoints()
-            if UI.btnAuct and UI.btnAuct:IsShown() then
-                UI.btnScanAH:SetPoint("RIGHT", UI.btnAuct, "LEFT", -6, 0)
-            elseif UI.btnPullBank and UI.btnPullBank:IsShown() then
-                UI.btnScanAH:SetPoint("RIGHT", UI.btnPullBank, "LEFT", -6, 0)
+            if rightAnchorBtn then
+                UI.btnScanAH:SetPoint("RIGHT", rightAnchorBtn, "LEFT", -6, 0)
             else
                 UI.btnScanAH:SetPoint("BOTTOMRIGHT", UI.frame, "BOTTOMRIGHT", -18, 12)
             end
@@ -3440,6 +4157,9 @@ function ShoppingList.HandleSlashCommand(arg)
     elseif sub == "auct" or sub == "auctionator" then
         ShoppingList.SendToAuctionator(GetShopDB().activeTab)
         return
+    elseif sub == "vendor" or sub == "merchant" then
+        ShoppingList.BuyAllFromMerchant(GetShopDB().activeTab)
+        return
     end
     ShoppingList.Toggle()
 end
@@ -3478,7 +4198,8 @@ local function HookProfessionsFrameIfLoaded()
         ProfessionsFrame:HookScript("OnShow", function()
             S.profOpen = true
             EnsureProfButtons()
-            if GetShopDB().autoOpenAtProf then
+            if S.pendingDockProf or GetShopDB().autoOpenAtProf then
+                S.pendingDockProf = false
                 ShoppingList.OpenDocked("prof", "crafting")
             end
         end)
@@ -3548,6 +4269,9 @@ function ShoppingList.Init()
         "MAIL_CLOSED",
         "MAIL_INBOX_UPDATE",
         "TRADE_SKILL_SHOW",
+        "MERCHANT_SHOW",
+        "MERCHANT_CLOSED",
+        "MERCHANT_UPDATE",
     }
     for i = 1, #events do
         pcall(frame.RegisterEvent, frame, events[i])
@@ -3666,8 +4390,49 @@ function ShoppingList.Init()
             S.profOpen = true
             HookProfessionsFrameIfLoaded()
             EnsureProfButtons()
-            if GetShopDB().autoOpenAtProf then
+            if S.pendingDockProf or GetShopDB().autoOpenAtProf then
+                S.pendingDockProf = false
                 ShoppingList.OpenDocked("prof", "crafting")
+            end
+        elseif event == "MERCHANT_SHOW" then
+            S.merchantOpen = true
+            S.activeMerchantBuyJob = nil
+            ShoppingList.ScanOpenMerchant()
+            local function AfterMerchantReady()
+                if not S.merchantOpen then return end
+                ShoppingList.ScanOpenMerchant()
+                ShoppingList.UpdateMerchantButton()
+                local bestTab, matchCount = FindBestMerchantTab()
+                if GetShopDB().autoOpenAtMerchant and matchCount > 0 then
+                    if UI.frame and UI.frame:IsShown() then
+                        ShoppingList.Refresh()
+                    else
+                        ShoppingList.OpenDocked("merchant", bestTab)
+                    end
+                else
+                    ShoppingList.Refresh()
+                end
+            end
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0.20, AfterMerchantReady)
+            else
+                AfterMerchantReady()
+            end
+        elseif event == "MERCHANT_CLOSED" then
+            S.merchantOpen = false
+            S.merchantItems = {}
+            S.activeMerchantBuyJob = nil
+            if UI.merchantAttachBtn then UI.merchantAttachBtn:Hide() end
+            if UI.frame and UI.frame:IsShown() and S.dockMode == "merchant" then
+                UI.frame:Hide()
+            else
+                ShoppingList.Refresh()
+            end
+        elseif event == "MERCHANT_UPDATE" then
+            if S.merchantOpen then
+                ShoppingList.ScanOpenMerchant()
+                ShoppingList.UpdateMerchantButton()
+                ShoppingList.Refresh()
             end
         elseif event == "BAG_UPDATE_DELAYED" then
             if S.bankOpen then
@@ -3676,6 +4441,9 @@ function ShoppingList.Init()
             end
             if S.mailOpen then
                 ShoppingList.ScanOpenMail()
+            end
+            if S.merchantOpen then
+                ShoppingList.UpdateMerchantButton()
             end
             ShoppingList.Refresh()
         end
