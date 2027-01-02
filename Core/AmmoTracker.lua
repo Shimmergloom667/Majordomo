@@ -804,7 +804,7 @@ function AmmoTracker.BuildActionDescriptor(core, opts)
                 statusText = string.format(L.WARRIOR_AMMO_OK, ammo.count)
                 badge = tostring(ammo.count)
             end
-            if ammo.quiverMismatch and borderState == "ok" then
+            if ammo.quiverMismatch and (borderState == "normal" or borderState == "ok") then
                 borderState = "warn"
             end
         end

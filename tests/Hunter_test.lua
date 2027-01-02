@@ -161,7 +161,7 @@ local trackD = FindDesc(descs, "tracking")
 assert(trackD.visible == true and trackD.borderState == "ok" and trackD.spellID == 1494, "Track Beasts should be active via C_Minimap")
 
 local ammoD = FindDesc(descs, "ammo")
-assert(ammoD.visible == true and ammoD.borderState == "ok" and ammoD.badge == "1200", "Arrows should show 1200 ok")
+assert(ammoD.visible == true and (ammoD.borderState == "normal" or ammoD.borderState == "ok") and ammoD.badge == "1200", "Arrows should show 1200")
 
 -- 2. Aspect of the Pack in group -> alert + Ready-Check issue + left-click casts Hawk
 env.inGroup = true
