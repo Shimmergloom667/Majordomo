@@ -123,6 +123,20 @@ function ReadyCheck.CollectIssues(core)
         end
     end
 
+    -- 6. Ammo slot & quiver/pouch mismatch guard (Hunter, Warrior, Rogue)
+    if core.AmmoTracker and type(core.AmmoTracker.GetReadyCheckIssues) == "function" then
+        local checkQuiver = (mod and mod.id == "HUNTER") and true or false
+        local okA, aIssues = pcall(core.AmmoTracker.GetReadyCheckIssues, core, { checkQuiver = checkQuiver })
+        if okA and type(aIssues) == "table" then
+            for i = 1, #aIssues do
+                local ai = aIssues[i]
+                if type(ai) == "table" and ai.text then
+                    PushIssue(ai.key, ai.text, ai.severity, ai.iconID)
+                end
+            end
+        end
+    end
+
     return issues
 end
 

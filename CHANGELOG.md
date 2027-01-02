@@ -3,6 +3,21 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.14.0] - 2027-01-02
+
+### Neues Klassenmodul: Jäger (`Modules/Hunter.lua`)
+- **Aspekte (`aspect`):** Alle live in WoW Forever `1.60.1` (`Build 71619`) verifizierten Aspekte (`Hawk` R1–R7, `Monkey`, `Cheetah`, `Pack`, `Wild` R1–R2, `Beast` R1 + Forever R2–R4 `1299445`–`1299447`, defensiv `Viper`/`Falcon` wenn gelernt) inkl. Gruppen-Daze-Guard für *Aspekt des Rudels* / *Geparden* und Live-In-Combat-Update über `UNIT_SPELLCAST_SUCCEEDED`.
+- **Volltrefferaura (`trueshot`, sichtbar sobald gelernt):** Alle 5 Forever-Ränge (neue Forever-R1/R2 `1299346`/`1299348` + Classic R3–R5 `19506`/`20905`/`20906`).
+- **Begleiter + integriertes Füttern (`pet`):** Kontextabhängiger 1-Klick-Button (`Call Pet` → `Revive Pet` → 1-Klick-Füttern per Makro `/cast <Feed Pet>\n/use item:<id>` bei unglücklich/zufrieden → `Mend Pet`) mit integriertem Rechtsklick-Menü (Direkt-Füttern, Futterwahl/Pin via `C_PetInfo.CanPetEatItem`, generischer Autocast-Switcher für alle Pet-Fähigkeiten wie *Knurren*/*Ducken*/*Donnerstampfen*, Begleiter-Zauber & Wildtierausbildung inkl. freier TP) sowie optionalem Vorrats-Tracking für das aktive Tierfutter.
+- **Aufspüren (`tracking`):** Live-Auswertung über `C_Minimap.GetTrackingInfo` (100 % `plain` auch im Kampf) mit Rechtsklick-Auswahl aller gelernten Spell-Trackings.
+- **Munition (`ammo`):** Nutzt den erweiterten und zentralisierten `Core/AmmoTracker.lua` inkl. Köcher-/Beutel-Belegung und Mismatch-Wächter.
+
+### Neue & erweiterte Core-Infrastruktur
+- **Gemeinsamer Begleiter-Core (`Core/PetManager.lua`, `Core/Init.lua`):** Klassenübergreifende Basis für Jäger und (künftig) Hexenmeister: `C_PetInfo`-Auswertung (`GetPetHappiness`, `GetPetFoodTypes`, `CanPetEatItem`, `GetPetLoyalty`, `GetPetTrainingPoints`), Pet-Action-Bar-Modi (`PET_MODE_ASSIST` / `PET_MODE_DEFENSIVEASSIST` / `PET_MODE_PASSIVE` / `PET_MODE_AGGRESSIVE`), generischer Autocast-Switcher sowie Gruppen-/Ready-Check-Wächter (Taunt-Autocast `Growl`/`Torment`/`Suffering`, CC-Breaker `Thunderstomp`/`Seduction`/`Spell Lock`, Aggressiv- & Passiv-Stance).
+- **Munition dedupliziert & erweitert (`Core/AmmoTracker.lua`, `Core/ReadyCheck.lua`, `Modules/Warrior.lua`, `Modules/Rogue.lua`):** Gemeinsamer `AmmoTracker.BuildActionDescriptor` für Krieger, Schurke und Jäger, Ammo-Slot- & Köcher-/Beutel-Mismatch-Erkennung sowie Live-In-Combat-Munitionszähler.
+- **Kleiderschrank (`Core/Wardrobe.lua`):** 3 neue Jäger-Spec-Presets (*Tierherrschaft*, *Treffsicherheit*, *Überleben*).
+- **Tests & i18n:** Vollständige `enUS`/`deDE`-Lokalisierung in `Locale.lua` sowie neue Unit-Testsuites `tests/PetManager_test.lua` und `tests/Hunter_test.lua`.
+
 ## [0.13.2] - 2027-01-02
 
 ### Dokumentation

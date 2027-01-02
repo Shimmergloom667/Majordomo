@@ -360,6 +360,9 @@ local function InitSavedVariables()
     if sdb.autoOpenAtProf == nil then
         sdb.autoOpenAtProf = false
     end
+    if sdb.autoOpenAtMerchant == nil then
+        sdb.autoOpenAtMerchant = true
+    end
     if type(sdb.oneTime) ~= "table" then
         sdb.oneTime = {}
     end
@@ -905,7 +908,7 @@ local function RegisterSlashCommands()
 end
 
 local function IsRelevantAuraUnit(unit)
-    if unit == "player" then
+    if unit == "player" or unit == "pet" then
         return true
     end
     if type(unit) ~= "string" then
@@ -1003,6 +1006,12 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         self:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
         self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
         self:RegisterEvent("READY_CHECK")
+        self:RegisterEvent("UNIT_PET")
+        self:RegisterEvent("UNIT_HAPPINESS")
+        self:RegisterEvent("PET_BAR_UPDATE")
+        self:RegisterEvent("PET_UI_UPDATE")
+        self:RegisterEvent("UNIT_PET_TRAINING_POINTS")
+        self:RegisterEvent("MINIMAP_UPDATE_TRACKING")
 
         if C_Timer and C_Timer.NewTicker then
             C_Timer.NewTicker(5, function()
@@ -1103,15 +1112,32 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, _, arg3)
                 ns.RequestRefresh("UNIT_INVENTORY_CHANGED")
             end
         end
-    elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_STEALTH" then
+    elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_STEALTH"
+        or event == "UNIT_PET" or event == "UNIT_HAPPINESS" or event == "PET_BAR_UPDATE"
+        or event == "PET_UI_UPDATE" or event == "UNIT_PET_TRAINING_POINTS"
+        or event == "MINIMAP_UPDATE_TRACKING"
+    then
+        if event == "UNIT_PET" and arg1 ~= nil and arg1 ~= "player" then
+            return
+        end
         if ns.IsInCombat() then
             if ns.activeModule and type(ns.activeModule.OnCombatStateChange) == "function" then
                 if ns.activeModule.OnCombatStateChange(ns, event) and ns.UI and ns.UI.Refresh then
-                    ns.UI.Refresh("COMBAT_STANCE")
+                    ns.UI.Refresh("COMBAT_STATE")
                 end
             end
         else
             ns.RequestRefresh(event)
+        end
+    elseif event == "BAG_UPDATE_DELAYED" then
+        if ns.IsInCombat() then
+            if ns.activeModule and type(ns.activeModule.OnCombatStateChange) == "function" then
+                if ns.activeModule.OnCombatStateChange(ns, event) and ns.UI and ns.UI.Refresh then
+                    ns.UI.Refresh("COMBAT_BAG")
+                end
+            end
+        else
+            ns.RequestRefresh("BAG_UPDATE_DELAYED")
         end
     elseif event == "UPDATE_INVENTORY_DURABILITY" then
         if not ns.IsInCombat() then

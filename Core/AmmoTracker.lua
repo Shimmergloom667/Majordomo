@@ -653,10 +653,42 @@ function AmmoTracker.GetPrimaryStatus()
         and ns.ReagentManager.GetItemMeta(itemID, fallbackLabel, DEFAULT_AMMO_STACK)
         or { name = fallbackLabel or tostring(itemID), iconID = 132382, stackSize = DEFAULT_AMMO_STACK }
     local count = (ns.SpellUtil and ns.SpellUtil.CountItemSafe and ns.SpellUtil.CountItemSafe(itemID)) or 0
+    if ns.IsInCombat and ns.IsInCombat() and needs.equippedAmmoID == itemID and type(needs.equippedAmmoCount) == "number" then
+        count = needs.equippedAmmoCount
+    end
     local defLow, defTarget = ComputeDefaultAmmoTargets(kind, meta.stackSize)
     local vis = ns.ReagentManager and ns.ReagentManager.GetVisualState
         and ns.ReagentManager.GetVisualState(itemID, defLow)
         or { state = (count <= 0 and "empty" or (count < defLow and "low" or "ok")), borderState = "normal", low = defLow }
+
+    -- Detect ammo slot mismatch (bow/crossbow vs bullets or empty ammo slot while matching ammo is needed).
+    local ammoMismatch = false
+    if needs.primaryKind == "arrows" or needs.primaryKind == "bullets" then
+        if type(needs.equippedAmmoID) ~= "number" or needs.equippedAmmoID <= 0 then
+            ammoMismatch = true
+        else
+            local eqClass, eqSub = GetItemClassInstant(needs.equippedAmmoID)
+            if eqClass ~= 6 or eqSub ~= subClass then
+                ammoMismatch = true
+            end
+        end
+    end
+
+    -- Detect quiver / ammo pouch capacity & mismatch (e.g. quiver equipped while holding a gun).
+    local bags = AmmoTracker.GetBagSlotSummary()
+    local quiverSlots = (kind == "bullets") and bags.bulletPouchSlots or bags.arrowQuiverSlots
+    local quiverFree = (kind == "bullets") and bags.bulletPouchFree or bags.arrowQuiverFree
+    local otherContainerSlots = (kind == "bullets") and bags.arrowQuiverSlots or bags.bulletPouchSlots
+    local quiverUsed = math.max(0, quiverSlots - quiverFree)
+    local quiverMismatch = (needs.primaryKind == "arrows" or needs.primaryKind == "bullets")
+        and (quiverSlots == 0) and (otherContainerSlots > 0)
+
+    local st = vis.state
+    local bs = vis.borderState
+    if ammoMismatch and count > 0 then
+        st = "mismatch"
+        bs = "alert"
+    end
 
     return {
         kind = kind,
@@ -668,11 +700,207 @@ function AmmoTracker.GetPrimaryStatus()
         count = count,
         low = vis.low or defLow,
         defaultTarget = defTarget,
-        state = vis.state,
-        borderState = vis.borderState,
+        state = st,
+        borderState = bs,
         color = vis.color,
         isManualPin = isManual,
         equippedAmmoID = needs.equippedAmmoID,
         isEquipped = (needs.equippedAmmoID == itemID),
+        ammoMismatch = ammoMismatch,
+        quiverSlots = quiverSlots,
+        quiverFree = quiverFree,
+        quiverUsed = quiverUsed,
+        quiverMismatch = quiverMismatch,
+    }
+end
+
+-- Returns Ready-Check issues for ammo slot mismatches & quiver/pouch mismatches.
+function AmmoTracker.GetReadyCheckIssues(core, opts)
+    opts = opts or {}
+    local ammo = opts.ammo or AmmoTracker.GetPrimaryStatus()
+    local issues = {}
+    if not ammo or ammo.kind == "thrown" then
+        return issues
+    end
+    if ammo.ammoMismatch and (ammo.count or 0) > 0 then
+        issues[#issues + 1] = {
+            key = "ammo:mismatch",
+            text = L.AMMO_RC_NOT_EQUIPPED,
+            severity = "alert",
+            iconID = ammo.iconID or 132382,
+        }
+    end
+    if opts.checkQuiver and ammo.quiverMismatch then
+        issues[#issues + 1] = {
+            key = "ammo:quiver_mismatch",
+            text = (ammo.kind == "bullets") and L.AMMO_RC_WRONG_POUCH or L.AMMO_RC_WRONG_QUIVER,
+            severity = "warn",
+            iconID = ammo.iconID or 132382,
+        }
+    end
+    return issues
+end
+
+-- Shared action descriptor builder for Warrior, Rogue and Hunter.
+-- opts: { globalName = string, ammo = table|nil, section = string|nil, showQuiverInfo = bool|nil }
+function AmmoTracker.BuildActionDescriptor(core, opts)
+    opts = opts or {}
+    local C = (core and core.ActionUtil and core.ActionUtil.COLORS) or {
+        ok = { 0.45, 0.90, 0.55 },
+        warn = { 0.95, 0.78, 0.30 },
+        alert = { 0.95, 0.42, 0.42 },
+        muted = { 0.72, 0.76, 0.84 },
+    }
+    local ammo = opts.ammo
+    if ammo == nil and opts.useLiveFallback ~= false then
+        ammo = AmmoTracker.GetPrimaryStatus()
+    end
+    local visible = (ammo ~= nil)
+    local isThrown = (ammo and ammo.kind == "thrown") and true or false
+    local defaultAmmoIcon = 132382
+    local defaultThrownIcon = 132324
+    local throwSpellID = 2764
+
+    local borderState, statusText, statusColor = "normal", L.LABEL_NONE, C.muted
+    local badge, badgeColor = "", nil
+    if ammo then
+        borderState = ammo.borderState or "normal"
+        if isThrown then
+            if ammo.state == "empty" then
+                statusColor = C.alert
+                statusText = L.THROWN_BROKEN
+                badgeColor = C.alert
+            elseif ammo.state == "low" then
+                statusColor = C.warn
+                statusText = (ammo.maxCount and ammo.maxCount > 0)
+                    and string.format(L.THROWN_DURABILITY_LOW, ammo.count, ammo.maxCount)
+                    or string.format(L.WARRIOR_AMMO_LOW, ammo.count)
+                badgeColor = C.warn
+            else
+                statusColor = C.ok
+                statusText = (ammo.maxCount and ammo.maxCount > 0)
+                    and string.format(L.THROWN_DURABILITY_OK, ammo.count, ammo.maxCount)
+                    or L.LABEL_READY
+            end
+            badge = (ammo.maxCount and ammo.maxCount > 0) and tostring(ammo.count) or ""
+        else
+            if ammo.state == "mismatch" then
+                statusColor = C.alert
+                statusText = L.AMMO_NOT_EQUIPPED
+                badgeColor = C.alert
+                badge = "!"
+            elseif ammo.state == "empty" then
+                statusColor = C.alert
+                statusText = L.WARRIOR_AMMO_EMPTY
+                badgeColor = C.alert
+                badge = tostring(ammo.count)
+            elseif ammo.state == "low" then
+                statusColor = C.warn
+                statusText = string.format(L.WARRIOR_AMMO_LOW, ammo.count)
+                badgeColor = C.warn
+                badge = tostring(ammo.count)
+            else
+                statusColor = C.ok
+                statusText = string.format(L.WARRIOR_AMMO_OK, ammo.count)
+                badge = tostring(ammo.count)
+            end
+            if ammo.quiverMismatch and borderState == "ok" then
+                borderState = "warn"
+            end
+        end
+    end
+
+    local options = {}
+    if ammo and isThrown then
+        local bagThrown = AmmoTracker.ScanBagThrown()
+        for i = 1, #bagThrown do
+            local t = bagThrown[i]
+            options[#options + 1] = {
+                key = "thrown_" .. tostring(t.itemID),
+                itemID = t.itemID,
+                iconTexture = t.iconID,
+                label = t.name,
+                selected = (ammo.itemID == t.itemID),
+                selectOnly = true,
+                thrownItemID = t.itemID,
+            }
+        end
+    elseif ammo then
+        local bagAmmo = AmmoTracker.ScanBagAmmo(ammo.subClassID)
+        for i = 1, #bagAmmo do
+            local a = bagAmmo[i]
+            options[#options + 1] = {
+                key = "ammo_" .. tostring(a.itemID),
+                itemID = a.itemID,
+                iconTexture = a.iconID,
+                label = string.format("%s (%d)", a.name, a.count),
+                badge = tostring(a.count),
+                selected = (ammo.itemID == a.itemID),
+                selectOnly = true,
+                ammoItemID = a.itemID,
+                ammoKind = ammo.kind,
+            }
+        end
+        if ammo.isManualPin then
+            options[#options + 1] = {
+                key = "ammo_auto",
+                label = L.BUFF_FOOD_AUTO_SELECT,
+                iconTexture = defaultAmmoIcon,
+                shortLabel = "AUTO",
+                selectOnly = true,
+                ammoItemID = false,
+                ammoKind = ammo.kind,
+            }
+        end
+    end
+
+    return {
+        key = "ammo",
+        globalName = opts.globalName or "MajordomoBtnCoreAmmo",
+        section = opts.section or "utility",
+        label = (ammo and ammo.name) or (isThrown and L.LABEL_THROWN or L.LABEL_AMMO),
+        actionType = isThrown and "spell" or "item",
+        spellID = isThrown and throwSpellID or nil,
+        itemID = (not isThrown and ammo and (ammo.count or 0) > 0) and ammo.itemID or nil,
+        iconTexture = (ammo and ammo.iconID) or (isThrown and defaultThrownIcon or defaultAmmoIcon),
+        visible = visible,
+        borderState = borderState,
+        statusText = statusText,
+        statusColor = statusColor,
+        badge = badge,
+        badgeColor = badgeColor,
+        options = (#options > 0) and options or nil,
+        menuTitle = isThrown and L.MENU_THROWN_SELECT or L.MENU_AMMO_SELECT,
+        onSelectOption = function(opt)
+            if type(opt.thrownItemID) == "number" then
+                AmmoTracker.EquipThrownItem(opt.thrownItemID)
+            elseif opt.ammoKind then
+                if opt.ammoItemID == false then
+                    AmmoTracker.SetManualPin(opt.ammoKind, nil)
+                elseif type(opt.ammoItemID) == "number" then
+                    AmmoTracker.SetManualPin(opt.ammoKind, opt.ammoItemID)
+                    AmmoTracker.EquipAmmoItem(opt.ammoItemID)
+                end
+            end
+        end,
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
+            tooltip:AddLine(string.format("%s: %s", isThrown and L.LABEL_THROWN or L.LABEL_AMMO, statusText), statusColor[1], statusColor[2], statusColor[3])
+            if ammo and (not isThrown) then
+                if ammo.ammoMismatch and (ammo.count or 0) > 0 then
+                    tooltip:AddLine(L.TIP_AMMO_CLICK_EQUIP, C.alert[1], C.alert[2], C.alert[3])
+                end
+                if ammo.quiverMismatch then
+                    local warnMsg = (ammo.kind == "bullets") and L.AMMO_RC_WRONG_POUCH or L.AMMO_RC_WRONG_QUIVER
+                    tooltip:AddLine(warnMsg, C.warn[1], C.warn[2], C.warn[3])
+                elseif (opts.showQuiverInfo or (ammo.quiverSlots or 0) > 0) and (ammo.quiverSlots or 0) > 0 then
+                    local bagLbl = (ammo.kind == "bullets") and L.LABEL_AMMO_POUCH or L.LABEL_QUIVER
+                    tooltip:AddLine(string.format(L.TIP_QUIVER_SLOTS, bagLbl, ammo.quiverUsed or 0, ammo.quiverSlots or 0), 0.78, 0.88, 1.0)
+                end
+                tooltip:AddLine(L.TIP_AMMO_RIGHTCLICK, 0.65, 0.78, 0.95)
+            elseif isThrown then
+                tooltip:AddLine(L.TIP_THROWN_REPAIR, 0.65, 0.78, 0.95)
+            end
+        end,
     }
 end

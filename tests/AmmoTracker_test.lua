@@ -160,6 +160,35 @@ do
     local st = env.ns.AmmoTracker.GetPrimaryStatus()
     assert(st and st.kind == "bullets" and st.itemID == 11284 and st.isEquipped == false,
         "Gun with pinned arrows and unpinned bullets must resolve Accurate Slugs (11284), got " .. tostring(st and st.itemID))
+    assert(st.ammoMismatch == true and st.state == "mismatch" and st.borderState == "alert",
+        "Gun with arrows in slot 0 must flag ammoMismatch alert")
+    local rcIssues = env.ns.AmmoTracker.GetReadyCheckIssues(env.ns, { ammo = st, checkQuiver = true })
+    assert(#rcIssues >= 1 and rcIssues[1].key == "ammo:mismatch", "Expected ReadyCheck ammo:mismatch issue")
+end
+
+-- 7. Hunter quiver mismatch (Arrow Quiver equipped while holding a Gun) + shared BuildActionDescriptor
+do
+    local env = SetupAmmoEnv({
+        class = "HUNTER",
+        equipped = { [18] = 15995, [0] = 11284 }, -- Gun + Accurate Slugs
+        bags = {
+            [0] = { slots = 16, free = 4, bagType = 0, items = {} },
+            [1] = { slots = 16, free = 10, bagType = 1, items = {} }, -- Arrow Quiver (wrong for Gun!)
+        },
+    })
+    env:LoadFile("Core/ActionUtil.lua")
+    env.itemCounts[11284] = 800
+    local st = env.ns.AmmoTracker.GetPrimaryStatus()
+    assert(st and st.quiverMismatch == true, "Expected quiverMismatch when holding Gun with Arrow Quiver")
+    local rcIssues = env.ns.AmmoTracker.GetReadyCheckIssues(env.ns, { ammo = st, checkQuiver = true })
+    assert(#rcIssues == 1 and rcIssues[1].key == "ammo:quiver_mismatch", "Expected ReadyCheck ammo:quiver_mismatch issue")
+    local desc = env.ns.AmmoTracker.BuildActionDescriptor(env.ns, {
+        globalName = "MajordomoBtnTestAmmo",
+        ammo = st,
+        showQuiverInfo = true,
+    })
+    assert(desc.visible == true and desc.borderState == "warn" and desc.badge == "800",
+        "Shared BuildActionDescriptor should warn on quiverMismatch")
 end
 
 print("AmmoTracker tests passed")

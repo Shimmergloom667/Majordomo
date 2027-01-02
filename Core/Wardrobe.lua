@@ -345,6 +345,31 @@ Wardrobe.SPEC_PRESETS = {
             hitPct = 13.8, critPct = 14.2, hastePct = 9.8, expPct = 14.0,
         },
     },
+    -- Hunter (Level 60 Forever baseline; editable & Pawn-importable in Weights Editor)
+    hunter_bm = {
+        id = "hunter_bm", class = "HUNTER", labelKey = "WARDROBE_SPEC_HNT_BM",
+        icon = 132164, weaponMode = "dual_or_2h", ohDpsFactor = 0.25,
+        weights = {
+            agi = 1.0, sta = 0.1, int = 0.22, ap = 0.44, dps = 6.5, arp = 0.16, mp5 = 0.25, armor = 0.005,
+            hitPct = 13.5, critPct = 13.0, hastePct = 10.5,
+        },
+    },
+    hunter_mm = {
+        id = "hunter_mm", class = "HUNTER", labelKey = "WARDROBE_SPEC_HNT_MM",
+        icon = 132222, weaponMode = "dual_or_2h", ohDpsFactor = 0.25,
+        weights = {
+            agi = 1.0, sta = 0.1, int = 0.18, ap = 0.45, dps = 7.8, arp = 0.22, mp5 = 0.2, armor = 0.005,
+            hitPct = 14.2, critPct = 14.8, hastePct = 9.8,
+        },
+    },
+    hunter_sv = {
+        id = "hunter_sv", class = "HUNTER", labelKey = "WARDROBE_SPEC_HNT_SV",
+        icon = 132215, weaponMode = "dual_or_2h", ohDpsFactor = 0.35,
+        weights = {
+            str = 0.25, agi = 1.15, sta = 0.15, int = 0.18, ap = 0.42, dps = 7.2, arp = 0.18, mp5 = 0.2, armor = 0.005,
+            hitPct = 13.8, critPct = 14.5, hastePct = 9.5,
+        },
+    },
 }
 
 local CLASS_SPEC_ORDER = {
@@ -354,6 +379,7 @@ local CLASS_SPEC_ORDER = {
     SHAMAN  = { "shaman_elem", "shaman_enh", "shaman_resto" },
     DRUID   = { "druid_feral_tank", "druid_feral_dps", "druid_balance", "druid_resto" },
     ROGUE   = { "rogue_assassination", "rogue_combat", "rogue_subtlety" },
+    HUNTER  = { "hunter_bm", "hunter_mm", "hunter_sv" },
 }
 
 -- Backward-compatible aliases so generic criterion keys still resolve cleanly.
