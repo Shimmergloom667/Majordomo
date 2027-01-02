@@ -31,7 +31,7 @@ env.ns.SecureButtons = {
         function btn:SetBadge(t) self.badge = t end
         function btn:SetHasMenu(v) self.hasMenu = v end
         function btn:SetBorderState(s) self.borderState = s end
-        function btn:ApplyTheme() end
+        btn.ApplyTheme = function() end
         createdButtons[#createdButtons + 1] = btn
         return btn
     end,
@@ -57,7 +57,7 @@ _G.CreateFrame = function(frameType, name, parent, template)
         function f:SetFrameRef(label, refFrame)
             _G.SecureHandlerSetFrameRef(self, label, refFrame)
         end
-        function f:WrapScript(target, script, preBody, postBody)
+        f.WrapScript = function(_, target, script, preBody, postBody)
             wrappedCalls[#wrappedCalls + 1] = {
                 target = target,
                 script = script,
