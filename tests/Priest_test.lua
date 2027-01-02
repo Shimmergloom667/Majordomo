@@ -309,4 +309,12 @@ else
         "All 3 Priest Wardrobe spec presets must exist")
 end
 
+-- Verify GetSummaryStatus and descriptor globalNames / options contract
+local summary = mod.GetSummaryStatus(env.ns)
+assert(type(summary) == "table" and type(summary.text) == "string", "GetSummaryStatus must return { text, color }")
+local allDescs = mod.GetActionDescriptors(env.ns)
+for i = 1, #allDescs do
+    assert(type(allDescs[i].globalName) == "string" and allDescs[i].globalName ~= "", "Missing globalName on " .. tostring(allDescs[i].key))
+end
+
 print("Priest module tests passed!")

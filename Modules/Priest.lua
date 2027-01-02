@@ -837,7 +837,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 1243,
             unit = nextFortUnit,
             selected = (st.effectiveFortMode == "SINGLE"),
-            enabled = (st.fortSpell ~= nil),
+            learned = (st.fortSpell ~= nil),
         },
         {
             key = "GROUP",
@@ -847,15 +847,16 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 21562,
             unit = "player",
             selected = (st.effectiveFortMode == "GROUP"),
-            enabled = (st.prayerFortSpell ~= nil),
+            learned = (st.prayerFortSpell ~= nil),
         },
     }
 
     local fortDesc = {
         key = "fortitude",
-        section = L.SECTION_BUFFS,
+        globalName = "MajordomoBtnPriestFortitude",
+        section = "buffs",
         label = L.LABEL_PRIEST_FORT,
-        shortLabel = fortIsGroup and "PF" or "FW",
+        topBadge = fortIsGroup and ("PF" .. (st.prayerFortSpell and st.prayerFortSpell.rank or "")) or (fortSpell and ("R" .. fortSpell.rank) or ""),
         actionType = "spell",
         spellID = fortSpell and fortSpell.spellID or nil,
         iconSpellID = fortIsGroup and 21562 or 1243,
@@ -870,15 +871,15 @@ function priestModule.GetActionDescriptors(core)
         partyStates = fortState.partyStates,
         visible = (st.fortSpell ~= nil or st.prayerFortSpell ~= nil),
         menuTitle = L.MENU_PRIEST_FORT,
-        menuOptions = fortOptions,
-        onMenuSelect = function(optionKey)
-            if cfg and (optionKey == "SINGLE" or optionKey == "GROUP") then
-                cfg.preferredFortitude = optionKey
+        options = fortOptions,
+        onSelectOption = function(opt)
+            if cfg and opt and (opt.key == "SINGLE" or opt.key == "GROUP") then
+                cfg.preferredFortitude = opt.key
                 core.RequestRefresh("PRIEST_FORT_MENU")
             end
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_FORT, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             if fortSpell then
                 local meta = core.SpellUtil.GetSpellMeta(fortSpell.spellID)
                 tooltip:AddLine(meta.name .. (meta.subtext ~= "" and (" (" .. meta.subtext .. ")") or ""), 0.85, 0.9, 1.0)
@@ -888,7 +889,7 @@ function priestModule.GetActionDescriptors(core)
                 tooltip:AddLine(string.format("%s: %d", fortCandleName, fortCandleCnt),
                     fortCandleCnt > 0 and 0.8 or 1.0, fortCandleCnt > 0 and 0.85 or 0.4, fortCandleCnt > 0 and 0.95 or 0.4)
             end
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -913,7 +914,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 14752,
             unit = nextSpiritUnit,
             selected = (st.effectiveSpiritMode == "SINGLE"),
-            enabled = (st.spiritSpell ~= nil),
+            learned = (st.spiritSpell ~= nil),
         },
         {
             key = "GROUP",
@@ -923,15 +924,16 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 27681,
             unit = "player",
             selected = (st.effectiveSpiritMode == "GROUP"),
-            enabled = (st.prayerSpiritSpell ~= nil),
+            learned = (st.prayerSpiritSpell ~= nil),
         },
     }
 
     local spiritDesc = {
         key = "spirit",
-        section = L.SECTION_BUFFS,
+        globalName = "MajordomoBtnPriestSpirit",
+        section = "buffs",
         label = L.LABEL_PRIEST_SPIRIT,
-        shortLabel = spiritIsGroup and "PS" or "DS",
+        topBadge = spiritIsGroup and "PS" or (spiritSpell and ("R" .. spiritSpell.rank) or ""),
         actionType = "spell",
         spellID = spiritSpell and spiritSpell.spellID or nil,
         iconSpellID = spiritIsGroup and 27681 or 14752,
@@ -946,15 +948,15 @@ function priestModule.GetActionDescriptors(core)
         partyStates = spiritState.partyStates,
         visible = (st.spiritSpell ~= nil or st.prayerSpiritSpell ~= nil),
         menuTitle = L.MENU_PRIEST_SPIRIT,
-        menuOptions = spiritOptions,
-        onMenuSelect = function(optionKey)
-            if cfg and (optionKey == "SINGLE" or optionKey == "GROUP") then
-                cfg.preferredSpirit = optionKey
+        options = spiritOptions,
+        onSelectOption = function(opt)
+            if cfg and opt and (opt.key == "SINGLE" or opt.key == "GROUP") then
+                cfg.preferredSpirit = opt.key
                 core.RequestRefresh("PRIEST_SPIRIT_MENU")
             end
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_SPIRIT, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             if spiritSpell then
                 local meta = core.SpellUtil.GetSpellMeta(spiritSpell.spellID)
                 tooltip:AddLine(meta.name .. (meta.subtext ~= "" and (" (" .. meta.subtext .. ")") or ""), 0.85, 0.9, 1.0)
@@ -965,7 +967,7 @@ function priestModule.GetActionDescriptors(core)
                 tooltip:AddLine(string.format("%s: %d", L.REAGENT_NAME_SACRED_CANDLE, sc),
                     sc > 0 and 0.8 or 1.0, sc > 0 and 0.85 or 0.4, sc > 0 and 0.95 or 0.4)
             end
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1001,9 +1003,10 @@ function priestModule.GetActionDescriptors(core)
             label = L.PRIEST_SHADOW_PROT_MODE_PREFIX .. L.PRIEST_SHADOW_PROT_OFF,
             shortLabel = "OFF",
             selectOnly = true,
+            desaturate = true,
             iconSpellID = 976,
             selected = (spMode == "OFF"),
-            enabled = true,
+            learned = false,
         },
         {
             key = "MODE_SELF",
@@ -1012,7 +1015,7 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = 976,
             selected = (spMode == "SELF"),
-            enabled = true,
+            learned = true,
         },
         {
             key = "MODE_GROUP",
@@ -1021,7 +1024,7 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = st.prayerShadowProtSpell and 27683 or 976,
             selected = (spMode == "GROUP"),
-            enabled = true,
+            learned = true,
         },
         {
             key = "CAST_SINGLE",
@@ -1031,7 +1034,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 976,
             unit = (spMode == "GROUP") and nextSpUnit or "player",
             selected = (not spIsGroupCast),
-            enabled = (st.shadowProtSpell ~= nil),
+            learned = (st.shadowProtSpell ~= nil),
         },
         {
             key = "CAST_GROUP",
@@ -1041,15 +1044,16 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 27683,
             unit = "player",
             selected = spIsGroupCast,
-            enabled = (st.prayerShadowProtSpell ~= nil),
+            learned = (st.prayerShadowProtSpell ~= nil),
         },
     }
 
     local shadowProtDesc = {
         key = "shadowProt",
-        section = L.SECTION_BUFFS,
+        globalName = "MajordomoBtnPriestShadowProt",
+        section = "buffs",
         label = L.LABEL_PRIEST_SHADOW_PROT,
-        shortLabel = spIsGroupCast and "PSP" or "SP",
+        topBadge = (spMode == "OFF") and "OFF" or (spIsGroupCast and "PSP" or (spSpell and ("R" .. spSpell.rank) or "")),
         actionType = "spell",
         spellID = spSpell and spSpell.spellID or nil,
         iconSpellID = spIsGroupCast and 27683 or 976,
@@ -1064,11 +1068,12 @@ function priestModule.GetActionDescriptors(core)
         partyStates = spState.partyStates,
         visible = (st.shadowProtSpell ~= nil or st.prayerShadowProtSpell ~= nil),
         menuTitle = L.MENU_PRIEST_SHADOW_PROT,
-        menuOptions = spMenuOptions,
-        onMenuSelect = function(optionKey)
-            if not cfg then
+        options = spMenuOptions,
+        onSelectOption = function(opt)
+            if not (cfg and opt) then
                 return
             end
+            local optionKey = opt.key
             if optionKey == "MODE_OFF" then
                 cfg.shadowProtMode = "OFF"
             elseif optionKey == "MODE_SELF" then
@@ -1082,20 +1087,20 @@ function priestModule.GetActionDescriptors(core)
             end
             core.RequestRefresh("PRIEST_SHADOW_PROT_MENU")
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_SHADOW_PROT, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             tooltip:AddLine(string.format(L.PRIEST_SHADOW_PROT_TIP_MODE, GetShadowProtModeLabel(spMode)), 0.85, 0.9, 1.0)
             if spMode == "GROUP" then
                 AU.AppendGroupMissingTooltip(tooltip, st.groupShadowProt)
             elseif spMode == "OFF" then
-                tooltip:AddLine(L.PRIEST_SHADOW_PROT_TIP_OFF, 0.75, 0.78, 0.85)
+                tooltip:AddLine(L.PRIEST_SHADOW_PROT_TIP_OFF, 0.75, 0.78, 0.85, true)
             end
             if st.prayerShadowProtSpell then
                 local sc = st.sacredCandleCount or 0
                 tooltip:AddLine(string.format("%s: %d", L.REAGENT_NAME_SACRED_CANDLE, sc),
                     sc > 0 and 0.8 or 1.0, sc > 0 and 0.85 or 0.4, sc > 0 and 0.95 or 0.4)
             end
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1136,7 +1141,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = 588,
             unit = "player",
             selected = true,
-            enabled = (innerFireSpell ~= nil),
+            learned = (innerFireSpell ~= nil),
         },
         {
             key = "MIN_0",
@@ -1145,7 +1150,7 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = 588,
             selected = (minCharges == 0),
-            enabled = true,
+            learned = true,
         },
         {
             key = "MIN_3",
@@ -1154,7 +1159,7 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = 588,
             selected = (minCharges == 3),
-            enabled = true,
+            learned = true,
         },
         {
             key = "MIN_5",
@@ -1163,7 +1168,7 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = 588,
             selected = (minCharges == 5),
-            enabled = true,
+            learned = true,
         },
         {
             key = "MIN_8",
@@ -1172,15 +1177,16 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = 588,
             selected = (minCharges == 8),
-            enabled = true,
+            learned = true,
         },
     }
 
     local innerFireDesc = {
         key = "innerFire",
-        section = L.SECTION_BUFFS,
+        globalName = "MajordomoBtnPriestInnerFire",
+        section = "buffs",
         label = L.LABEL_PRIEST_INNER_FIRE,
-        shortLabel = "IF",
+        topBadge = innerFireSpell and ("R" .. innerFireSpell.rank) or "",
         actionType = "spell",
         spellID = innerFireSpell and innerFireSpell.spellID or nil,
         iconSpellID = 588,
@@ -1194,19 +1200,19 @@ function priestModule.GetActionDescriptors(core)
         timer = ifState.timer,
         visible = (innerFireSpell ~= nil),
         menuTitle = L.MENU_PRIEST_INNER_FIRE,
-        menuOptions = ifMenuOptions,
-        onMenuSelect = function(optionKey)
-            if not cfg then
+        options = ifMenuOptions,
+        onSelectOption = function(opt)
+            if not (cfg and opt) then
                 return
             end
-            local n = tonumber(string.match(optionKey or "", "^MIN_(%d+)$"))
+            local n = tonumber(string.match(opt.key or "", "^MIN_(%d+)$"))
             if n ~= nil then
                 cfg.innerFireMinCharges = n
                 core.RequestRefresh("PRIEST_IF_CHARGES")
             end
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_INNER_FIRE, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             if innerFireSpell then
                 local meta = core.SpellUtil.GetSpellMeta(innerFireSpell.spellID)
                 tooltip:AddLine(meta.name .. (meta.subtext ~= "" and (" (" .. meta.subtext .. ")") or ""), 0.85, 0.9, 1.0)
@@ -1215,7 +1221,7 @@ function priestModule.GetActionDescriptors(core)
                 tooltip:AddLine(string.format(L.PRIEST_INNER_FIRE_TIP_CHARGES, ifScan.applications), 0.75, 0.95, 0.75)
             end
             tooltip:AddLine(minCharges > 0 and string.format(L.PRIEST_IF_WARN_CHARGES, minCharges) or L.PRIEST_IF_WARN_OFF, 0.75, 0.8, 0.88)
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1245,7 +1251,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = SHADOWFORM_SPELL_ID,
             unit = "player",
             selected = sfActive,
-            enabled = (sfSpell ~= nil),
+            learned = (sfSpell ~= nil),
         },
         {
             key = "WARN_ON",
@@ -1254,24 +1260,26 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = SHADOWFORM_SPELL_ID,
             selected = sfWarn,
-            enabled = true,
+            learned = true,
         },
         {
             key = "WARN_OFF",
             label = L.PRIEST_SF_WARN_OFF,
             shortLabel = "OFF",
             selectOnly = true,
+            desaturate = true,
             iconSpellID = SHADOWFORM_SPELL_ID,
             selected = not sfWarn,
-            enabled = true,
+            learned = true,
         },
     }
 
     local shadowformDesc = {
         key = "shadowform",
-        section = L.SECTION_BUFFS,
+        globalName = "MajordomoBtnPriestShadowform",
+        section = "buffs",
         label = L.LABEL_PRIEST_SHADOWFORM,
-        shortLabel = "SF",
+        topBadge = sfActive and "ON" or (sfWarn and "" or "OFF"),
         actionType = "spell",
         spellID = sfSpell and sfSpell.spellID or nil,
         iconSpellID = SHADOWFORM_SPELL_ID,
@@ -1284,24 +1292,24 @@ function priestModule.GetActionDescriptors(core)
         badgeColor = sfBadgeColor,
         visible = (sfSpell ~= nil),
         menuTitle = L.MENU_PRIEST_SHADOWFORM,
-        menuOptions = sfOptions,
-        onMenuSelect = function(optionKey)
-            if not cfg then
+        options = sfOptions,
+        onSelectOption = function(opt)
+            if not (cfg and opt) then
                 return
             end
-            if optionKey == "WARN_ON" then
+            if opt.key == "WARN_ON" then
                 cfg.warnShadowform = true
                 core.RequestRefresh("PRIEST_SF_WARN")
-            elseif optionKey == "WARN_OFF" then
+            elseif opt.key == "WARN_OFF" then
                 cfg.warnShadowform = false
                 core.RequestRefresh("PRIEST_SF_WARN")
             end
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_SHADOWFORM, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             tooltip:AddLine(sfActive and L.LABEL_ACTIVE or L.PRIEST_SHADOWFORM_OFF, sfActive and 0.6 or 1.0, sfActive and 0.9 or 0.45, sfActive and 0.6 or 0.45)
             tooltip:AddLine(sfWarn and L.PRIEST_SF_WARN_ON or L.PRIEST_SF_WARN_OFF, 0.75, 0.8, 0.88)
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1352,16 +1360,17 @@ function priestModule.GetActionDescriptors(core)
             selectOnly = true,
             iconSpellID = FEAR_WARD_SPELL_ID,
             selected = (fwMode == "AUTO"),
-            enabled = true,
+            learned = true,
         },
         {
             key = "MODE_OFF",
             label = L.PRIEST_FEAR_WARD_MODE_OFF,
             shortLabel = "OFF",
             selectOnly = true,
+            desaturate = true,
             iconSpellID = FEAR_WARD_SPELL_ID,
             selected = (fwMode == "OFF"),
-            enabled = true,
+            learned = true,
         },
     }
     if fwSpell and type(st.members) == "table" then
@@ -1392,16 +1401,18 @@ function priestModule.GetActionDescriptors(core)
                 iconSpellID = FEAR_WARD_SPELL_ID,
                 unit = m.unit,
                 selected = (fwMode == "PIN" and st.fwIsPinned and st.fwTargetName == m.name),
-                enabled = true,
+                learned = true,
             }
         end
     end
 
     local fearWardDesc = {
         key = "fearWard",
-        section = L.SECTION_PRIEST_SUPPORT,
+        globalName = "MajordomoBtnPriestFearWard",
+        section = "support",
+        sectionTitle = L.SECTION_PRIEST_SUPPORT,
         label = L.LABEL_PRIEST_FEAR_WARD,
-        shortLabel = "FWd",
+        topBadge = (fwMode == "OFF") and "OFF" or "FWd",
         actionType = "spell",
         spellID = fwSpell and fwSpell.spellID or nil,
         iconSpellID = FEAR_WARD_SPELL_ID,
@@ -1416,11 +1427,12 @@ function priestModule.GetActionDescriptors(core)
         timer = fwTimer,
         visible = (fwSpell ~= nil),
         menuTitle = L.MENU_PRIEST_FEAR_WARD,
-        menuOptions = fwMenuOptions,
-        onMenuSelect = function(optionKey)
-            if not cfg then
+        options = fwMenuOptions,
+        onSelectOption = function(opt)
+            if not (cfg and opt) then
                 return
             end
+            local optionKey = opt.key
             if optionKey == "MODE_AUTO" then
                 cfg.fearWardMode = "AUTO"
                 cfg.fearWardTargetName = nil
@@ -1435,10 +1447,10 @@ function priestModule.GetActionDescriptors(core)
             end
             core.RequestRefresh("PRIEST_FEAR_WARD_MENU")
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_FEAR_WARD, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             tooltip:AddLine(string.format(L.PRIEST_FEAR_WARD_TIP_TARGET, st.fwTargetName or "player", GetFearWardModeLabel(fwMode)), 0.85, 0.9, 1.0)
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1490,16 +1502,18 @@ function priestModule.GetActionDescriptors(core)
                 iconSpellID = POWER_INFUSION_SPELL_ID,
                 unit = m.unit,
                 selected = m.isPlayer and (not st.piIsPinned) or (st.piIsPinned and st.piTargetName == m.name),
-                enabled = true,
+                learned = true,
             }
         end
     end
 
     local piDesc = {
         key = "powerInfusion",
-        section = L.SECTION_PRIEST_SUPPORT,
+        globalName = "MajordomoBtnPriestPowerInfusion",
+        section = "support",
+        sectionTitle = L.SECTION_PRIEST_SUPPORT,
         label = L.LABEL_PRIEST_PI,
-        shortLabel = "PI",
+        topBadge = "PI",
         actionType = "spell",
         spellID = piSpell and piSpell.spellID or nil,
         iconSpellID = POWER_INFUSION_SPELL_ID,
@@ -1512,28 +1526,28 @@ function priestModule.GetActionDescriptors(core)
         badge = piBadge,
         visible = (piSpell ~= nil),
         menuTitle = L.MENU_PRIEST_PI,
-        menuOptions = piMenuOptions,
-        onMenuSelect = function(optionKey)
-            if not cfg then
+        options = (#piMenuOptions > 0) and piMenuOptions or nil,
+        onSelectOption = function(opt)
+            if not (cfg and opt) then
                 return
             end
-            if optionKey == "PI_SELF" then
+            if opt.key == "PI_SELF" then
                 cfg.piTargetName = nil
             else
-                local pinName = string.match(optionKey or "", "^PI:(.+)$")
+                local pinName = string.match(opt.key or "", "^PI:(.+)$")
                 if pinName then
                     cfg.piTargetName = pinName
                 end
             end
             core.RequestRefresh("PRIEST_PI_MENU")
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_PI, 1, 1, 1)
-            tooltip:AddLine(L.PRIEST_PI_TIP_FOREVER, 0.85, 0.9, 1.0)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
+            tooltip:AddLine(L.PRIEST_PI_TIP_FOREVER, 0.85, 0.9, 1.0, true)
             tooltip:AddLine(st.piIsPinned
                 and string.format(L.PRIEST_PI_READY_ON, st.piTargetName)
                 or L.PRIEST_PI_READY_SELF, 0.65, 0.9, 0.72)
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1579,16 +1593,18 @@ function priestModule.GetActionDescriptors(core)
                 iconSpellID = 2006,
                 unit = du.unit,
                 selected = (du.unit == rezUnit),
-                enabled = true,
+                learned = true,
             }
         end
     end
 
     local rezDesc = {
         key = "resurrection",
-        section = L.SECTION_PRIEST_UTILITY,
+        globalName = "MajordomoBtnPriestRez",
+        section = "utility",
+        sectionTitle = L.SECTION_PRIEST_UTILITY,
         label = L.LABEL_PRIEST_REZ,
-        shortLabel = "REZ",
+        topBadge = rezSpell and ("R" .. rezSpell.rank) or "",
         actionType = "spell",
         spellID = rezSpell and rezSpell.spellID or nil,
         iconSpellID = 2006,
@@ -1601,9 +1617,9 @@ function priestModule.GetActionDescriptors(core)
         badgeColor = rezBadgeColor,
         visible = (rezSpell ~= nil),
         menuTitle = L.MENU_PRIEST_REZ,
-        menuOptions = rezMenuOptions,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_REZ, 1, 1, 1)
+        options = rezMenuOptions,
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             if deadCount > 0 and deadScan and type(deadScan.deadUnits) == "table" then
                 tooltip:AddLine(string.format(L.PRIEST_REZ_DEAD_COUNT, deadCount), 1.0, 0.45, 0.45)
                 for i = 1, math.min(#deadScan.deadUnits, 8) do
@@ -1633,7 +1649,7 @@ function priestModule.GetActionDescriptors(core)
             iconSpellID = u.spellID,
             unit = u.unit,
             selected = (selUtil and selUtil.key == u.key) and true or false,
-            enabled = true,
+            learned = true,
         }
     end
 
@@ -1652,9 +1668,11 @@ function priestModule.GetActionDescriptors(core)
 
     local utilityDesc = {
         key = "utility",
-        section = L.SECTION_PRIEST_UTILITY,
+        globalName = "MajordomoBtnPriestUtility",
+        section = "utility",
+        sectionTitle = L.SECTION_PRIEST_UTILITY,
         label = L.LABEL_PRIEST_UTILITY,
-        shortLabel = selUtil and selUtil.short or "UTL",
+        topBadge = selUtil and selUtil.short or "",
         actionType = "spell",
         spellID = selUtil and selUtil.spellID or nil,
         iconSpellID = selUtil and selUtil.spellID or LEVITATE_SPELL_ID,
@@ -1666,15 +1684,15 @@ function priestModule.GetActionDescriptors(core)
         badge = utilBadge,
         visible = ((not cfg) or (cfg.showUtilityButton ~= false)) and (#knownUtils > 0),
         menuTitle = L.MENU_PRIEST_UTILITY,
-        menuOptions = (#utilMenuOptions > 0) and utilMenuOptions or nil,
-        onMenuSelect = function(optionKey)
-            if cfg and optionKey then
-                cfg.preferredUtility = optionKey
+        options = (#utilMenuOptions > 0) and utilMenuOptions or nil,
+        onSelectOption = function(opt)
+            if cfg and opt and opt.key then
+                cfg.preferredUtility = opt.key
                 core.RequestRefresh("PRIEST_UTILITY_MENU")
             end
         end,
-        tooltipFn = function(tooltip)
-            tooltip:AddLine(L.LABEL_PRIEST_UTILITY, 1, 1, 1)
+        tooltipBuilder = function(_, tooltip)
+            tooltip:AddLine(" ")
             if selUtil then
                 tooltip:AddLine(selUtil.label, 0.85, 0.9, 1.0)
             end
@@ -1683,7 +1701,7 @@ function priestModule.GetActionDescriptors(core)
                 tooltip:AddLine(string.format("%s: %d", L.REAGENT_NAME_LIGHT_FEATHER, fc),
                     fc > 0 and 0.8 or 1.0, fc > 0 and 0.85 or 0.4, fc > 0 and 0.95 or 0.4)
             end
-            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7)
+            tooltip:AddLine(L.TIP_OPTIONS_RIGHTCLICK, 0.7, 0.7, 0.7, true)
         end,
     }
 
@@ -1704,7 +1722,7 @@ end
 -- Summary, Ready Check & Reagents
 -- =============================================================================
 
-function priestModule.GetSummary(core)
+function priestModule.GetSummaryStatus(core)
     local st = priestModule.state
     local cfg = GetConfig(core)
     local C = core.ActionUtil.COLORS
