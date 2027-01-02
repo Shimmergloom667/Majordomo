@@ -103,6 +103,11 @@ local menuDirMiniBtnB = nil
 local menuDirFullLbl = nil
 local menuDirFullBtnL = nil
 local menuDirFullBtnR = nil
+local menuOptsContainer = nil
+local menuTriggerLbl = nil
+local menuTriggerRightBtn = nil
+local menuTriggerHoverBtn = nil
+local hideAssignedToggle = nil
 local layoutCard = nil
 local resetLayoutBtn = nil
 local orientButtons = {}
@@ -1744,7 +1749,40 @@ local function BuildAppearancePage(parent)
     end)
     menuDirFullBtnL:SetPoint("RIGHT", menuDirFullBtnR, "LEFT", -dirGap, 0)
 
-    menuCard:SetBodyHeight(140)
+    menuOptsContainer = CreateFrame("Frame", nil, menuCard.body)
+    menuOptsContainer:SetPoint("TOPLEFT", menuCard.body, "TOPLEFT", 0, -144)
+    menuOptsContainer:SetPoint("TOPRIGHT", menuCard.body, "TOPRIGHT", 0, -144)
+    menuOptsContainer:SetHeight(56)
+
+    menuTriggerLbl = menuOptsContainer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    menuTriggerLbl:SetPoint("TOPLEFT", menuOptsContainer, "TOPLEFT", 0, -4)
+    menuTriggerLbl:SetText(L.SETTINGS_MENU_TRIGGER)
+
+    local trigBtnW = 96
+    menuTriggerHoverBtn = ns.Theme.CreateThemedButton(menuOptsContainer, trigBtnW, 22, L.MENU_TRIGGER_HOVER, function()
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetTrigger then
+            ns.FlyoutMenu.SetTrigger("hover", false)
+        end
+    end)
+    menuTriggerHoverBtn:SetPoint("TOPRIGHT", menuOptsContainer, "TOPRIGHT", 0, 0)
+    AttachTooltip(menuTriggerHoverBtn, L.TIP_MENU_TRIGGER)
+
+    menuTriggerRightBtn = ns.Theme.CreateThemedButton(menuOptsContainer, trigBtnW, 22, L.MENU_TRIGGER_RIGHTCLICK, function()
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetTrigger then
+            ns.FlyoutMenu.SetTrigger("rightclick", false)
+        end
+    end)
+    menuTriggerRightBtn:SetPoint("RIGHT", menuTriggerHoverBtn, "LEFT", -dirGap, 0)
+    AttachTooltip(menuTriggerRightBtn, L.TIP_MENU_TRIGGER)
+
+    hideAssignedToggle = AddToggle(menuOptsContainer, L.CHK_MENU_HIDE_ASSIGNED, function(_, checked)
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetHideAssigned then
+            ns.FlyoutMenu.SetHideAssigned(checked, false)
+        end
+    end, L.TIP_MENU_HIDE_ASSIGNED)
+    hideAssignedToggle:SetPoint("TOPLEFT", menuOptsContainer, "TOPLEFT", 0, -30)
+
+    menuCard:SetBodyHeight(204)
 
     -- Card 4: Mini-Bar & Scaling
     layoutCard = AddSectionCard(parent, L.SETTINGS_SECTION_MINIBAR)
@@ -2027,10 +2065,20 @@ local function UpdateAppearanceDynamicLayout(showModernSchemes, showMenuDirs)
 
     if showMenuDirs then
         menuDirContainer:Show()
-        menuCard:SetBodyHeight(140)
+        if menuOptsContainer then
+            menuOptsContainer:ClearAllPoints()
+            menuOptsContainer:SetPoint("TOPLEFT", menuCard.body, "TOPLEFT", 0, -144)
+            menuOptsContainer:SetPoint("TOPRIGHT", menuCard.body, "TOPRIGHT", 0, -144)
+        end
+        menuCard:SetBodyHeight(204)
     else
         menuDirContainer:Hide()
-        menuCard:SetBodyHeight(82)
+        if menuOptsContainer then
+            menuOptsContainer:ClearAllPoints()
+            menuOptsContainer:SetPoint("TOPLEFT", menuCard.body, "TOPLEFT", 0, -86)
+            menuOptsContainer:SetPoint("TOPRIGHT", menuCard.body, "TOPRIGHT", 0, -86)
+        end
+        menuCard:SetBodyHeight(146)
     end
     local layoutTop = curY - menuCard:GetHeight() - 12
     layoutCard:ClearAllPoints()
@@ -2977,6 +3025,12 @@ local function ResetCurrentPage()
         if ns.FlyoutMenu and ns.FlyoutMenu.SetStyle then
             ns.FlyoutMenu.SetStyle("radial", false)
         end
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetTrigger then
+            ns.FlyoutMenu.SetTrigger("rightclick", false)
+        end
+        if ns.FlyoutMenu and ns.FlyoutMenu.SetHideAssigned then
+            ns.FlyoutMenu.SetHideAssigned(false, false)
+        end
         ns.Print(L.LAYOUT_RESET)
     elseif activeCategory == "reagents" then
         if ns.db and ns.db.reagents then
@@ -3157,7 +3211,7 @@ local function ApplySettingsTheme()
         end
     end
 
-    local textLabels = { threshLbl, themeUI.schemeLbl, menuDirMiniLbl, menuDirFullLbl, notifyScreenLbl, partyDotsLbl, dispelScopeLbl, dispelChannelLbl, readyCheckChannelLbl }
+    local textLabels = { threshLbl, themeUI.schemeLbl, menuDirMiniLbl, menuDirFullLbl, menuTriggerLbl, notifyScreenLbl, partyDotsLbl, dispelScopeLbl, dispelChannelLbl, readyCheckChannelLbl }
     for i = 1, #textLabels do
         if textLabels[i] then
             textLabels[i]:SetTextColor(p.titleColor[1], p.titleColor[2], p.titleColor[3])
@@ -3262,6 +3316,14 @@ local function RefreshAppearancePage(isMini)
         local dirF = ns.FlyoutMenu.GetDirection("full")
         ns.Theme.PaintThemedButton(menuDirFullBtnL, dirF == "left", false)
         ns.Theme.PaintThemedButton(menuDirFullBtnR, dirF == "right", false)
+    end
+    if menuTriggerRightBtn and menuTriggerHoverBtn and ns.FlyoutMenu and ns.FlyoutMenu.GetTrigger then
+        local trig = ns.FlyoutMenu.GetTrigger()
+        ns.Theme.PaintThemedButton(menuTriggerRightBtn, trig == "rightclick", false)
+        ns.Theme.PaintThemedButton(menuTriggerHoverBtn, trig == "hover", false)
+    end
+    if hideAssignedToggle and ns.FlyoutMenu and ns.FlyoutMenu.IsHideAssignedEnabled then
+        hideAssignedToggle:SetChecked(ns.FlyoutMenu.IsHideAssignedEnabled())
     end
 
     UpdateAppearanceDynamicLayout(selectedTheme == "modern", selectedMenu == "flyout")

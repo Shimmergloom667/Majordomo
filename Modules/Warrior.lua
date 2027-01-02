@@ -491,6 +491,9 @@ local function BuildStanceDescriptor(core)
     local castSpellID = (stanceMismatch and expDef and st.knownByKey[st.expectedKey])
         and expDef.spellID
         or (activeDef and activeDef.spellID or STANCE_DEFS.BATTLE.spellID)
+    local activeIconSpellID = (activeDef and activeDef.spellID) or targetDef.spellID
+    local activeIconMeta = activeIconSpellID and core.SpellUtil and core.SpellUtil.GetSpellMeta
+        and core.SpellUtil.GetSpellMeta(activeIconSpellID) or nil
 
     return {
         key = "stance",
@@ -498,7 +501,8 @@ local function BuildStanceDescriptor(core)
         section = "utility",
         label = L.LABEL_WARRIOR_STANCE,
         spellID = castSpellID,
-        iconSpellID = (activeDef and activeDef.spellID) or targetDef.spellID,
+        iconSpellID = activeIconSpellID,
+        iconTexture = activeIconMeta and activeIconMeta.iconID or nil,
         borderState = borderState,
         statusText = statusText,
         statusColor = statusColor,

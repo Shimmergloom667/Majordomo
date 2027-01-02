@@ -402,6 +402,9 @@ function KeybindMode.Enter()
     local bar = EnsureBanner()
     ApplyBannerTheme()
     active = true
+    if ns.FlyoutMenu and ns.FlyoutMenu.SetPaused then
+        ns.FlyoutMenu.SetPaused(true)
+    end
     hoveredCatcher = nil
     bannerStatusFS:SetText(L.KEYBIND_BAR_HINT)
     bar:Show()
@@ -439,6 +442,9 @@ function KeybindMode.Exit()
     end
     active = false
     hoveredCatcher = nil
+    if ns.FlyoutMenu and ns.FlyoutMenu.SetPaused then
+        ns.FlyoutMenu.SetPaused(false)
+    end
     if bannerFrame then
         bannerFrame:EnableKeyboard(false)
         bannerFrame:Hide()

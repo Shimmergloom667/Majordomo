@@ -12,6 +12,7 @@ local VALID_MODERN_SCHEMES = {
     green = true, purple = true, dark = true, bright = true, class = true,
 }
 local VALID_MENUS = { radial = true, flyout = true, expand = true }
+local VALID_MENU_TRIGGERS = { rightclick = true, hover = true }
 local VALID_DIR_LR = { left = true, right = true }
 local VALID_DIR_UD = { up = true, down = true }
 local VALID_ORIENT = { horizontal = true, vertical = true }
@@ -87,6 +88,8 @@ function ProfileUtil.BuildSnapshot(db, opts)
         menuDirFull = VALID_DIR_LR[ui.menuDirFull] and ui.menuDirFull or "left",
         menuDirMiniH = VALID_DIR_UD[ui.menuDirMiniH] and ui.menuDirMiniH or "up",
         menuDirMiniV = VALID_DIR_LR[ui.menuDirMiniV] and ui.menuDirMiniV or "left",
+        menuTrigger = VALID_MENU_TRIGGERS[ui.menuTrigger] and ui.menuTrigger or "rightclick",
+        hideAssignedInFlyout = ui.hideAssignedInFlyout and true or false,
         miniOrientation = VALID_ORIENT[ui.miniOrientation] and ui.miniOrientation or "horizontal",
         miniMaxPerLine = ClampInt(ui.miniMaxPerLine, 0, 12, 0),
         miniButtonSize = ClampInt(ui.miniButtonSize, 24, 64, 32),
@@ -309,6 +312,12 @@ function ProfileUtil.ApplySnapshot(db, data, opts)
     end
     if VALID_DIR_LR[srcUI.menuDirMiniV] then
         ui.menuDirMiniV = srcUI.menuDirMiniV
+    end
+    if VALID_MENU_TRIGGERS[srcUI.menuTrigger] then
+        ui.menuTrigger = srcUI.menuTrigger
+    end
+    if type(srcUI.hideAssignedInFlyout) == "boolean" then
+        ui.hideAssignedInFlyout = srcUI.hideAssignedInFlyout
     end
     if VALID_ORIENT[srcUI.miniOrientation] then
         ui.miniOrientation = srcUI.miniOrientation

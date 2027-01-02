@@ -3,6 +3,17 @@
 Alle nennenswerten Änderungen an **Majordomo** werden hier dokumentiert.
 Das Projekt folgt [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [0.17.0] - 2027-01-02
+
+### Kampfsichere Secure-Flyouts für alle Klassen (`Core/FlyoutMenu.lua`, `Core/UI.lua`, `Core/Settings.lua`)
+- **Vollständig kampfsicheres Auswahlmenü (`SecureHandlerBaseTemplate` & `SecureHandlerWrapScript`):** Jeder Action-Button mit Auswahlmenü erhält nun einen eigenen vor-gebauten, geschützten Flyout-Container (inkl. sicherem Schließen-Button), sodass situative Zauber wie Schamanen-Totems (*Erdstoß*, *Erdung*, *Erdbindung*, *Reinigung*), Krieger-Haltungen (*Stance Dance*), Jäger-Aspekte oder Paladin-Auren **mitten im Kampf** ohne Taint gewirkt werden können.
+- **Wählbarer Auslöser (`Rechtsklick` oder `Hover`):** Unter *Aussehen & Leiste → Auswahlmenü (auch im Kampf)* lässt sich zwischen kampfsicherem **Rechtsklick-Toggle** und sofortigem **Hover-Flyout** umschalten. Der Hover-Modus nutzt Blizzards nativen `SecureHoverDriver` (`RegisterAutoHide` + `AddToAutoHide` mit 200 ms Übergangszeit), sodass schnelle Mausbewegungen ins Flyout ohne Abbruch greifen und offene Menüs beim Verlassen oder Button-Wechsel zuverlässig schließen.
+- **Im Kampf situativ zaubern:** Ein Linksklick auf eine Option im Flyout während des Kampfs wirkt den Zauber sofort, ohne die gespeicherte Standard-Auswahl oder Blizzards MultiCast-Set anzutasten. Außerhalb des Kampfs bleiben Linksklick (zaubern & wählen) und Rechtsklick (Standard setzen) unverändert.
+- **Aktiven Standard im Menü ausblenden (`hideAssignedInFlyout`):** Optionale Checkbox blendet die aktuell aktive/zugewiesene Haupt-Option aus dem Auswahlmenü aus, sodass nur noch die echten Alternativen erscheinen (inkl. Export/Import über `Core/ProfileUtil.lua`, Schema-Migration `v18 → v19`, Pausieren im Layout-/Keybind-Modus und neuer Unit-Testsuite `tests/FlyoutMenu_test.lua`).
+
+### Krieger-Haltungsanzeige (`Modules/Warrior.lua`)
+- **Aktives Stance-Icon bei Haltungs-Warnung:** Steht ein Schutz-Krieger z. B. in Kampfhaltung (`BAT`), zeigt der Haltungs-Button nun konsistent das **Kampfhaltungs-Icon** samt `BAT`-Badge und gelbem Warnrand (Linksklick wechselt weiterhin direkt in die erwartete Verteidigungshaltung; im Flyout erscheinen bei ausgeblendetem Standard sauber `DEF` und `BER`).
+
 ## [0.16.1] - 2027-01-02
 
 ### Erscheinungsbild: Blizzard-Standard & 9 Modern-Farbschemata

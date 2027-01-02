@@ -86,6 +86,8 @@ srcDb.ui.menuStyle = "flyout"
 srcDb.ui.menuDirFull = "right"
 srcDb.ui.menuDirMiniH = "down"
 srcDb.ui.menuDirMiniV = "right"
+srcDb.ui.menuTrigger = "hover"
+srcDb.ui.hideAssignedInFlyout = true
 srcDb.ui.miniOrientation = "vertical"
 srcDb.ui.miniMaxPerLine = 4
 srcDb.ui.miniButtonSize = 44
@@ -154,6 +156,8 @@ assert(dstDb.ui.menuStyle == "flyout", "Menu style must be imported")
 assert(dstDb.ui.menuDirFull == "right", "Full menu dir must be imported")
 assert(dstDb.ui.menuDirMiniH == "down", "Mini H dir must be imported")
 assert(dstDb.ui.menuDirMiniV == "right", "Mini V dir must be imported")
+assert(dstDb.ui.menuTrigger == "hover", "Menu trigger must be imported")
+assert(dstDb.ui.hideAssignedInFlyout == true, "Hide assigned flag must be imported")
 assert(dstDb.ui.miniOrientation == "vertical", "Mini orientation must be imported")
 assert(dstDb.ui.miniMaxPerLine == 4, "Mini wrap must be imported")
 assert(dstDb.ui.miniButtonSize == 44, "Mini button size must be imported")

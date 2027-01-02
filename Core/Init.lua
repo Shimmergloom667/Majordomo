@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-local DB_SCHEMA_VERSION = 18
+local DB_SCHEMA_VERSION = 19
 
 ns.modules = {}
 ns.activeModule = nil
@@ -170,6 +170,12 @@ local function InitSavedVariables()
     end
     if db.ui.menuDirMiniV ~= "left" and db.ui.menuDirMiniV ~= "right" then
         db.ui.menuDirMiniV = "left"
+    end
+    if db.ui.menuTrigger ~= "rightclick" and db.ui.menuTrigger ~= "hover" then
+        db.ui.menuTrigger = "rightclick"
+    end
+    if db.ui.hideAssignedInFlyout == nil then
+        db.ui.hideAssignedInFlyout = false
     end
     if db.ui.miniOrientation ~= "horizontal" and db.ui.miniOrientation ~= "vertical" then
         db.ui.miniOrientation = "horizontal"

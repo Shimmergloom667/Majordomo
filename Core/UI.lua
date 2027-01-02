@@ -169,6 +169,9 @@ local function SaveFramePosition()
         pos.x = math.floor(((x or 0) * scale) + 0.5)
         pos.y = math.floor(((y or 0) * scale) + 0.5)
     end
+    if ns.FlyoutMenu and ns.FlyoutMenu.RelayoutAll then
+        ns.FlyoutMenu.RelayoutAll()
+    end
 end
 
 local function RestoreFramePosition()
@@ -956,6 +959,9 @@ local function ApplyLayoutMode()
     ApplyUITheme()
     UI.UpdateOpacity()
     ApplyVisibility()
+    if ns.FlyoutMenu and ns.FlyoutMenu.RelayoutAll then
+        ns.FlyoutMenu.RelayoutAll()
+    end
 end
 
 function UI.GetAllActionDescriptors()
@@ -1215,18 +1221,40 @@ function UI.Refresh()
             end
 
             local hasOptions = type(desc.options) == "table" and #desc.options > 0
-            item.button:SetHasMenu(hasOptions or (desc.hasMenu == true))
+            local hasSecureFlyout = false
             if hasOptions then
-                item.button.onRightClick = function(btn)
-                    ns.FlyoutMenu.Toggle(btn, mainFrame, desc.key, desc.menuTitle or desc.label, desc.options, desc.onSelectOption)
+                if ns.FlyoutMenu and ns.FlyoutMenu.SyncButton then
+                    hasSecureFlyout = ns.FlyoutMenu.SyncButton(
+                        item.button,
+                        mainFrame,
+                        desc.key,
+                        desc.menuTitle or desc.label,
+                        desc.options,
+                        desc.onSelectOption,
+                        desc.spellID
+                    )
                 end
-            elseif type(desc.onRightClick) == "function" then
-                item.button.onRightClick = function(btn)
-                    desc.onRightClick(btn, mainFrame)
+                if type(SecureHandlerWrapScript) == "function" then
+                    -- SecureHandler OnClick wrapper handles right-click toggling (including in combat).
+                    item.button.onRightClick = nil
+                else
+                    item.button.onRightClick = function(btn)
+                        ns.FlyoutMenu.Toggle(btn, mainFrame, desc.key, desc.menuTitle or desc.label, desc.options, desc.onSelectOption, desc.spellID)
+                    end
                 end
             else
-                item.button.onRightClick = nil
+                if ns.FlyoutMenu and ns.FlyoutMenu.UnbindButton then
+                    ns.FlyoutMenu.UnbindButton(item.button, desc.key)
+                end
+                if type(desc.onRightClick) == "function" then
+                    item.button.onRightClick = function(btn)
+                        desc.onRightClick(btn, mainFrame)
+                    end
+                else
+                    item.button.onRightClick = nil
+                end
             end
+            item.button:SetHasMenu((hasOptions and hasSecureFlyout) or (desc.hasMenu == true))
 
             if type(desc.onLeftPostClick) == "function" then
                 item.button.onLeftPostClick = function(btn)

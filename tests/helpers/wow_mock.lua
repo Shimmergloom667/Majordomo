@@ -144,6 +144,8 @@ function WowMock.New(opts)
                 menuDirFull = "left",
                 menuDirMiniH = "up",
                 menuDirMiniV = "left",
+                menuTrigger = "rightclick",
+                hideAssignedInFlyout = false,
                 theme = "modern",
                 miniOrientation = "horizontal",
                 miniMaxPerLine = 0,

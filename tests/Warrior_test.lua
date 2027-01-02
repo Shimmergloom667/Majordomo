@@ -33,6 +33,9 @@ env.knownSpells[11551] = true -- Battle Shout R6
 env.knownSpells[2457]  = true -- Battle Stance
 env.knownSpells[71]    = true -- Defensive Stance
 env.knownSpells[2458]  = true -- Berserker Stance
+env.spellMeta[2457] = { name = "Battle Stance", iconID = 132349 }
+env.spellMeta[71]   = { name = "Defensive Stance", iconID = 132341 }
+env.spellMeta[2458] = { name = "Berserker Stance", iconID = 132275 }
 
 local currentForm = 1 -- Battle Stance (mismatch for Prot!)
 local hasShield = false
@@ -131,6 +134,8 @@ local dEnh = env.ns.WeaponEnhancement.GetActionDescriptor(env.ns)
 
 assert(dShout and dShout.spellID == 11551 and dShout.borderState == "alert", "Expected Battle Shout R6 missing alert")
 assert(dStance and dStance.borderState == "alert", "Expected Prot without shield alert")
+assert(dStance.spellID == 71 and dStance.iconTexture == 132349 and dStance.topBadge == "BAT",
+    "Prot in Battle Stance must display active Battle icon & BAT badge while clicking casts Defensive")
 assert(dAmmo and dAmmo.visible == true and dAmmo.badge == "192", "Expected Jagged Arrow 192")
 assert(dEnh and dEnh.visible == true and dEnh.actionType == "item" and dEnh.itemID == 12404 and dEnh.targetSlot == 16,
     "Expected Warrior blade auto-pick Dense Sharpening Stone 12404 on MH slot 16")

@@ -403,6 +403,9 @@ function LayoutMode.Enter()
 
     local bar = EnsureControlBar()
     active = true
+    if ns.FlyoutMenu and ns.FlyoutMenu.SetPaused then
+        ns.FlyoutMenu.SetPaused(true)
+    end
     ApplyControlBarTheme()
     bar:Show()
     bar:EnableKeyboard(true)
@@ -429,6 +432,12 @@ function LayoutMode.Exit()
         return
     end
     active = false
+    if ns.FlyoutMenu and ns.FlyoutMenu.SetPaused then
+        ns.FlyoutMenu.SetPaused(false)
+    end
+    if ns.FlyoutMenu and ns.FlyoutMenu.RelayoutAll then
+        ns.FlyoutMenu.RelayoutAll()
+    end
     if controlBar then
         controlBar:EnableKeyboard(false)
         controlBar:Hide()
